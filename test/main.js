@@ -2,7 +2,8 @@
 (function () {
   const Sim = window.Sim, Missions = window.Missions;
   const SAVE_KEY = 'go-play-outside-test-layout', MISSION_KEY = 'go-play-outside-test-mission';
-  const INTRO_KEY = 'go-play-outside-test-intro-started';
+  // Renamed with each new intro movie, so that returning players are shown it once.
+  const INTRO_KEY = 'go-play-outside-test-intro-2-started';
   const PLACE_KEY = 'go-play-outside-test-place';
   const $ = (id) => document.getElementById(id);
   const view = View.create($('game'));
