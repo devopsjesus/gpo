@@ -1,0 +1,9 @@
+{
+  "name": "Go Play Outside!",
+  "short_name": "Go Play",
+  "start_url": "../index.html",
+  "scope": "../",
+  "display": "fullscreen",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}
