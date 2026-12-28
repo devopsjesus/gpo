@@ -1097,11 +1097,13 @@
         v.engaged = 2.5;
         thump(v);
       } else if (e.type === 'shot' || e.type === 'launch' || e.type === 'throw') {
-        const ride = rides.get(e.id);
-        if (ride) {
-          ride.shot = 0;
+        const ride = rides.get(e.id), rider = units.get(e.id);
+        // A man in a jeep has no figure of his own to fire from: the jeep does.
+        const from = ride || (rider?.unit.aboard && rides.get(rider.unit.aboard));
+        if (ride) ride.shot = 0;
+        if (from) {
           if (e.type !== 'shot') return;
-          add({ type: 'tracer', from: ride, x: e.x, y: 1.2, z: e.z, tx: e.tx, ty: 0.7, tz: e.tz, life: 0.06 });
+          add({ type: 'tracer', from, x: e.x, y: 1.2, z: e.z, tx: e.tx, ty: 0.7, tz: e.tz, life: 0.06 });
           if (e.hit) puff(e.tx, 0.7, e.tz, 0x9b9276, 0.14, 0.25, 0.5, 0.9);
           else puff(e.tx, 0.1, e.tz, 0x6c573a, 0.18, 0.45, 0.6, 0.9);
           return;
@@ -1110,7 +1112,7 @@
         if (!v) return;
         v.shot = 0;
         v.engaged = 2.5;
-        if (e.type !== 'shot' || v.unit.aboard) return; // no tracer for a rocket or grenade
+        if (e.type !== 'shot') return; // no tracer for a rocket or grenade
         const muzzle = ahead(v.unit, 0.04, 0.78);
         add({ type: 'tracer', from: v, x: muzzle.x, y: 1, z: muzzle.z, tx: e.tx, ty: 0.7, tz: e.tz, life: 0.06 });
         if (e.hit) puff(e.tx, 0.7, e.tz, 0x9b9276, 0.14, 0.25, 0.5, 0.9);

@@ -220,7 +220,7 @@
       unit.order = unit.kind === 'leader' ? 'defend' : 'follow';
       unit.path = [];
     } else if (dist(unit, v) <= radiusOf(v) + BOARD) {
-      Object.assign(unit, { aboard: v.id, x: v.x, z: v.z, path: [], moving: false, posture: null, set: 0, order: 'defend' });
+      Object.assign(unit, { aboard: v.id, x: v.x, z: v.z, path: [], moving: false, posture: null, set: 0, order: 'defend', aid: null });
       v.crew.push(unit.id);
       v.team = 'green';
       if (unit.kind === 'leader') v.order = 'defend';
@@ -246,7 +246,7 @@
           && !state.units.some((o) => o.alive && !o.aboard && dist(o, { x, z }) < 0.8)) spot = { x, z };
       }
       spot = spot || Sim.nearestWalkable(state, v.x, v.z, true) || { x: v.x, z: v.z };
-      Object.assign(u, { x: spot.x, z: spot.z, aboard: null, stirred: true, path: [], facing: v.facing,
+      Object.assign(u, { x: spot.x, z: spot.z, aboard: null, stirred: true, path: [], facing: v.facing, windup: 0, aid: null,
         order: u.kind !== 'leader' && led ? 'follow' : 'defend' });
       if (led) u.recalled = true;
     }
@@ -255,6 +255,8 @@
     v.order = 'defend';
     v.path = [];
     v.focus = null;
+    v.held = false;
+    v.aid = null;
     return men.length;
   }
 
@@ -300,19 +302,29 @@
       type: 'shot', id: v.id, x: v.x, z: v.z, hit,
       tx: target.x + (hit ? 0 : state.random() - 0.5), tz: target.z + (hit ? 0 : state.random() - 0.5),
     });
-    if (hit) (target.vehicle ? damage : Sim.damage)(state, target, s.damage, v, false);
+    if (hit) Sim.damage(state, target, s.damage, v, false);
   }
 
-  // The riflemen in a jeep fire over its sides.
+  // Everyone in a jeep fires over its sides. Heavy weapons wait for it to stand.
   function fireFromJeep(state, v, dt) {
     for (const u of crewOf(state, v)) {
-      if (u.kind !== 'rifle' && u.kind !== 'leader') continue;
       u.cooldown -= dt;
       u.moving = v.moving;
-      const target = u.cooldown <= 0 && Sim.findTarget(state, u, STATS[u.kind].range);
+      if (u.windup > 0) { // a grenade or mortar round on its way
+        u.windup -= dt;
+        if (u.windup <= 0) Sim.release(state, u);
+        continue;
+      }
+      if (u.cooldown > 0 || (v.moving && u.kind !== 'rifle' && u.kind !== 'leader')) continue;
+      const { range, min = 0 } = STATS[u.kind];
+      const target = Sim.findTarget(state, u, range, Sim.lobs(u), min);
       if (target) Sim.fire(state, u, target);
     }
   }
+
+  // Whether the vehicle, or anyone in a jeep, can hit the enemy from here.
+  const inReach = (state, v, foe) => (gunned(v) ? [v] : crewOf(state, v))
+    .some((w) => (!foe.vehicle || hurts(w.kind, foe.kind)) && Sim.canHit(state, w, foe));
 
   // A tan crew beats about its post, goes for what it sees and comes home again.
   function tanCrew(state, v, target, dt) {
@@ -355,8 +367,26 @@
     if (v.focus && !(chosen && chosen.alive)) v.focus = null; // gone, or knocked over
     const target = !gunned(v) ? null : chosen && Sim.canHit(state, v, chosen) ? chosen : Sim.findTarget(state, v, STATS[v.kind].range);
 
+    // A crewed one of ours answers a hit on a friend unless told to hold, then
+    // goes back where it was.
+    const helping = v.team !== 'tan' && Sim.aidFoe(state, v);
+    if (v.aid && !helping) {
+      if (v.order !== 'defend' || dist(v, v.aid.back) < 1.2) v.aid = null;
+      else if (!v.path.length && v.repath <= 0) {
+        v.repath = 1;
+        driveTo(state, v, v.aid.back);
+        if (!v.path.length) v.aid = null;
+      }
+    }
+
     if (v.team === 'tan') tanCrew(state, v, target, dt);
-    else if (v.order === 'follow') {
+    else if (helping) {
+      if (inReach(state, v, helping)) v.path = [];
+      else if (v.repath <= 0) {
+        v.repath = 0.6;
+        driveTo(state, v, helping);
+      }
+    } else if (v.order === 'follow') {
       const leader = Sim.leaderOf(state);
       if (leader && v.repath <= 0 && !v.crew.includes(leader.id)) {
         v.repath = 0.6;
@@ -438,7 +468,8 @@
     // As for a man: sent across the ground it stops to fight, unless already at it.
     const advance = name === 'move' && !((v.order === 'move' && v.halted)
       || (gunned(v) && Sim.findTarget(state, v, STATS[v.kind].range)));
-    Object.assign(v, { order: name, path: [], repath: 0, focus: null, recalled: name === 'follow', advance, halted: false });
+    Object.assign(v, { order: name, path: [], repath: 0, focus: null, recalled: name === 'follow', advance, halted: false,
+      held: name === 'defend', aid: null });
     if (point) {
       v.goal = { x: point.x, z: point.z };
       driveTo(state, v, v.goal);
@@ -446,9 +477,10 @@
   }
 
   function engage(state, v, target) {
-    // A jeep has no gun of its own, but its riflemen do once it is close enough.
-    if (!v.crew.length || !hurts(gunned(v) ? v.kind : 'rifle', target.vehicle ? target.kind : 'jeep')) return false;
-    Object.assign(v, { focus: target.id, path: [], repath: 0, order: 'assault' });
+    // A jeep has no gun of its own, but those riding in it do once close enough.
+    const armed = gunned(v) ? [v] : crewOf(state, v);
+    if (!v.crew.length || !armed.some((w) => hurts(w.kind, target.vehicle ? target.kind : 'jeep'))) return false;
+    Object.assign(v, { focus: target.id, path: [], repath: 0, order: 'assault', held: false, aid: null });
     return true;
   }
 
