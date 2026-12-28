@@ -612,8 +612,10 @@
       const ride = leader.aboard && root.Vehicles.rideOf(state, leader);
       if (ride) root.Vehicles.order(state, ride, 'move', point);
       else {
-        leader.order = 'defend'; // drops any earlier errand of his own
+        const advance = !fighting(state, leader);
         moveTo(state, leader, point);
+        // His goal is as near as he can get, so that he does not try for ever.
+        Object.assign(leader, { order: 'move', goal: leader.path[leader.path.length - 1] || point, repath: 1, advance, halted: false });
       }
       for (const u of state.units) if (u.team === 'green' && u.order === 'follow') u.focus = null;
     }
@@ -626,6 +628,11 @@
   // Something as big as a vehicle can be hit at its near side.
   const canHit = (state, unit, target) => target.alive && dist(unit, target) - (target.radius || 0) <= STATS[unit.kind].range
     && dist(unit, target) >= (STATS[unit.kind].min || 0) && (lobs(unit) || canSee(state, unit, target));
+
+  // A man sent across the ground stops to fight the first enemy he can hit. One
+  // already in a fight when ordered goes where he is sent.
+  const fighting = (state, unit) => (unit.order === 'move' && unit.halted)
+    || !!findTarget(state, unit, STATS[unit.kind].range, lobs(unit));
 
   // Sends a mortar man to somewhere far enough from `at` to shell it, on his own
   // side of it if there is a way.
@@ -678,8 +685,8 @@
   }
 
   // Orders the whole squad, or just the soldiers and vehicles in `ids`. 'move' and
-  // 'attack' spread them round the point; only 'attack' stops them to fight on the
-  // way. Returns how many were given the order.
+  // 'attack' spread them round the point and stop them to fight on the way, though
+  // 'move' lets a man already fighting go. Returns how many were given the order.
   function command(state, order, point, ids) {
     const rides = state.vehicles.length ? root.Vehicles.ordered(state, ids) : [];
     rides.forEach((v, i) => root.Vehicles.order(state, v, order, point && { x: point.x, z: point.z + i * 2.5 }));
@@ -687,6 +694,10 @@
       ? ids.includes(u.id) && !(u.kind === 'leader' && order === 'follow')
       : u.kind !== 'leader'));
     men.forEach((u, i) => {
+      if (order === 'move') {
+        u.advance = !fighting(state, u);
+        u.halted = false;
+      }
       u.order = order;
       u.path = [];
       u.repath = 0;
@@ -1150,6 +1161,30 @@
     unit.posture = inCover(state, unit, ahead) ? 'kneel' : 'prone';
   }
 
+  // The enemy the leader is standing to fight, if any.
+  function leaderFoe(state) {
+    const leader = leaderOf(state);
+    if (!leader || !leader.alive) return null;
+    const ride = leader.aboard && root.Vehicles.rideOf(state, leader);
+    if ((ride || leader).path.length) return null;
+    // From a jeep it is still his own rifle that does the shooting.
+    const gun = ride && ride.kind !== 'jeep' ? ride : leader;
+    return findTarget(state, gun, STATS[gun.kind].range);
+  }
+
+  // Loose ranks behind the leader, facing the way he last marched.
+  function formUp(state, unit, leader, slot) {
+    if (unit.closing) Object.assign(unit, { closing: false, path: [], repath: 0 });
+    if (unit.repath > 0) return;
+    unit.repath = 0.35;
+    const [back, side] = rank(slot), way = state.heading;
+    const goal = nearestWalkable(state,
+      leader.x - Math.sin(way) * back + Math.cos(way) * side,
+      leader.z - Math.cos(way) * back - Math.sin(way) * side,
+      !wet(state, leader.x, leader.z));
+    if (goal && dist(unit, goal) > 1.2) moveTo(state, unit, goal);
+  }
+
   function think(state, unit, slot, dt) {
     // A captive takes no part until he is freed.
     if (unit.order === 'held' || unit.aboard) return; // a rider is worked by his vehicle
@@ -1180,27 +1215,34 @@
     if (unit.team === 'tan') {
       soldierOn(state, unit, target, dt);
     } else if (unit.order === 'follow' && unit.kind !== 'leader') {
-      const leader = leaderOf(state);
-      // Until the leader first moves, everyone stays where he was put. A man who
-      // can hit the enemy he was set on stops to do it.
-      if (unit.focus && target === chosen) unit.path = [];
-      else if ((state.marched || unit.recalled) && leader && unit.repath <= 0) {
-        unit.repath = 0.35;
-        // Facing the way the leader last marched.
-        const [back, side] = rank(slot), way = state.heading;
-        const goal = nearestWalkable(state,
-          leader.x - Math.sin(way) * back + Math.cos(way) * side,
-          leader.z - Math.cos(way) * back - Math.sin(way) * side,
-          !wet(state, leader.x, leader.z));
-        if (goal && dist(unit, goal) > 1.2) moveTo(state, unit, goal);
-      }
+      // Until the leader first moves, everyone stays where he was put.
+      const marching = state.marched || unit.recalled;
+      // While the leader stands and fights, a man with nobody to shoot closes up
+      // on the leader's enemy until he has, and afterwards takes his rank again.
+      const foe = marching && leaderFoe(state);
+      // A man who can hit the enemy he was set on stops to do it.
+      if (target && (foe || (unit.focus && target === chosen))) unit.path = [];
+      else if (foe && !(foe.vehicle && !root.Vehicles.hurts(unit.kind, foe.kind))) {
+        if (crowded) unit.path = [];
+        else if (unit.repath <= 0) {
+          unit.repath = 0.5;
+          unit.closing = true;
+          moveTo(state, unit, foe);
+        }
+      } else if (marching && leaderOf(state)) formUp(state, unit, leaderOf(state), slot);
     } else if (unit.order === 'build') {
       lay(state, unit, dt);
     } else if (unit.order === 'move') {
-      // Sent somewhere on his own: get there, then hold.
-      if (!unit.path.length) {
-        if (dist(unit, unit.goal) <= 1.2) unit.order = 'defend';
-        else if (unit.repath <= 0) {
+      // Sent somewhere on his own: get there, then hold. Advancing, he stops to
+      // fight on the way.
+      if (!unit.path.length && dist(unit, unit.goal) <= 1.2) unit.order = 'defend';
+      else if (unit.advance && target) {
+        unit.path = [];
+        if (!unit.halted) state.events.push({ type: 'contact', id: unit.id });
+        unit.halted = true;
+      } else {
+        unit.halted = false;
+        if (!unit.path.length && unit.repath <= 0) {
           unit.repath = 1;
           moveTo(state, unit, unit.goal);
         }

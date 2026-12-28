@@ -60,6 +60,7 @@
   let lastPick = { id: null, time: 0 }; // to tell a double click
   const DRAG = 8; // pixels the pointer moves before a press is a box
   const WOBBLE = 12; // the same for a finger, which is less steady
+  const SNAP = 14; // CSS pixels a finger may miss an enemy by and still mean him
   const SPREAD = 1.4; // how much two fingers part or close for one zoom step
   const DOUBLE = 400; // milliseconds between the clicks of a double click
   const HOLD = 350; // milliseconds a finger rests before dragging draws a box
@@ -356,7 +357,7 @@
   // A left click in battle: pick one of your own (twice for all of his kind), get
   // into a vehicle, shoot an enemy, or move.
   function act(p, e) {
-    const at = { x: e.clientX, y: e.clientY }, target = aim(at);
+    const at = { x: e.clientX, y: e.clientY }, target = aim(at, e.pointerType === 'touch');
     const own = target.kind === 'move' && view.unitAt(at.x, at.y, 'green');
     const soldier = own && state.units.find((u) => u.id === own);
     // A captive cannot be picked out: clicking him sends men to him.
@@ -515,9 +516,19 @@
   const canvas = $('game');
   let hover = null; // where the pointer is over the map, in client coordinates
 
+  // The tan man or vehicle meant by a press. A finger may just miss him, unless it
+  // is on something else it could mean.
+  function enemyAt(at, finger) {
+    const on = view.unitAt(at.x, at.y, 'tan');
+    if (on || !finger) return on;
+    if (view.unitAt(at.x, at.y, 'green') || view.vehicleAt(at.x, at.y)) return null;
+    if (gunners(chosen()).length && view.sceneryAt(at.x, at.y)) return null;
+    return view.unitNear(at.x, at.y, 'tan', SNAP);
+  }
+
   // What is under the pointer: something to shoot, or else plain ground.
-  function aim(at) {
-    const id = view.unitAt(at.x, at.y, 'tan'), leader = Sim.leaderOf(state);
+  function aim(at, finger) {
+    const id = enemyAt(at, finger), leader = Sim.leaderOf(state);
     const enemy = id && anyone(id);
     const men = chosen(), shooters = men.length ? men : [leaderRide() || leader];
     if (!enemy || !shooters.some((u) => u.alive)) {
@@ -544,7 +555,7 @@
   function deliver(at, p) {
     if (laying) layAt(p);
     else if (armed) {
-      const enemy = view.unitAt(at.x, at.y, 'tan');
+      const enemy = enemyAt(at, at.finger);
       if (enemy) attack(enemy);
       else order('attack', p);
     } else return false;
@@ -1111,6 +1122,11 @@
       for (const e of state.events.splice(0)) {
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
+        // Once for a whole group stopping together, so the radio is not filled.
+        if (e.type === 'contact' && !(state.time < state.quietUntil)) {
+          state.quietUntil = state.time + 4;
+          say(`Contact! ${click()} the ground again to push on.`);
+        }
         if (e.type === 'radio') {
           say(e.text);
           sound('order');

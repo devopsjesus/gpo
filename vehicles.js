@@ -365,10 +365,15 @@
         if ((state.marched || v.recalled) && dist(v, spot) > 2) driveTo(state, v, spot);
       }
     } else if (v.order === 'move' || v.order === 'attack') {
-      if (v.order === 'attack' && target) v.path = [];
-      else if (!v.path.length) {
-        if (dist(v, v.goal) <= 1.5) v.order = 'defend';
-        else if (v.repath <= 0) {
+      const arrived = !v.path.length && dist(v, v.goal) <= 1.5;
+      if (target && (v.order === 'attack' || (v.advance && !arrived))) {
+        v.path = [];
+        if (v.order === 'move' && !v.halted) state.events.push({ type: 'contact', id: v.id });
+        v.halted = true;
+      } else {
+        v.halted = false;
+        if (arrived) v.order = 'defend';
+        else if (!v.path.length && v.repath <= 0) {
           v.repath = 1;
           driveTo(state, v, v.goal);
           if (!v.path.length) v.order = 'defend';
@@ -430,7 +435,10 @@
 
   function order(state, v, name, point) {
     if (name === 'follow' && v.crew.includes(Sim.leaderOf(state).id)) return;
-    Object.assign(v, { order: name, path: [], repath: 0, focus: null, recalled: name === 'follow' });
+    // As for a man: sent across the ground it stops to fight, unless already at it.
+    const advance = name === 'move' && !((v.order === 'move' && v.halted)
+      || (gunned(v) && Sim.findTarget(state, v, STATS[v.kind].range)));
+    Object.assign(v, { order: name, path: [], repath: 0, focus: null, recalled: name === 'follow', advance, halted: false });
     if (point) {
       v.goal = { x: point.x, z: point.z };
       driveTo(state, v, v.goal);

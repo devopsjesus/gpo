@@ -1640,6 +1640,19 @@
       return best && best.unit.id;
     }
 
+    // For a finger that just misses: the nearest standing soldier of a team within
+    // `reach` CSS pixels of the box round him.
+    function unitNear(clientX, clientY, team, reach) {
+      const [px, py] = pointer(clientX, clientY), x = px + Math.round(cam.x), y = py + Math.round(cam.y);
+      let best = null, bestD = (reach * canvas.width) / canvas.getBoundingClientRect().width;
+      for (const v of units.values()) {
+        if (!v.unit.alive || v.unit.aboard || v.unit.team !== team) continue;
+        const d = Math.hypot(Math.max(0, Math.abs(x - v.x) - 13), Math.max(0, v.y - 36 - y, y - v.y - 11));
+        if (d <= bestD) [best, bestD] = [v, d];
+      }
+      return best && best.unit.id;
+    }
+
     // Whether a figure as last drawn has a pixel at this point of the map. A man
     // lying down reaches far to either side of where he is.
     const covers = (image, x, y) => !!image && image.layers.some(([layer, dx, dy]) => {
@@ -1975,7 +1988,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, showHold, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground
