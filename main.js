@@ -8,7 +8,6 @@
   const view = View.create($('game'));
   const mini = $('minimap').getContext('2d');
   const coarse = window.matchMedia('(pointer: coarse)'); // a phone or tablet
-  const upright = window.matchMedia('(pointer: coarse) and (orientation: portrait)');
   const click = () => (coarse.matches ? 'Tap' : 'Click');
 
   const TOOLS = [
@@ -62,7 +61,7 @@
   let lastPick = { id: null, time: 0 }; // to tell a double click
   const DRAG = 8; // pixels the pointer moves before a press is a box
   const WOBBLE = 12; // the same for a finger, which is less steady
-  const SNAP = 14; // CSS pixels a finger may miss an enemy by and still mean him
+  const SNAP = 16; // CSS pixels a finger may miss a man by and still mean him
   const SPREAD = 1.4; // how much two fingers part or close for one zoom step
   const DOUBLE = 400; // milliseconds between the clicks of a double click
   const HOLD = 350; // milliseconds a finger rests before dragging draws a box
@@ -155,12 +154,11 @@
     alarms = [];
     health.clear();
     const leader = Sim.leaderOf(state);
-    // A fort is looked at as a whole, and the view stays on it: on an upright
-    // phone a little to one side, clear of the buttons down the map.
+    // A fort is looked at as a whole, and the view stays on it.
     const fort = state.mission?.id === 'hold' && !state.mission.error && state.mission.home;
     if (fort) {
       follow = false;
-      view.lookAt(fort.x + (upright.matches ? 1.5 : 0), fort.z);
+      view.lookAt(fort.x, fort.z);
     } else view.lookAt(leader.x + 3, leader.z - 2);
   }
 
@@ -200,10 +198,26 @@
     return true;
   }
 
+  let unbuilt = ''; // the board as the editor was opened, to tell if it changed
   function build() {
     load(false);
+    unbuilt = JSON.stringify(Sim.serialize(state));
     setMode('build');
     say('Build mode: everything is paused.');
+  }
+
+  // The start screen, keeping anything changed in the editor. An untouched board
+  // is not saved over the player's own battle.
+  function home() {
+    const built = Sim.serialize(state);
+    if (mode === 'build' && JSON.stringify(built) !== unbuilt) {
+      level = built;
+      saveLevel();
+      say('Layout saved.');
+    }
+    load();
+    showManual(false);
+    setMode('help');
   }
 
   function restart() {
@@ -242,6 +256,7 @@
     const n = Vehicles.board(state, ride.id, soldiers.map((u) => u.id));
     if (!n) return false;
     view.showFlag(null);
+    view.showOrder('move', { x: ride.x, z: ride.z });
     sound('order');
     say(`${soldiers.length ? '' : 'Leader: '}${n} ${n === 1 ? 'man' : 'men'} climbing into the ${NAMES[ride.kind].toLowerCase()}. ${coarse.matches ? 'Tap Get out to leave.' : 'Press 5 to get out.'}`);
     return true;
@@ -336,6 +351,7 @@
       shooters.forEach((u) => Sim.shootAt(state, u.id, point));
       armed = false;
       sound('order');
+      view.showOrder('attack', point);
       return say(`${NAMES[shooters[0].kind]}: taking aim at the bridge.`);
     }
     const n = Sim.command(state, name, point, men.length ? men.map((u) => u.id) : null);
@@ -343,6 +359,7 @@
     view.showFlag(name === 'attack' ? point : null);
     if (!n) return say('No squad left to hear you.');
     sound('order');
+    if (name === 'attack') view.showOrder('attack', point);
     const who = men.length ? calling(men) : 'Squad';
     say(`${who}: ${{ follow: 'falling in behind you.', attack: 'moving on the marker!', defend: 'holding here.' }[name]}`);
   }
@@ -361,14 +378,23 @@
     sound('order');
     if (!able.length) return say(BOUNCES);
     view.flashSight(enemy, seen);
+    view.showOrder('attack', enemy);
     return say(`${men.length ? calling(men) : 'Squad'}: attacking!`);
   }
 
   // A left click in battle: pick one of your own (twice for all of his kind), get
   // into a vehicle, shoot an enemy, or move.
   function act(p, e) {
-    const at = { x: e.clientX, y: e.clientY }, target = aim(at, e.pointerType === 'touch');
-    const own = target.kind === 'move' && view.unitAt(at.x, at.y, 'green');
+    const at = { x: e.clientX, y: e.clientY }, finger = e.pointerType === 'touch';
+    // A finger that just misses means the nearest man, of either side.
+    const missed = finger && offTarget(at) ? anyone(view.unitNear(at.x, at.y, SNAP)) : null;
+    const friend = missed?.team === 'green' ? missed : null;
+    const target = friend ? { kind: 'move' } : aim(at, finger);
+    // Near a picked man, or the leader who would move anyway, it is a short move,
+    // unless it is the second tap of a double.
+    const meant = friend && ((lastPick.id === friend.id && e.timeStamp - lastPick.time < DOUBLE)
+      || !(picked.size ? picked.has(friend.id) : friend.kind === 'leader'));
+    const own = target.kind === 'move' && (view.unitAt(at.x, at.y, 'green') || (meant && friend.id));
     const soldier = own && state.units.find((u) => u.id === own);
     // A captive cannot be picked out: clicking him sends men to him.
     if (soldier) {
@@ -395,6 +421,7 @@
       // Only the gunners picked out fire on scenery.
       ids.forEach((id) => Sim.shootAt(state, id, target.spot));
       sound('order');
+      view.showOrder('attack', target.spot);
       return say(`${NAMES[gunners(men)[0].kind]}: taking aim.`);
     }
     // Men who can hit him fire from where they stand, keeping their cover.
@@ -404,6 +431,7 @@
     sound('order');
     if (!able.length) return say(BOUNCES);
     view.flashSight(target.id, target.kind);
+    view.showOrder('attack', target.id);
     if (target.kind !== 'far') return undefined;
     const who = ids.length ? calling(men) : 'Leader';
     const enemy = anyone(target.id);
@@ -425,14 +453,13 @@
     view.showFlag(frozen ? p : null);
     if (ids.length) Sim.command(state, 'move', p, ids);
     else Sim.moveLeader(state, p);
+    view.showOrder('move', p);
     return sound('order');
   }
 
   // Stands the battle still, with the map and the orders still live.
   function freeze(on) {
     frozen = on;
-    $('freeze').classList.toggle('on', on);
-    $('freeze').textContent = on ? 'Resume' : 'Pause';
   }
 
   function arm() {
@@ -535,14 +562,15 @@
   const canvas = $('game');
   let hover = null; // where the pointer is over the map, in client coordinates
 
-  // The tan man or vehicle meant by a press. A finger may just miss him, unless it
-  // is on something else it could mean.
+  // Whether a finger is on nothing it could mean, so may have just missed a man.
+  const offTarget = (at) => !view.unitAt(at.x, at.y, 'green') && !view.unitAt(at.x, at.y, 'tan')
+    && !view.vehicleAt(at.x, at.y) && !(gunners(chosen()).length && view.sceneryAt(at.x, at.y));
+
+  // The tan man or vehicle meant by a press. A finger may just miss him.
   function enemyAt(at, finger) {
     const on = view.unitAt(at.x, at.y, 'tan');
-    if (on || !finger) return on;
-    if (view.unitAt(at.x, at.y, 'green') || view.vehicleAt(at.x, at.y)) return null;
-    if (gunners(chosen()).length && view.sceneryAt(at.x, at.y)) return null;
-    return view.unitNear(at.x, at.y, 'tan', SNAP);
+    if (on || !finger || !offTarget(at)) return on;
+    return view.unitNear(at.x, at.y, SNAP, 'tan');
   }
 
   // Whether anyone among `men` can hit the enemy from where he is: 'fire' or 'far'.
@@ -612,22 +640,29 @@
     }
   }
 
-  // In battle, a finger held still shows a ring, and then draws a box as it drags.
+  // In battle a finger held still shows a ring, and then draws a box as it drags.
+  // When building it paints instead.
   function noticeHold() {
-    if (!press?.finger || press.held || press.moved || mode !== 'play' || state.over) return;
+    if (!press?.finger || press.held || press.moved) return;
+    if (mode !== 'build' && (mode !== 'play' || state.over)) return;
     if (performance.now() - press.time < HOLD) return;
     press.held = true;
     view.showHold(press);
     sound('clack');
   }
 
-  // A finger moved far enough draws that box, or else takes the ground with it.
-  // Either way it is no longer a tap.
+  // A finger moved far enough draws that box or paints, or else takes the ground
+  // with it. Either way it is no longer a tap.
   function dragFinger(to) {
     noticeHold();
     if (!press.moved && !dragged(press, to)) return;
     view.showHold(null);
-    if (press.held) view.showBox(press, to);
+    let cursor = null;
+    if (press.held && mode === 'build') {
+      if (!painting) startPainting(press.p);
+      cursor = view.pick(to.x, to.y);
+      paint(cursor);
+    } else if (press.held) view.showBox(press, to);
     else {
       const last = press.last || press;
       follow = false;
@@ -635,7 +670,7 @@
     }
     Object.assign(press, { moved: true, last: to });
     hover = null;
-    view.showCursor(null);
+    view.showCursor(cursor);
   }
 
   // A finger does nothing until it lifts, in case it drags or a second one joins it.
@@ -661,23 +696,22 @@
   function fingerUp(e) {
     lookAbout();
     fingers.delete(e.pointerId);
-    painting = false;
-    if (pinch) {
-      if (!fingers.size) pinch = null;
-      return;
-    }
-    if (!press) return;
-    if (mode === 'build') {
-      const { p } = press;
-      dropPress();
-      startPainting(p);
+    if (pinch || !press) {
       painting = false;
+      if (!fingers.size) pinch = null;
       return;
     }
     const at = { x: e.clientX, y: e.clientY };
     dragFinger(at); // a quick flick may lift before it is seen to move
+    painting = false;
     const from = press;
-    if (mode !== 'play' || state.over) dropPress();
+    if (mode === 'build') {
+      dropPress();
+      if (!from.moved) {
+        startPainting(from.p);
+        painting = false;
+      }
+    } else if (mode !== 'play' || state.over) dropPress();
     else if (from.moved) {
       dropPress();
       if (from.held) boxIn(from, at);
@@ -706,10 +740,6 @@
     hover = { x: e.clientX, y: e.clientY };
     const p = view.pick(e.clientX, e.clientY);
     if (mode === 'build') {
-      if (press?.finger && dragged(press, hover)) {
-        startPainting(press.p);
-        press = null;
-      }
       view.showCursor(p);
       if (painting) paint(p);
     } else view.showCursor(armed || laying ? p : null);
@@ -718,7 +748,7 @@
     const to = { x: e.clientX, y: e.clientY };
     if (fingers.has(e.pointerId)) {
       fingers.set(e.pointerId, to);
-      if (press?.finger && mode === 'play') dragFinger(to);
+      if (press?.finger && (mode === 'play' || mode === 'build')) dragFinger(to);
     }
     if (press && !press.finger && dragged(press, to)) view.showBox(press, to);
   });
@@ -751,9 +781,6 @@
   // A pinch over the panel or a dialog would magnify the whole page, off the pixel grid.
   window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari's own pinch
-
-  $('zoomIn').onclick = () => view.zoomStep(1);
-  $('zoomOut').onclick = () => view.zoomStep(-1);
 
   // A finger or the mouse on a map looks there, and goes on looking while it is
   // dragged. An attack being aimed goes where it lifts instead. Held sideways,
@@ -809,7 +836,6 @@
     $('attack').click();
     showBigMap(true);
   };
-  $('leaderButton').onclick = () => { follow = true; };
   $('aim').onclick = letGo;
 
   window.addEventListener('keydown', (e) => {
@@ -957,8 +983,8 @@
     load();
   }
   showPlace();
-  $('choose').onclick = () => { load(); showManual(false); setMode('help'); };
-  $('helpButton').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
+  $('choose').onclick = $('home').onclick = home;
+  $('helpButton').onclick = $('menuHelp').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
   // The start screen keeps to the basics; Help shows everything.
   function showManual(all) {
     $('manual').hidden = !all;
@@ -967,16 +993,14 @@
     $('more').textContent = all ? 'Basics' : 'All instructions';
   }
   $('more').onclick = () => showManual($('manual').hidden);
-  const kindButtons = [...$('kinds').children];
+  const kindButtons = [...$('kinds').querySelectorAll('button')];
   for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
   // With no right click, a second tap on an aiming button calls the order off.
   $('attack').onclick = () => mode === 'play' && (coarse.matches && armed ? letGo() : arm());
   $('defend').onclick = () => mode === 'play' && order('defend');
-  $('bridge').onclick = () => mode === 'play' && (coarse.matches && laying ? letGo() : armBridge());
   $('out').onclick = () => mode === 'play' && getOut();
   // What a phone has no keys for.
-  $('freeze').onclick = () => mode === 'play' && !state.over && freeze(!frozen);
   $('thaw').onclick = () => freeze(false);
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
   $('resume').onclick = () => setMode('play');
@@ -1143,10 +1167,8 @@
     $('squad').textContent = squad.length;
     $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length;
     $('attack').classList.toggle('on', armed);
-    $('bridge').classList.toggle('on', laying);
-    $('logs').textContent = state.logStock;
-    // For phones: the kinds there are to pick, buttons that can do nothing yet,
-    // the way back to the leader, and what is being aimed.
+    // For phones: the kinds there are to pick, whether there is anything to get
+    // out of, and what is being aimed.
     for (const b of kindButtons) {
       const men = ofKind(b.dataset.kind), count = men.filter((u) => u.kind !== 'leader').length;
       b.hidden = !count;
@@ -1154,9 +1176,7 @@
       b.classList.toggle('on', allPicked(men));
     }
     const riding = leaderRide() || chosen().some((u) => u.vehicle && u.crew.length);
-    document.body.classList.toggle('no-bridge', !laying && !Sim.canBridge(state));
     document.body.classList.toggle('no-out', !riding);
-    $('leaderButton').classList.toggle('on', !follow);
     const aiming = mode === 'play' && !state.over && (armed ? 'Attack: tap the ground or the map.' : laying && 'Bridge: tap water by a bank.');
     $('aim').hidden = !aiming;
     if (aiming) $('aim').textContent = `${aiming} Tap here to cancel.`;
@@ -1167,9 +1187,21 @@
     overSince = state.over ? overSince || performance.now() : 0;
     $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
     $('resultText').textContent = state.verdict || (state.over === 'win' ? 'Tabletop secured!' : 'Your leader got knocked over.');
-    const goal = mode === 'play' || mode === 'paused' ? Missions.status(state) : '';
-    $('objective').hidden = !goal;
-    $('objective').textContent = goal;
+    const goals = mode === 'play' || mode === 'paused' ? Missions.status(state) : [];
+    const objective = $('objective'), said = JSON.stringify(goals);
+    objective.hidden = !goals.length;
+    if (objective.dataset.said !== said) {
+      objective.dataset.said = said;
+      objective.replaceChildren(...goals.map(({ text, level }) => {
+        const box = document.createElement('span');
+        box.textContent = text;
+        if (level) box.className = level;
+        return box;
+      }));
+    }
+    // Held sideways it goes at the right of the bottom bar.
+    const home = $(sideways.matches ? 'kinds' : 'radioBay');
+    if (objective.parentElement !== home) home[sideways.matches ? 'append' : 'prepend'](objective);
   }
 
   // What is left to draw goes behind a progress bar: drawn while playing, it makes
@@ -1180,6 +1212,7 @@
     const left = view.waiting();
     $('loadingDone').style.width = `${Math.max(0, Math.round(100 * (1 - left / loading)))}%`;
     if (!left) loading = 0;
+    $('loadingBar').hidden = false;
     $('loading').hidden = !loading;
   }
 
@@ -1211,6 +1244,7 @@
       for (const e of state.events.splice(0)) {
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
+        if (e.type === 'armour') view.addVehicle(e.vehicle);
         // Once for a whole group stopping together, so the radio is not filled.
         if (e.type === 'contact' && !(state.time < state.quietUntil)) {
           state.quietUntil = state.time + 4;
@@ -1227,8 +1261,10 @@
         if (e.type === 'incoming') sound('whistle');
         if (e.type === 'collect') {
           sound('clack');
-          if (state.logStock >= Sim.BRIDGE_COST && state.logStock - e.n < Sim.BRIDGE_COST) say(`Enough logs for a bridge section: ${coarse.matches ? 'tap Lay bridge' : 'press 4'}.`);
+          const span = 2 * Sim.BRIDGE_COST; // the stream is two tiles wide
+          if (state.logStock >= span && state.logStock - e.n < span) say('Enough logs to bridge the stream.');
         }
+        if (e.type === 'bridging') say(`${NAMES[anyone(e.id).kind]}: laying a bridge.`);
         if (e.type === 'laid') {
           sound('clack');
           say('Bridge section laid.');
@@ -1275,14 +1311,12 @@
   function showLogo() {
     const drawn = document.createElement('canvas');
     Logo.draw(drawn, Logo.DEFAULT, view);
-    // The start screen has it, and so does the loading screen, in place of the name in type.
+    // The start screen has it, and so does the wait for the map to be drawn.
     for (const logo of [$('logo'), $('loadingLogo')]) {
       logo.width = drawn.width;
       logo.height = drawn.height;
       logo.getContext('2d').drawImage(drawn, 0, 0);
     }
-    $('loadingLogo').hidden = false;
-    $('loading').querySelector('h1').hidden = true;
   }
   showFirstIntro();
   showLogo();

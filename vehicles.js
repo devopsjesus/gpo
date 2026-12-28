@@ -487,6 +487,6 @@
 
   root.Vehicles = {
     TYPES, add, find, rideOf, crewOf, board, approach, disembark, damage, hurts, step, ordered, order, engage,
-    muster, drivable, route, seatsLeft,
+    muster, room, drivable, route, seatsLeft,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -337,6 +337,7 @@
     const bridges = new Map(); // a sprite for each way a section can join its neighbours
     let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null, held = null;
     let flash = null; // the sight shown for a moment on a man just tapped
+    let mark = null; // where an order was just given, and what it was
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
     let screen, shaded, image, rgba, cx = 0, cy = 0;
@@ -409,13 +410,15 @@
       return Math.max(1, touch, Math.round(height / 420));
     }
 
-    // The room the panel leaves: above it, or beside it where it runs down the side.
+    // The room the panel leaves: above it, or beside it where it runs down the
+    // side, and then above the bar along the bottom.
     function room() {
       const panel = document.getElementById('panel');
       const beside = panel.offsetWidth < window.innerWidth;
+      const under = beside ? document.getElementById('kinds')?.offsetHeight || 0 : panel.offsetHeight;
       return {
         width: window.innerWidth - (beside ? panel.offsetWidth : 0),
-        height: window.innerHeight - (beside ? 0 : panel.offsetHeight), beside,
+        height: window.innerHeight - under, beside,
       };
     }
 
@@ -956,6 +959,7 @@
       rockets = [];
       flagAt = null;
       flash = null;
+      mark = null;
       selection = [];
       markers = [];
       terrain = state.terrain;
@@ -1612,6 +1616,7 @@
       }
       if (box) drawBox();
       if (held) drawHold();
+      if (mark) drawOrder(ringed);
       if (sight) drawSight(sight.at[0] + cx, sight.at[1] + cy, sight.kind);
       else if (flash && performance.now() < flash.until) {
         const v = ringed(flash.id);
@@ -1646,13 +1651,13 @@
       return best && best.unit.id;
     }
 
-    // For a finger that just misses: the nearest standing soldier of a team within
-    // `reach` CSS pixels of the box round him.
-    function unitNear(clientX, clientY, team, reach) {
+    // For a finger that just misses: the nearest standing soldier, of one team if
+    // given, within `reach` CSS pixels of the box round him.
+    function unitNear(clientX, clientY, reach, team) {
       const [px, py] = pointer(clientX, clientY), x = px + Math.round(cam.x), y = py + Math.round(cam.y);
       let best = null, bestD = (reach * canvas.width) / canvas.getBoundingClientRect().width;
       for (const v of units.values()) {
-        if (!v.unit.alive || v.unit.aboard || v.unit.team !== team) continue;
+        if (!v.unit.alive || v.unit.aboard || (team && v.unit.team !== team)) continue;
         const d = Math.hypot(Math.max(0, Math.abs(x - v.x) - 13), Math.max(0, v.y - 36 - y, y - v.y - 11));
         if (d <= bestD) [best, bestD] = [v, d];
       }
@@ -1815,6 +1820,42 @@
     // A finger does not hover, so it sees the sight only after it has tapped.
     function flashSight(id, kind) {
       flash = { id, kind, until: performance.now() + 900 };
+    }
+
+    // Marks where an order was just given, on the ground or on the soldier or
+    // vehicle with an id.
+    function showOrder(kind, at) {
+      mark = { kind, at, since: performance.now() };
+    }
+
+    // Green arrows close on the ground to go to; red corners clamp on what to
+    // shoot. How far out each frame stands, and the next to last is blank, so
+    // that it blinks as it goes.
+    const MARK = [22, 17, 13, 9, 12, 9, 0, 9];
+    function drawOrder(ringed) {
+      const frame = Math.floor((performance.now() - mark.since) / 80);
+      const v = mark.at.x === undefined && ringed(mark.at);
+      if (frame >= MARK.length || v == null) { mark = null; return; } // over, or he has fallen
+      const r = MARK[frame];
+      if (!r) return;
+      const x = v ? v.x : toX(mark.at.x), y = v ? v.y : toY(mark.at.z), flat = Math.round(r * SIN);
+      const pixels = [];
+      for (const s of [-1, 1]) {
+        if (mark.kind === 'move') {
+          for (let k = 0; k < 6; k++) {
+            for (let j = -k; j <= k; j++) pixels.push([s * (r + k), j], [j, s * (flat + k)]);
+          }
+        } else {
+          for (const t of [-1, 1]) {
+            for (let k = 0; k < 7; k++) {
+              for (const w of [0, 1]) pixels.push([s * (r + 4 - k), t * (flat + 4 - w)], [s * (r + 4 - w), t * (flat + 4 - k)]);
+            }
+          }
+        }
+      }
+      const color = ink(mark.kind === 'move' ? 0x9ccc50 : SIGHT_INK.fire), edge = ink(0x0a0805);
+      for (const [i, j] of pixels) fill(x + i - 1, y + j - 1, 3, 3, edge);
+      for (const [i, j] of pixels) dot(x + i, y + j, color);
     }
 
     // At a point of the map, in its own pixels.
@@ -2000,7 +2041,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground
