@@ -6,7 +6,7 @@
     { id: 'rout', name: 'Clear out', title: 'Clear the tabletop', brief: 'Lead the green patrol across the tabletop and knock over every tan soldier.' },
     { id: 'flag', name: 'Flag', title: 'Capture the flag', brief: 'Take the tan flag from their camp and carry it back to yours. If its carrier falls, send another man for it.' },
     { id: 'rescue', name: 'Rescue', title: 'Rescue', brief: 'One of your men is held in the tan camp. Reach him, then bring him home to your flag, still standing.' },
-    { id: 'hold', name: 'Hold', title: 'Hold the fort', brief: 'Hold three minutes or defeat four raids. Lose if three of the five buildings fall.' },
+    { id: 'hold', name: 'Hold', title: 'Hold the fort', brief: 'Hold three minutes or beat four raids, from any side. Lose if three of five buildings fall.' },
   ];
   const TOUCH = 1.2, HOME = 1.8;
   // Holding the fort: how long to last, how near the fort a man guards it, and
@@ -15,14 +15,15 @@
   const FORT = 7; // tiles from the middle of the compound to its barricades
   // The fort is lost once this many of its buildings are down.
   const RAZED = 3;
-  // Raiding parties: when each sets out, and who is in it. The bazooka men are
-  // after the buildings.
+  // Raiding parties: when each sets out, from where, who is in it and what
+  // armour comes too. The bazooka men are after the buildings.
   const WAVES = [
-    [10, ['rifle', 'rifle', 'rocket']],
-    [45, ['rifle', 'rifle', 'rifle', 'rocket']],
-    [85, ['rifle', 'rifle', 'rifle', 'grenade', 'rifle', 'rifle']],
-    [125, ['rifle', 'rifle', 'rifle', 'rocket', 'rifle', 'grenade']],
+    [10, 'camp', ['rifle', 'rifle', 'rocket']],
+    [45, 'flank', ['rifle', 'rifle', 'rifle', 'rocket']],
+    [85, 'other', ['rifle', 'rifle', 'rifle', 'grenade', 'rifle', 'rifle'], 'halftrack'],
+    [125, 'rear', ['rifle', 'rifle', 'rifle', 'rocket', 'rifle', 'grenade'], 'tank'],
   ];
+  const ARMOUR = { halftrack: 'A half-track', tank: 'A tank' };
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const green = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
@@ -100,6 +101,34 @@
       return false;
     }
     return cells;
+  }
+
+  // Where a raid sets out: the tan camp, the two flanks of the fort or behind
+  // it. Also which way that is, for the radio. A side with no open ground well
+  // away from the fort is left, and the raid comes from the camp.
+  function entry(state, mission, from) {
+    const Sim = root.Sim, { home, camp } = mission;
+    const ahead = camp.x >= home.x ? 1 : -1;
+    const east = { point: camp, side: ahead > 0 ? 'east' : 'west' };
+    if (from === 'camp') return east;
+    const flank = (state.seed % 2 ? 1 : -1) * (from === 'other' ? -1 : 1);
+    const [dx, dz] = from === 'rear' ? [-14, home.z < Sim.H / 2 ? 14 : -14] : [12, 14 * flank];
+    const inside = (v, size) => Math.min(size - 4, Math.max(4, v));
+    const point = clearing(state, inside(home.x + ahead * dx, Sim.W), inside(home.z + dz, Sim.H));
+    if (dist(point, home) < FORT + 6) return east;
+    const behind = ahead > 0 ? 'west' : 'east';
+    return { point, side: from === 'rear' ? behind : dz > 0 ? 'south' : 'north' };
+  }
+
+  // Sends a tan vehicle for the fort, if there is room for one at `point`.
+  function armour(state, mission, kind, point) {
+    const Vehicles = root.Vehicles;
+    const spot = Vehicles?.room(state, kind, point.x, point.z, state.units.filter((u) => u.alive));
+    if (!spot) return false;
+    const vehicle = Vehicles.add(state, 'tan', kind, spot.x, spot.z);
+    vehicle.post = { x: mission.home.x, z: mission.home.z }; // its beat is the fort
+    state.events.push({ type: 'armour', vehicle });
+    return true;
   }
 
   const KINDS = {
@@ -247,14 +276,20 @@
         }
         mission.clock += dt;
         if (mission.wave < WAVES.length && mission.clock >= WAVES[mission.wave][0]) {
-          for (const kind of WAVES[mission.wave][1]) {
-            const spot = clearing(state, mission.camp.x, mission.camp.z);
+          const [, from, men, vehicle] = WAVES[mission.wave];
+          const { point, side } = entry(state, mission, from);
+          for (const kind of men) {
+            const spot = clearing(state, point.x, point.z);
             const unit = root.Sim.addUnit(state, 'tan', kind, spot.x, spot.z);
             unit.raider = true; // no beat to walk, and no falling back
             state.events.push({ type: 'arrive', unit });
           }
+          // Armour comes the long way, from the camp.
+          const armed = vehicle && armour(state, mission, vehicle, mission.camp);
           mission.wave++;
-          radio(state, mission.wave === WAVES.length ? 'Last raiding party on its way!' : 'Raiders coming!');
+          const party = mission.wave === WAVES.length ? 'Last raid' : 'Raiders';
+          const also = armed ? ` ${ARMOUR[vehicle]} from the ${entry(state, mission, 'camp').side}.` : '';
+          radio(state, `${party} from the ${side}!${also}`);
         }
         const raiders = tans(state);
         const middles = left.map(({ i, type }) => {
@@ -273,8 +308,9 @@
           && !green(state).some((u) => dist(u, mission.home) < GUARD);
         if (taking && !mission.capture) radio(state, 'Raiders at the fort!');
         mission.capture = taking ? mission.capture + dt : Math.max(0, mission.capture - dt);
+        const beaten = mission.wave === WAVES.length && !raiders.length && !state.vehicles.some((v) => v.team === 'tan' && v.alive);
         if (mission.capture >= CAPTURE) finish(state, 'lose', 'The raiders overran the fort.');
-        else if (mission.clock >= HOLD || (mission.wave === WAVES.length && !raiders.length)) finish(state, 'win', 'The fort held!');
+        else if (mission.clock >= HOLD || beaten) finish(state, 'win', 'The fort held!');
       },
       markers: () => [],
       // Seconds left, raids so far and buildings standing, red while being taken.

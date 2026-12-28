@@ -1244,6 +1244,7 @@
       for (const e of state.events.splice(0)) {
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
+        if (e.type === 'armour') view.addVehicle(e.vehicle);
         // Once for a whole group stopping together, so the radio is not filled.
         if (e.type === 'contact' && !(state.time < state.quietUntil)) {
           state.quietUntil = state.time + 4;
