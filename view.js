@@ -403,9 +403,11 @@
     }
 
     // The canvas is sized so each game pixel covers a whole number of screen pixels.
+    let fitted = ''; // the room it was last sized for
     function resize() {
       const ratio = window.devicePixelRatio || 1;
       const space = room(), width = space.width * ratio, height = space.height * ratio;
+      fitted = `${space.width}x${space.height}`;
       const smallest = Math.max(1, Math.ceil(Math.max(width / mapW, height / mapH)));
       factor = Math.min(8, Math.max(smallest, usualSize(height, space.beside) + offset));
       const centre = { ...focus };
@@ -1364,7 +1366,16 @@
       for (let i = 0; i < 6; i++) fill(x - 6 + i, top + 1 + i, 13 - 2 * i, 1, ink(0xffe25a));
     }
 
+    // A phone turned over may send `resize` late, before the new size is in place,
+    // or not at all, so each frame looks for itself. The column that widens for
+    // building is found the same way.
+    function refit() {
+      const space = room();
+      if (space.width > 0 && space.height > 0 && fitted !== `${space.width}x${space.height}`) resize();
+    }
+
     function render() {
+      refit();
       if (!floor) return;
       cx = Math.round(cam.x);
       cy = Math.round(cam.y);
@@ -1901,7 +1912,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, resize, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

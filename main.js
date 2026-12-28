@@ -156,9 +156,7 @@
 
   function setMode(next) {
     mode = next;
-    const width = $('panel').offsetWidth;
     document.body.dataset.mode = next;
-    if ($('panel').offsetWidth !== width) view.resize(); // building widens the column on a phone
     view.showCursor(null);
     view.showFlag(null);
     armed = false;
