@@ -388,8 +388,15 @@
     // bigger men.
     const coarse = window.matchMedia('(pointer: coarse)');
     function usualSize(height, beside) {
-      const touch = coarse.matches ? Math.round((window.devicePixelRatio || 1) * 0.75) : 1;
-      return Math.max(1, touch, beside ? 1 : Math.round(height / 420));
+      const ratio = window.devicePixelRatio || 1;
+      const touch = coarse.matches ? Math.round(ratio * 0.75) : 1;
+      if (beside) return Math.max(1, touch);
+      // A phone held upright is sized for the room above its usual panel, so that
+      // building does not change it, and no bigger when the browser's bars are away.
+      if (coarse.matches && window.innerWidth < 600) {
+        return Math.max(1, touch, Math.min(Math.round(ratio), Math.round(((window.innerHeight - 305) * ratio) / 420)));
+      }
+      return Math.max(1, touch, Math.round(height / 420));
     }
 
     // The room the panel leaves: above it, or beside it where it runs down the side.
@@ -2089,5 +2096,8 @@
     for (const [x, y, c] of pixels.values()) plot(x, y, ink(FLASH_INK[c]));
   }
 
-  window.View = { create, materials: MAT, createBaker, facing, ink, plate, project, bore, muzzleFlash, SCREEN, DARKEN };
+  // The palette colour nearest a given one, for drawing outside the 8-bit screen.
+  const css = (hex) => `rgb(${palette[ink(hex)].join()})`;
+
+  window.View = { create, materials: MAT, createBaker, facing, ink, css, plate, project, bore, muzzleFlash, SCREEN, DARKEN };
 })();
