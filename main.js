@@ -1,7 +1,7 @@
 // Input, game loop, HUD, sound and sandbox editing.
 (function () {
   const Sim = window.Sim, Missions = window.Missions;
-  const SAVE_KEY = 'go-play-outside-layout', MISSION_KEY = 'go-play-outside-mission', VOICE_KEY = 'go-play-outside-voice';
+  const SAVE_KEY = 'go-play-outside-layout', MISSION_KEY = 'go-play-outside-mission';
   const PLACE_KEY = 'go-play-outside-place';
   const $ = (id) => document.getElementById(id);
   const view = View.create($('game'));
@@ -47,10 +47,6 @@
   let mission = Missions.LIST[0];
   try {
     mission = Missions.LIST.find((m) => m.id === localStorage.getItem(MISSION_KEY)) || mission;
-  } catch (e) { /* storage may be unavailable for local files */ }
-  let voice = ToySounds.DEFAULT; // how the toys' plastic sounds
-  try {
-    voice = ToySounds.materials.find((m) => m === localStorage.getItem(VOICE_KEY)) || voice;
   } catch (e) { /* storage may be unavailable for local files */ }
   let overSince = 0; // when the battle was decided
   let alarms = []; // where green men have just been hit, for the maps
@@ -103,10 +99,8 @@
   function sound(kind) {
     if (muted || !audio) return;
     const now = audio.currentTime;
-    if (kind === 'thump' || kind === 'whistle') return ToySounds.play(audio, kind);
-    // Plastic on plastic, in the voice the player picked: 'drop' is a round
-    // rattling down a mortar tube.
-    if (kind === 'knock' || kind === 'fall' || kind === 'drop') return ToySounds.play(audio, kind, { material: voice });
+    // Plastic on plastic: 'drop' is a round rattling down a mortar tube.
+    if (kind === 'thump' || kind === 'whistle' || kind === 'knock' || kind === 'fall' || kind === 'drop') return ToySounds.play(audio, kind);
     const gain = audio.createGain();
     gain.connect(audio.destination);
     if (kind === 'order' || kind === 'clack') {
@@ -795,7 +789,6 @@
       muted = !muted;
       showMute();
     }
-    if (k === 'p') say(`Pixel size: ${view.cyclePixels()}`);
     if (mode === 'help') return;
     if (k === 'b') mode === 'build' ? play() : build();
     else if (k === 'r' && mode !== 'build') restart();
@@ -826,23 +819,6 @@
   function showMute() {
     $('mute').textContent = muted ? 'Sound off' : 'Sound on';
   }
-
-  // Steps to the next plastic voice and plays it, struck and then falling.
-  function showVoice() {
-    const all = ToySounds.materials;
-    $('voice').textContent = `Sound ${all.indexOf(voice) + 1}/${all.length}: ${voice}`;
-    $('menuVoice').textContent = $('voice').textContent;
-  }
-  $('voice').onclick = $('menuVoice').onclick = () => {
-    const all = ToySounds.materials, material = all[(all.indexOf(voice) + 1) % all.length];
-    voice = material;
-    try { localStorage.setItem(VOICE_KEY, voice); } catch (e) { /* ignore */ }
-    showVoice();
-    if (!audio) return;
-    ToySounds.play(audio, 'knock', { material });
-    setTimeout(() => ToySounds.play(audio, 'fall', { material }), 350);
-  };
-  showVoice();
 
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
@@ -909,7 +885,6 @@
   $('resume').onclick = () => setMode('play');
   $('restartButton').onclick = restart;
   $('mute').onclick = () => { muted = !muted; showMute(); };
-  $('followLeader').onclick = () => { follow = true; setMode('play'); };
   showMute();
   $('buildButton').onclick = $('menuBuild').onclick = build;
   $('play').onclick = play;
@@ -1191,28 +1166,19 @@
     requestAnimationFrame(frame);
   }
 
-  // The logo starts on the time of day it is now; the button steps through the
-  // others. ?logo=sunset and ?bang=fire try the options in logos.html.
-  const asked = new URLSearchParams(location.search);
-  const times = Object.keys(Logo.styles), drawn = {};
-  let time = times.includes(asked.get('logo')) ? asked.get('logo') : Logo.DEFAULT;
+  // The logo shows the time of day it is now.
   function showLogo() {
-    // Each is drawn once: it takes a moment.
-    if (!drawn[time]) Logo.draw(drawn[time] = document.createElement('canvas'), time, view, asked.get('bang'));
+    const drawn = document.createElement('canvas');
+    Logo.draw(drawn, Logo.DEFAULT, view);
     // The start screen has it, and so does the loading screen, in place of the name in type.
     for (const logo of [$('logo'), $('loadingLogo')]) {
-      logo.width = drawn[time].width;
-      logo.height = drawn[time].height;
-      logo.getContext('2d').drawImage(drawn[time], 0, 0);
+      logo.width = drawn.width;
+      logo.height = drawn.height;
+      logo.getContext('2d').drawImage(drawn, 0, 0);
     }
     $('loadingLogo').hidden = false;
     $('loading').querySelector('h1').hidden = true;
-    $('otherLogo').textContent = `Logo: ${Logo.styles[time].name.replace('Backyard ', '')}`;
   }
-  $('otherLogo').onclick = () => {
-    time = times[(times.indexOf(time) + 1) % times.length];
-    showLogo();
-  };
   showLogo();
   load();
   setMode('help');

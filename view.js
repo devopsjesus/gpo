@@ -439,11 +439,6 @@
       return factor;
     }
 
-    function cyclePixels() {
-      offset = offset === 0 ? 1 : offset === 1 ? -1 : 0;
-      return resize();
-    }
-
     // `about` is a spot on the screen whose ground is to stay put.
     function zoomStep(direction, about) {
       const before = factor, previous = offset;
@@ -1980,7 +1975,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, showHold, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, showHold, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

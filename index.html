@@ -30,7 +30,6 @@
   #statusBay { flex: none; width: 118px; padding: 3px 5px; line-height: 1.2; } /* all six rows fit */
   #commandBay { flex: 1.3; min-width: 0; display: flex; align-items: center; justify-content: center; }
   #radioBay { flex: 1; min-width: 0; background: #000; display: flex; flex-direction: column; justify-content: flex-end; }
-  #voice { flex: none; align-self: flex-end; margin-bottom: auto; }
   #log { min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; color: var(--radio); }
 
   button { font: inherit; text-transform: uppercase; color: var(--text); background: #343a25; border: 2px solid; border-color: #5f6843 var(--shade) var(--shade) #5f6843; padding: 3px 6px; cursor: pointer; }
@@ -67,9 +66,8 @@
   #basics ul { columns: 1; margin: 0; padding-left: 14px; }
   #basics li { margin: 0; }
   #basics li.more { list-style: none; }
-  #title { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; }
+  #title { width: fit-content; max-width: 100%; margin: 0 auto; }
   #logo { display: block; width: 944px; max-width: 100%; height: auto; image-rendering: pixelated; }
-  #otherLogo { position: absolute; right: 6px; bottom: 6px; font-size: 10px; padding: 0 4px; }
   /* Whole-number sizes only; the full instructions need the room too. */
   #help.all #logo { width: 472px; }
   @media (max-width: 1031px), (max-height: 699px) { #logo { width: 472px; } }
@@ -108,7 +106,7 @@
   body:not([data-mode="play"]) #orders, body:not([data-mode="build"]) #builder, body:not([data-mode="help"]) #help, body:not([data-mode="paused"]) #paused { display: none; }
   body[data-mode="build"] #statusBay, body[data-mode="build"] #radioBay { display: none; }
   #menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-  #menuVoice, #menuBuild { display: none; }
+  #menuBuild { display: none; }
   #perf { position: fixed; top: 0; left: 0; padding: 1px 4px; background: #000; color: var(--radio); pointer-events: none; }
 
   /* Phones and tablets. None of this applies with a mouse. */
@@ -184,8 +182,6 @@
       #radioBay { position: fixed; left: 4px; right: 68px; bottom: calc(var(--panel) + 4px); padding: 0;
         border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
       #log { max-height: 2.7em; }
-      #voice { display: none; } /* in the menu instead */
-      #menuVoice { display: inline-block; }
     }
 
     /* Held sideways: the panel runs down the left, leaving the battlefield the whole height. */
@@ -219,8 +215,7 @@
       #radioBay { position: fixed; left: calc(var(--rail) + 4px); bottom: 4px; width: min(300px, 50vw); padding: 0;
         border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
       #log { max-height: 2.7em; }
-      #voice { display: none; } /* in the menu instead */
-      #menuVoice, #menuBuild { display: inline-block; }
+      #menuBuild { display: inline-block; }
       #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 136px); }
       #perf { left: calc(var(--rail) + 60px); }
@@ -275,7 +270,6 @@
     </div>
   </div>
   <div class="bay" id="radioBay">
-    <button id="voice" title="Try the next toy plastic sound"></button>
     <div id="log" aria-live="polite"></div>
   </div>
 </div>
@@ -297,7 +291,6 @@
 <div class="overlay" id="help">
   <div id="title">
     <canvas id="logo" width="472" height="148" role="img" aria-label="Go Play Outside!"></canvas>
-    <button id="otherLogo" title="Show the logo at another time of day"></button>
   </div>
   <div id="choices">
     <fieldset><legend>Mission</legend><div id="missions"></div></fieldset>
@@ -342,9 +335,8 @@
     <li class="mouse"><kbd>WASD</kbd>, arrows or the minimap look around, and the view stays there. <kbd>C</kbd> goes back to following your leader. To zoom, pinch, swipe with two fingers or roll the wheel, or use the + and - buttons by the minimap.</li>
     <li class="touch">Drag the battlefield with one finger, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one. The Leader button goes back to him. Pinch, or use the + and - buttons, to zoom.</li>
     <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack there armed, tap</span> the minimap to send them there.</li>
-    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute, <kbd>P</kbd> pixel size.</li>
+    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute.</li>
     <li class="touch">Build makes your own battle; held sideways it is in Menu. Menu pauses, restarts or turns the sound off.</li>
-    <li>The Sound button, by the radio or in a phone's Menu, tries out different toy plastic noises.</li>
     <li>Every visit gets a new battlefield.</li>
     <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Riflemen shoot from the jeep, the half-track has a machine gun and the tank a big gun, and it crushes what is low. Bullets bounce off armour.</li>
     <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
@@ -355,9 +347,8 @@
   <p class="mouse">Press Space to continue.</p>
   <p class="touch" id="menu">
     <button id="resume" class="on">Continue</button> <button id="restartButton">Restart</button>
-    <button id="mute"></button> <button id="followLeader">Follow leader</button>
+    <button id="mute"></button>
     <button id="menuBuild">Build</button>
-    <button id="menuVoice"></button>
   </p>
 </div>
 <div class="overlay" id="result" hidden>
@@ -380,7 +371,7 @@
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="view.js?v=84b86732"></script>
+<script src="view.js?v=99d61b3b"></script>
 <script src="assets/art.js?v=515232ad"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
 <script src="assets/fallen.js?v=ad362426" async></script>
@@ -388,6 +379,6 @@
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=d0a1da56"></script>
+<script src="main.js?v=2135ebc2"></script>
 </body>
 </html>
