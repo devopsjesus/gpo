@@ -232,20 +232,27 @@
       #radioBay { flex: 1; min-height: 0; padding: 3px; }
       /* Under the battlefield: the kinds of man, then how the mission stands. It
          stays in every mode but building, so that the battlefield keeps its size. */
-      #kinds { left: var(--rail); right: 0; bottom: 0; box-sizing: border-box; height: 54px; padding: 4px;
+      #kinds { left: var(--rail); right: 0; bottom: 0; box-sizing: border-box; height: 40px; padding: 3px 4px;
         justify-content: flex-start; background: var(--olive); border-top: 2px solid var(--lit); pointer-events: auto; }
       body:not([data-mode="build"]) #kinds { display: flex; }
       body:not([data-mode="play"]) #kinds button, body.over #kinds button { display: none; }
-      #kinds button { width: 60px; flex: none; }
+      /* A low bar: each kind and its number on one line. */
+      #kinds button { flex: none; width: auto; min-width: 44px; min-height: 32px; padding: 0 4px; font-size: 10px; }
+      #kinds b { display: inline; margin-left: 4px; }
       #kinds #objective { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
-      #kinds #objective span { display: flex; align-items: center; text-align: center; line-height: 1.15; }
+      #kinds #objective span { display: flex; align-items: center; text-align: center; line-height: 1.15; padding: 0 6px; }
       #menuBuild { display: inline-block; }
-      #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
+      /* Dialogs are centred on what is left beside the column. */
+      #help, #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #perf { left: var(--rail); }
       @media (max-height: 349px) { /* leave the radio a line */
         .count b { display: inline; }
         #orders button { min-height: 38px; }
+        /* Mission and battlefield side by side on the narrowest start screen. */
+        #help #choices { gap: 4px 6px; }
+        #help fieldset { padding: 0 4px 2px; }
+        #help #battlefield { gap: 8px; }
       }
       /* The logo a size up: three times on a 3x screen, twice on a 2x one with the height. */
       #help:not(.all) { width: min(530px, 96vw); padding: 1px 8px; }
@@ -404,7 +411,7 @@
 <script src="sim.js?v=b4dcb579"></script>
 <script src="yard.js?v=8ad9bc5e"></script>
 <script src="vehicles.js?v=56d81e50"></script>
-<script src="missions.js?v=358cc5cb"></script>
+<script src="missions.js?v=68616236"></script>
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
@@ -417,6 +424,6 @@
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="main.js?v=a6c0800e"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 65d9151</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 328edbe</div>
 </body>
 </html>
