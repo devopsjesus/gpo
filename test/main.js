@@ -256,6 +256,7 @@
     const n = Vehicles.board(state, ride.id, soldiers.map((u) => u.id));
     if (!n) return false;
     view.showFlag(null);
+    view.showOrder('move', { x: ride.x, z: ride.z });
     sound('order');
     say(`${soldiers.length ? '' : 'Leader: '}${n} ${n === 1 ? 'man' : 'men'} climbing into the ${NAMES[ride.kind].toLowerCase()}. ${coarse.matches ? 'Tap Get out to leave.' : 'Press 5 to get out.'}`);
     return true;
@@ -350,6 +351,7 @@
       shooters.forEach((u) => Sim.shootAt(state, u.id, point));
       armed = false;
       sound('order');
+      view.showOrder('attack', point);
       return say(`${NAMES[shooters[0].kind]}: taking aim at the bridge.`);
     }
     const n = Sim.command(state, name, point, men.length ? men.map((u) => u.id) : null);
@@ -357,6 +359,7 @@
     view.showFlag(name === 'attack' ? point : null);
     if (!n) return say('No squad left to hear you.');
     sound('order');
+    if (name === 'attack') view.showOrder('attack', point);
     const who = men.length ? calling(men) : 'Squad';
     say(`${who}: ${{ follow: 'falling in behind you.', attack: 'moving on the marker!', defend: 'holding here.' }[name]}`);
   }
@@ -375,6 +378,7 @@
     sound('order');
     if (!able.length) return say(BOUNCES);
     view.flashSight(enemy, seen);
+    view.showOrder('attack', enemy);
     return say(`${men.length ? calling(men) : 'Squad'}: attacking!`);
   }
 
@@ -417,6 +421,7 @@
       // Only the gunners picked out fire on scenery.
       ids.forEach((id) => Sim.shootAt(state, id, target.spot));
       sound('order');
+      view.showOrder('attack', target.spot);
       return say(`${NAMES[gunners(men)[0].kind]}: taking aim.`);
     }
     // Men who can hit him fire from where they stand, keeping their cover.
@@ -426,6 +431,7 @@
     sound('order');
     if (!able.length) return say(BOUNCES);
     view.flashSight(target.id, target.kind);
+    view.showOrder('attack', target.id);
     if (target.kind !== 'far') return undefined;
     const who = ids.length ? calling(men) : 'Leader';
     const enemy = anyone(target.id);
@@ -447,6 +453,7 @@
     view.showFlag(frozen ? p : null);
     if (ids.length) Sim.command(state, 'move', p, ids);
     else Sim.moveLeader(state, p);
+    view.showOrder('move', p);
     return sound('order');
   }
 
@@ -1180,10 +1187,18 @@
     overSince = state.over ? overSince || performance.now() : 0;
     $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
     $('resultText').textContent = state.verdict || (state.over === 'win' ? 'Tabletop secured!' : 'Your leader got knocked over.');
-    const goal = mode === 'play' || mode === 'paused' ? Missions.status(state) : '';
-    const objective = $('objective');
-    objective.hidden = !goal;
-    objective.textContent = goal;
+    const goals = mode === 'play' || mode === 'paused' ? Missions.status(state) : [];
+    const objective = $('objective'), said = JSON.stringify(goals);
+    objective.hidden = !goals.length;
+    if (objective.dataset.said !== said) {
+      objective.dataset.said = said;
+      objective.replaceChildren(...goals.map(({ text, level }) => {
+        const box = document.createElement('span');
+        box.textContent = text;
+        if (level) box.className = level;
+        return box;
+      }));
+    }
     // Held sideways it goes at the right of the bottom bar.
     const home = $(sideways.matches ? 'kinds' : 'radioBay');
     if (objective.parentElement !== home) home[sideways.matches ? 'append' : 'prepend'](objective);
@@ -1197,6 +1212,7 @@
     const left = view.waiting();
     $('loadingDone').style.width = `${Math.max(0, Math.round(100 * (1 - left / loading)))}%`;
     if (!left) loading = 0;
+    $('loadingBar').hidden = false;
     $('loading').hidden = !loading;
   }
 
@@ -1294,14 +1310,12 @@
   function showLogo() {
     const drawn = document.createElement('canvas');
     Logo.draw(drawn, Logo.DEFAULT, view);
-    // The start screen has it, and so does the loading screen, in place of the name in type.
+    // The start screen has it, and so does the wait for the map to be drawn.
     for (const logo of [$('logo'), $('loadingLogo')]) {
       logo.width = drawn.width;
       logo.height = drawn.height;
       logo.getContext('2d').drawImage(drawn, 0, 0);
     }
-    $('loadingLogo').hidden = false;
-    $('loading').querySelector('h1').hidden = true;
   }
   showFirstIntro();
   showLogo();

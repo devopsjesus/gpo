@@ -134,9 +134,11 @@
         if (dist(man, mission.home) < HOME) finish(state, 'win', 'Flag captured!');
       },
       markers: (state, mission) => [{ type: 'flag', team: 'tan', carrier: mission.carrier, ...mission.flag }],
+      // How the mission stands, a box to each thing: a few words, and how worried
+      // to be where that matters.
       status(state, mission) {
-        if (mission.carrier) return 'You have their flag: carry it home';
-        return dist(mission.flag, mission.camp) < 0.1 ? 'Take the flag from the tan camp' : 'Their flag is down: pick it up';
+        if (mission.carrier) return [{ text: 'Carry it home' }];
+        return [{ text: dist(mission.flag, mission.camp) < 0.1 ? 'Take their flag' : 'Pick up their flag' }];
       },
     },
 
@@ -165,7 +167,7 @@
       markers: (state, mission) => [{ type: 'arrow', unit: mission.captive }],
       status(state, mission) {
         const man = state.units.find((u) => u.id === mission.captive);
-        return man.order === 'held' ? 'Reach your man in the tan camp' : 'Bring him home to your flag';
+        return [{ text: man.order === 'held' ? 'Find your man' : 'Bring him home' }];
       },
     },
 
@@ -275,11 +277,15 @@
         else if (mission.clock >= HOLD || (mission.wave === WAVES.length && !raiders.length)) finish(state, 'win', 'The fort held!');
       },
       markers: () => [],
+      // Seconds left, raids so far and buildings standing, red while being taken.
       status(state, mission) {
-        if (mission.error) return mission.error;
+        if (mission.error) return [{ text: mission.error, level: 'danger' }];
         const left = Math.max(0, Math.ceil(HOLD - mission.clock));
-        const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-        return `Defend the fort: ${time} left, wave ${mission.wave} of ${WAVES.length}, buildings ${standing(state).length}/5${mission.capture > 0 ? '. FORT UNDER ATTACK!' : ''}`;
+        return [
+          { text: String(left), level: left > (HOLD * 2) / 3 ? 'good' : left > HOLD / 3 ? 'warn' : 'danger' },
+          { text: `Wave ${mission.wave}/${WAVES.length}` },
+          { text: `Base ${standing(state).length}/5`, ...(mission.capture > 0 && { level: 'danger' }) },
+        ];
       },
     },
   };
@@ -304,7 +310,7 @@
     return [{ type: 'flag', team: 'green', zone: HOME, ...mission.home }, ...KINDS[mission.id].markers(state, mission)];
   }
 
-  const status = (state) => (state.mission ? KINDS[state.mission.id].status(state, state.mission) : '');
+  const status = (state) => (state.mission ? KINDS[state.mission.id].status(state, state.mission) : []);
 
   root.Missions = { LIST, setup, markers, status };
 })(typeof window !== 'undefined' ? window : globalThis);

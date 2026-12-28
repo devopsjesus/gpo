@@ -337,6 +337,7 @@
     const bridges = new Map(); // a sprite for each way a section can join its neighbours
     let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null, held = null;
     let flash = null; // the sight shown for a moment on a man just tapped
+    let mark = null; // where an order was just given, and what it was
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
     let screen, shaded, image, rgba, cx = 0, cy = 0;
@@ -427,10 +428,7 @@
       const ratio = window.devicePixelRatio || 1;
       const space = room(), width = space.width * ratio, height = space.height * ratio;
       fitted = `${space.width}x${space.height}`;
-      // A phone keeps at least half a CSS pixel to a game pixel, or the men are too
-      // small to tap.
-      const least = coarse.matches ? Math.ceil(ratio / 2) : 1;
-      const smallest = Math.max(least, Math.ceil(Math.max(width / mapW, height / mapH)));
+      const smallest = Math.max(1, Math.ceil(Math.max(width / mapW, height / mapH)));
       factor = Math.min(8, Math.max(smallest, usualSize(height, space.beside) + offset));
       const centre = { ...focus };
       canvas.width = Math.floor(width / factor);
@@ -961,6 +959,7 @@
       rockets = [];
       flagAt = null;
       flash = null;
+      mark = null;
       selection = [];
       markers = [];
       terrain = state.terrain;
@@ -1617,6 +1616,7 @@
       }
       if (box) drawBox();
       if (held) drawHold();
+      if (mark) drawOrder(ringed);
       if (sight) drawSight(sight.at[0] + cx, sight.at[1] + cy, sight.kind);
       else if (flash && performance.now() < flash.until) {
         const v = ringed(flash.id);
@@ -1822,6 +1822,42 @@
       flash = { id, kind, until: performance.now() + 900 };
     }
 
+    // Marks where an order was just given, on the ground or on the soldier or
+    // vehicle with an id.
+    function showOrder(kind, at) {
+      mark = { kind, at, since: performance.now() };
+    }
+
+    // Green arrows close on the ground to go to; red corners clamp on what to
+    // shoot. How far out each frame stands, and the next to last is blank, so
+    // that it blinks as it goes.
+    const MARK = [22, 17, 13, 9, 12, 9, 0, 9];
+    function drawOrder(ringed) {
+      const frame = Math.floor((performance.now() - mark.since) / 80);
+      const v = mark.at.x === undefined && ringed(mark.at);
+      if (frame >= MARK.length || v == null) { mark = null; return; } // over, or he has fallen
+      const r = MARK[frame];
+      if (!r) return;
+      const x = v ? v.x : toX(mark.at.x), y = v ? v.y : toY(mark.at.z), flat = Math.round(r * SIN);
+      const pixels = [];
+      for (const s of [-1, 1]) {
+        if (mark.kind === 'move') {
+          for (let k = 0; k < 6; k++) {
+            for (let j = -k; j <= k; j++) pixels.push([s * (r + k), j], [j, s * (flat + k)]);
+          }
+        } else {
+          for (const t of [-1, 1]) {
+            for (let k = 0; k < 7; k++) {
+              for (const w of [0, 1]) pixels.push([s * (r + 4 - k), t * (flat + 4 - w)], [s * (r + 4 - w), t * (flat + 4 - k)]);
+            }
+          }
+        }
+      }
+      const color = ink(mark.kind === 'move' ? 0x9ccc50 : SIGHT_INK.fire), edge = ink(0x0a0805);
+      for (const [i, j] of pixels) fill(x + i - 1, y + j - 1, 3, 3, edge);
+      for (const [i, j] of pixels) dot(x + i, y + j, color);
+    }
+
     // At a point of the map, in its own pixels.
     function drawSight(x, y, kind) {
       const color = ink(SIGHT_INK[kind]), edge = ink(0x0a0805);
@@ -2005,7 +2041,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

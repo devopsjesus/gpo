@@ -787,5 +787,19 @@
     ctx.putImageData(picture, 0, 0);
   }
 
-  root.Logo = { draw, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG };
+  // Paints the picture of this hour baked by tools/bake.py, at once, for the
+  // splash shown while the game loads. A colour of -1 is clear.
+  function splash(canvas, art) {
+    const { palette, pixels } = art[DEFAULT], bytes = atob(pixels);
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d'), picture = ctx.createImageData(W, H);
+    for (let i = 0; i < bytes.length; i++) {
+      const color = palette[bytes.charCodeAt(i)];
+      if (color >= 0) picture.data.set([color >> 16, (color >> 8) & 255, color & 255, 255], i * 4);
+    }
+    ctx.putImageData(picture, 0, 0);
+  }
+
+  root.Logo = { draw, splash, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG };
 })(window);
