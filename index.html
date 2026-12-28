@@ -135,8 +135,12 @@
       @media (resolution: 2dppx) { #logo, #help.all #logo, #loadingLogo { width: 236px; } }
     }
 
+    /* The start screen is a box on the battlefield, not the width of the screen. */
+    #help.all { width: min(990px, 96vw); }
+
     /* Held upright: the panel stacks in rows. */
     @media (orientation: portrait) and (max-width: 599px) {
+      #help:not(.all) { width: min(344px, 100% - 24px); padding: 10px 6px; }
       :root { --panel: 312px; }
       #panel { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 140px 100px minmax(0, 1fr); }
       #statusBay { width: auto; }
@@ -176,6 +180,10 @@
       #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #objective { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 100px); }
       #perf { left: calc(var(--rail) + 48px); }
+      /* The logo a size up: three times on a 3x screen, twice on a 2x one with the height. */
+      #help:not(.all) { width: min(530px, 96vw); padding: 1px 8px; }
+      #logo, #loadingLogo { width: 472px; }
+      @media (resolution: 2dppx) and (max-height: 349px) { #logo, #loadingLogo { width: 236px; } }
     }
   }
 </style>
