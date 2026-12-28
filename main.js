@@ -7,6 +7,7 @@
   const view = View.create($('game'));
   const mini = $('minimap').getContext('2d');
   const coarse = window.matchMedia('(pointer: coarse)'); // a phone or tablet
+  const upright = window.matchMedia('(pointer: coarse) and (orientation: portrait)');
   const click = () => (coarse.matches ? 'Tap' : 'Click');
 
   const TOOLS = [
@@ -65,7 +66,7 @@
   const WOBBLE = 12; // the same for a finger, which is less steady
   const SPREAD = 1.4; // how much two fingers part or close for one zoom step
   const DOUBLE = 400; // milliseconds between the clicks of a double click
-  const REST = 250; // milliseconds a finger rests before a second one draws a box
+  const HOLD = 350; // milliseconds a finger rests before dragging draws a box
   const NAMES = {
     leader: 'Leader', rifle: 'Rifleman', rocket: 'Bazooka man', grenade: 'Grenadier', mortar: 'Mortar man',
     jeep: 'Jeep', halftrack: 'Half-track', tank: 'Tank',
@@ -156,7 +157,13 @@
     alarms = [];
     health.clear();
     const leader = Sim.leaderOf(state);
-    view.lookAt(leader.x + 3, leader.z - 2);
+    // A fort is looked at as a whole, and the view stays on it: on an upright
+    // phone a little to one side, clear of the buttons down the map.
+    const fort = state.mission?.id === 'hold' && !state.mission.error && state.mission.home;
+    if (fort) {
+      follow = false;
+      view.lookAt(fort.x + (upright.matches ? 1.5 : 0), fort.z);
+    } else view.lookAt(leader.x + 3, leader.z - 2);
   }
 
   function setMode(next) {
@@ -250,10 +257,11 @@
   // Picks the green men in a box on the screen. An empty one changes nothing.
   function boxIn(from, to, adding) {
     const inside = view.unitsIn(from, to, 'green');
-    if (!inside.length) return undefined;
+    if (!inside.length) return false;
     if (!adding) picked.clear();
     inside.forEach((id) => picked.add(id));
-    return announce();
+    announce();
+    return true;
   }
 
   // For the buttons down the side of a phone's map: the men of a kind who can be
@@ -279,6 +287,7 @@
     const from = press, to = { x: e.clientX, y: e.clientY };
     press = null;
     view.showBox(null);
+    view.showHold(null);
     if (mode !== 'play' || state.over) return undefined;
     if (dragged(from, to)) return boxIn(from, to, from.shift);
     if (from.shift) {
@@ -560,11 +569,9 @@
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(40, Math.hypot(a.x - b.x, a.y - b.y)) };
   }
 
-  // Two fingers drag the ground along, and part or close to zoom, unless they
-  // hold a box between them.
+  // Two fingers drag the ground along, and part or close to zoom.
   function lookAbout() {
-    if (!pinch || pinch.done || fingers.size < 2) return;
-    if (pinch.box) return view.showBox(...fingers.values());
+    if (!pinch || fingers.size < 2) return;
     const now = between();
     if (pinch.panning || dragged(pinch, now)) {
       follow = false;
@@ -578,21 +585,33 @@
     }
   }
 
-  // In battle, a finger moved far enough takes the ground with it, and is no
-  // longer a tap.
-  function dragView(to) {
-    if (!press.panning && !dragged(press, to)) return;
-    const last = press.last || press;
-    follow = false;
-    view.scroll(to.x - last.x, to.y - last.y);
-    Object.assign(press, { panning: true, last: to });
+  // In battle, a finger held still shows a ring, and then draws a box as it drags.
+  function noticeHold() {
+    if (!press?.finger || press.held || press.moved || mode !== 'play' || state.over) return;
+    if (performance.now() - press.time < HOLD) return;
+    press.held = true;
+    view.showHold(press);
+    sound('clack');
+  }
+
+  // A finger moved far enough draws that box, or else takes the ground with it.
+  // Either way it is no longer a tap.
+  function dragFinger(to) {
+    noticeHold();
+    if (!press.moved && !dragged(press, to)) return;
+    view.showHold(null);
+    if (press.held) view.showBox(press, to);
+    else {
+      const last = press.last || press;
+      follow = false;
+      view.scroll(to.x - last.x, to.y - last.y);
+    }
+    Object.assign(press, { moved: true, last: to });
     hover = null;
     view.showCursor(null);
   }
 
-  // A tap does nothing until the finger lifts, in case it drags or a second one
-  // joins it. A second finger joining one that has rested draws a box between
-  // them; two put down together look around.
+  // A finger does nothing until it lifts, in case it drags or a second one joins it.
   function fingerDown(e) {
     if (e.isPrimary) { // the first one down: forget any whose lifting never arrived
       fingers.clear();
@@ -600,29 +619,20 @@
     }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size > 1) {
-      if (pinch?.box || pinch?.done) return;
-      const rested = mode === 'play' && !state.over && press && !press.panning && e.timeStamp - press.time >= REST;
-      // Not an order or a brush stroke.
+      // Looking around, so not an order, a box or a brush stroke.
       dropPress();
       painting = false;
       hover = null;
       view.showCursor(null);
-      pinch = rested ? { box: true } : { ...between(), panning: false };
+      pinch = { ...between(), finger: true, panning: false };
       return;
     }
     const p = view.pick(e.clientX, e.clientY);
-    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger: true, time: e.timeStamp };
+    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger: true, time: performance.now() };
   }
 
   function fingerUp(e) {
-    const at = { x: e.clientX, y: e.clientY };
-    fingers.set(e.pointerId, at);
-    if (pinch?.box && fingers.size > 1) {
-      const [from, to] = fingers.values();
-      view.showBox(null);
-      if (mode === 'play' && !state.over) boxIn(from, to);
-      pinch = { done: true };
-    } else lookAbout();
+    lookAbout();
     fingers.delete(e.pointerId);
     painting = false;
     if (pinch) {
@@ -637,13 +647,17 @@
       painting = false;
       return;
     }
-    dragView(at); // a quick flick may lift before it is seen to move
+    const at = { x: e.clientX, y: e.clientY };
+    dragFinger(at); // a quick flick may lift before it is seen to move
     const from = press;
-    if (mode !== 'play' || state.over || from.panning) dropPress();
-    else if (armed || laying) {
+    if (mode !== 'play' || state.over) dropPress();
+    else if (from.moved) {
+      dropPress();
+      if (from.held) boxIn(from, at);
+    } else if (armed || laying) {
       dropPress();
       if (from.p) deliver(from, from.p);
-    } else release(e);
+    } else release(e); // held and let go again, it is still a tap
   }
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -677,7 +691,7 @@
     const to = { x: e.clientX, y: e.clientY };
     if (fingers.has(e.pointerId)) {
       fingers.set(e.pointerId, to);
-      if (press?.finger && mode === 'play') dragView(to);
+      if (press?.finger && mode === 'play') dragFinger(to);
     }
     if (press && !press.finger && dragged(press, to)) view.showBox(press, to);
   });
@@ -689,11 +703,11 @@
   const dropPress = () => {
     press = null;
     view.showBox(null);
+    view.showHold(null);
   };
   window.addEventListener('pointercancel', (e) => {
     fingers.delete(e.pointerId);
     if (!fingers.size) pinch = null;
-    else if (pinch?.box) pinch = { done: true };
     painting = false;
     dropPress();
   });
@@ -882,7 +896,8 @@
     $('more').textContent = all ? 'Basics' : 'All instructions';
   }
   $('more').onclick = () => showManual($('manual').hidden);
-  for (const b of $('kinds').children) b.onclick = () => pickKind(b.dataset.kind);
+  const kindButtons = [...$('kinds').children];
+  for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
   // With no right click, a second tap on an aiming button calls the order off.
   $('attack').onclick = () => mode === 'play' && (coarse.matches && armed ? letGo() : arm());
@@ -1060,7 +1075,7 @@
     $('logs').textContent = state.logStock;
     // For phones: the kinds there are to pick, buttons that can do nothing yet,
     // the way back to the leader, and what is being aimed.
-    for (const b of $('kinds').children) {
+    for (const b of kindButtons) {
       const men = ofKind(b.dataset.kind), count = men.filter((u) => u.kind !== 'leader').length;
       b.hidden = !count;
       b.lastElementChild.textContent = count;
@@ -1103,6 +1118,7 @@
     }
     $('loading').hidden = true;
     lookAbout();
+    noticeHold();
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const right = (keys.has('d') || keys.has('arrowright')) - (keys.has('a') || keys.has('arrowleft'));

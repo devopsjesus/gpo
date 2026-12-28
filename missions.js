@@ -12,6 +12,7 @@
   // Holding the fort: how long to last, how near the fort a man guards it, and
   // how long raiders must stand there unopposed to overrun it.
   const HOLD = 180, GUARD = 3.5, REACH = 2.5, CAPTURE = 8;
+  const FORT = 7; // tiles from the middle of the compound to its barricades
   // The fort is lost once this many of its buildings are down.
   const RAZED = 3;
   // Raiding parties: when each sets out, and who is in it. The bazooka men are
@@ -19,8 +20,8 @@
   const WAVES = [
     [10, ['rifle', 'rifle', 'rocket']],
     [45, ['rifle', 'rifle', 'rifle', 'rocket']],
-    [85, ['rifle', 'rifle', 'rifle', 'grenade', 'rocket', 'rocket']],
-    [125, ['rifle', 'rifle', 'rifle', 'rocket', 'rocket', 'grenade']],
+    [85, ['rifle', 'rifle', 'rifle', 'grenade', 'rifle', 'rifle']],
+    [125, ['rifle', 'rifle', 'rifle', 'rocket', 'rifle', 'grenade']],
   ];
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -192,22 +193,23 @@
           const reachable = fortRegion(state, home, dry);
           return { dry, points: points.filter((i) => reachable.has(i)) };
         });
-        // Build the five fort buildings before the barricades.
+        // Build the five fort buildings before the barricades. The whole compound,
+        // FORT tiles out from home to the barricades, fits a phone's screen.
         const offsets = [];
-        for (let oz = -5; oz <= 5; oz++) for (let ox = -5; ox <= 5; ox++) offsets.push([ox, oz]);
+        for (let oz = -4; oz <= 4; oz++) for (let ox = -4; ox <= 4; ox++) offsets.push([ox, oz]);
         offsets.sort(([ax, az], [bx, bz]) => ax * ax + az * az - bx * bx - bz * bz);
         const buildings = [];
         for (const [type, dx, dz] of [
-          ['barracks_side', -5, -6], ['cabin', -5, 6], ['hut', -6, 0],
-          ['hut_side', 2, -7], ['cabin_side', 2, 8],
+          ['barracks_side', -3, -4], ['cabin', -3, 5], ['hut', -5, 0],
+          ['hut_side', 3, -4], ['cabin_side', 3, 5],
         ]) {
           for (const [ox, oz] of offsets) {
             const x = home.x + (dx + ox) * side, z = home.z + dz + oz;
             const [w, d] = Sim.FOOTPRINT[type];
             const left = Math.floor(x) - Math.floor(w / 2), front = Math.floor(z);
             const across = [left + 0.5, left + w - 0.5].map((px) => (px - home.x) * side);
-            if (Math.min(...across) < -9 || Math.max(...across) > 9
-              || front - d + 1 + 0.5 - home.z < -9 || front + 0.5 - home.z > 9) continue;
+            if (Math.min(...across) < 1 - FORT || Math.max(...across) > FORT - 1
+              || front - d + 1 + 0.5 - home.z < 1 - FORT || front + 0.5 - home.z > FORT - 1) continue;
             let hidden = false;
             for (let tx = left - 1; tx <= left + w; tx++) {
               for (let tz = front + 1; tz <= front + 3; tz++) {
@@ -223,9 +225,9 @@
         }
         // Broken lines leave firing lanes and entrances on every side.
         const walls = [];
-        for (let dz = -9; dz <= 9; dz++) if (![-6, -2, 0, 2, 6].includes(dz)) walls.push([10, dz]);
-        for (let dx = -9; dx <= 9; dx++) if (![-6, -2, 2, 6].includes(dx)) walls.push([dx, -10], [dx, 10]);
-        for (let dz = -8; dz <= 8; dz++) if (![-4, 0, 4].includes(dz)) walls.push([-10, dz]);
+        for (let dz = 1 - FORT; dz < FORT; dz++) if (![-4, -1, 0, 1, 4].includes(dz)) walls.push([FORT, dz]);
+        for (let dx = 1 - FORT; dx < FORT; dx++) if (![-4, 0, 4].includes(dx)) walls.push([dx, -FORT], [dx, FORT]);
+        for (let dz = 2 - FORT; dz < FORT - 1; dz++) if (![-3, 0, 3].includes(dz)) walls.push([-FORT, dz]);
         let barricades = 0;
         for (const [dx, dz] of walls) {
           if (fortPiece(state, home, routes, home.x + dx * side, home.z + dz, 'log')) barricades++;

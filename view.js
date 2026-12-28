@@ -335,7 +335,7 @@
     const landed = [], splashes = [], noises = [];
     let litter = []; // helmets, weapons and bases lying about
     const bridges = new Map(); // a sprite for each way a section can join its neighbours
-    let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null;
+    let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null, held = null;
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
     let screen, shaded, image, rgba, cx = 0, cy = 0;
@@ -1614,6 +1614,7 @@
         else drawRocket(flight(r), k);
       }
       if (box) drawBox();
+      if (held) drawHold();
       if (sight) drawSight();
 
       for (let i = 0; i < screen.length; i++) rgba[i] = SCREEN[screen[i]];
@@ -1759,6 +1760,22 @@
     // The box being dragged out, between two points; null hides it.
     function showBox(from, to) {
       box = from ? [pointer(from.x, from.y), pointer(to.x, to.y)] : null;
+    }
+
+    // A finger held still shows that it will draw a box, with a ring wide enough
+    // to be seen round it.
+    function showHold(at) {
+      held = at ? pointer(at.x, at.y) : null;
+    }
+
+    function drawHold() {
+      const [x, y] = [held[0] + cx, held[1] + cy];
+      const out = Math.round((40 * canvas.width) / canvas.getBoundingClientRect().width);
+      for (const [radius, color] of [[out + 1, ink(0x0a0805)], [out, ink(0xf4f4e8)], [out - 1, ink(0xf4f4e8)], [out - 2, ink(0x0a0805)]]) {
+        for (let a = 0; a < Math.PI * 2; a += 0.6 / radius) {
+          dot(Math.round(x + Math.cos(a) * radius), Math.round(y + Math.sin(a) * radius), color);
+        }
+      }
     }
 
     function drawBox() {
@@ -1963,7 +1980,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, showHold, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground
