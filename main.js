@@ -156,7 +156,9 @@
 
   function setMode(next) {
     mode = next;
+    const width = $('panel').offsetWidth;
     document.body.dataset.mode = next;
+    if ($('panel').offsetWidth !== width) view.resize(); // building widens the column on a phone
     view.showCursor(null);
     view.showFlag(null);
     armed = false;
@@ -701,8 +703,9 @@
   function showVoice() {
     const all = ToySounds.materials;
     $('voice').textContent = `Sound ${all.indexOf(voice) + 1}/${all.length}: ${voice}`;
+    $('menuVoice').textContent = $('voice').textContent;
   }
-  $('voice').onclick = () => {
+  $('voice').onclick = $('menuVoice').onclick = () => {
     const all = ToySounds.materials, material = all[(all.indexOf(voice) + 1) % all.length];
     voice = material;
     try { localStorage.setItem(VOICE_KEY, voice); } catch (e) { /* ignore */ }
@@ -966,10 +969,14 @@
   function showLogo() {
     // Each is drawn once: it takes a moment.
     if (!drawn[time]) Logo.draw(drawn[time] = document.createElement('canvas'), time, view, asked.get('bang'));
-    const logo = $('logo');
-    logo.width = drawn[time].width;
-    logo.height = drawn[time].height;
-    logo.getContext('2d').drawImage(drawn[time], 0, 0);
+    // The start screen has it, and so does the loading screen, in place of the name in type.
+    for (const logo of [$('logo'), $('loadingLogo')]) {
+      logo.width = drawn[time].width;
+      logo.height = drawn[time].height;
+      logo.getContext('2d').drawImage(drawn[time], 0, 0);
+    }
+    $('loadingLogo').hidden = false;
+    $('loading').querySelector('h1').hidden = true;
     $('otherLogo').textContent = `Logo: ${Logo.styles[time].name.replace('Backyard ', '')}`;
   }
   $('otherLogo').onclick = () => {

@@ -41,8 +41,9 @@
   const dataOf = (kind, name) => (name === 'bare' || name === 'empty'
     ? window.CasualtyFrames[`${kind}_${name}`] : window[FRAMES[kind]][name]);
 
-  // Points are kept in half the room, as 16-bit fractions of this many model
-  // units: no figure reaches that far, and the step is under 0.003 of a pixel.
+  // Points are kept in half the room of floats, as 16-bit fractions of this many
+  // model units: no figure reaches that far, and the step is under 0.003 of a
+  // pixel. tools/animate.py rounds them so when it writes a figure.
   const REACH = 2;
 
   // One frame's mesh, unpacked once; the packed text is then let go. A byte is
@@ -51,11 +52,10 @@
     const data = dataOf(kind, name);
     return once(unpacked, data, () => {
       const geometry = new THREE.BufferGeometry();
-      const packed = (key, Type, scale) => new THREE.BufferAttribute(
-        Type.from(unpack(data[key], Float32Array), (v) => Math.round(v * scale)), 3, true);
-      geometry.setAttribute('position', packed('position', Int16Array, 32767 / REACH));
-      geometry.setAttribute('normal', packed('normal', Int8Array, 127));
-      geometry.setAttribute('color', packed('color', Uint8Array, 255));
+      const packed = (key, Type) => new THREE.BufferAttribute(unpack(data[key], Type), 3, true);
+      geometry.setAttribute('position', packed('position', Int16Array));
+      geometry.setAttribute('normal', packed('normal', Int8Array));
+      geometry.setAttribute('color', packed('color', Uint8Array));
       geometry.setIndex(new THREE.BufferAttribute(unpack(data.index, Uint16Array), 1));
       for (const key of ['position', 'normal', 'color', 'index']) data[key] = null;
       geometry.userData.kept = true;

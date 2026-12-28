@@ -383,20 +383,31 @@
     }
 
     // Screen pixels to a game pixel before any zooming. A phone packs its own so
-    // finely that the window's height alone would make the men too small.
+    // finely that the window's height alone would make the men too small. Held
+    // sideways, the height it gains from the panel is for more ground, not
+    // bigger men.
     const coarse = window.matchMedia('(pointer: coarse)');
-    function usualSize(height) {
+    function usualSize(height, beside) {
       const touch = coarse.matches ? Math.round((window.devicePixelRatio || 1) * 0.75) : 1;
-      return Math.max(1, touch, Math.round(height / 420));
+      return Math.max(1, touch, beside ? 1 : Math.round(height / 420));
+    }
+
+    // The room the panel leaves: above it, or beside it where it runs down the side.
+    function room() {
+      const panel = document.getElementById('panel');
+      const beside = panel.offsetWidth < window.innerWidth;
+      return {
+        width: window.innerWidth - (beside ? panel.offsetWidth : 0),
+        height: window.innerHeight - (beside ? 0 : panel.offsetHeight), beside,
+      };
     }
 
     // The canvas is sized so each game pixel covers a whole number of screen pixels.
     function resize() {
       const ratio = window.devicePixelRatio || 1;
-      const panel = document.getElementById('panel').offsetHeight;
-      const width = window.innerWidth * ratio, height = (window.innerHeight - panel) * ratio;
+      const space = room(), width = space.width * ratio, height = space.height * ratio;
       const smallest = Math.max(1, Math.ceil(Math.max(width / mapW, height / mapH)));
-      factor = Math.min(8, Math.max(smallest, usualSize(height) + offset));
+      factor = Math.min(8, Math.max(smallest, usualSize(height, space.beside) + offset));
       const centre = { ...focus };
       canvas.width = Math.floor(width / factor);
       canvas.height = Math.floor(height / factor);
@@ -418,10 +429,10 @@
     // `about` is a spot on the screen whose ground is to stay put.
     function zoomStep(direction, about) {
       const before = factor, previous = offset;
-      const height = (window.innerHeight - document.getElementById('panel').offsetHeight) * (window.devicePixelRatio || 1);
+      const space = room();
       const held = about && pointer(about.x, about.y);
       const x = held && held[0] + cam.x, y = held && held[1] + cam.y;
-      offset = Math.min(3, Math.max(-2, before + direction - usualSize(height)));
+      offset = Math.min(3, Math.max(-2, before + direction - usualSize(space.height * (window.devicePixelRatio || 1), space.beside)));
       wheel = 0;
       const result = resize();
       if (result === before) offset = previous;
@@ -1890,7 +1901,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, resize, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

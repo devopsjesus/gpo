@@ -13,10 +13,10 @@
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=ac504b69">
 <title>Go Play Outside!</title>
 <style>
-  :root { --olive: #262b1c; --lit: #4d5537; --shade: #0b0d07; --text: #a3a878; --radio: #5fc23f; --panel: 150px; }
+  :root { --olive: #262b1c; --lit: #4d5537; --shade: #0b0d07; --text: #a3a878; --radio: #5fc23f; --panel: 150px; --rail: 0px; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
   body { font: bold 11px/1.35 "Courier New", monospace; color: var(--text); user-select: none; -webkit-font-smoothing: none; }
-  #game { position: fixed; top: 0; left: 0; width: 100%; height: calc(100% - var(--panel)); image-rendering: pixelated; touch-action: none; }
+  #game { position: fixed; top: 0; left: var(--rail); width: calc(100% - var(--rail)); height: calc(100% - var(--panel)); image-rendering: pixelated; touch-action: none; }
   body[data-mode="play"]:not(.over) #game { cursor: none; } /* the game draws its own sight */
 
   /* Flat equipment console with hard bevels. */
@@ -99,11 +99,13 @@
   #loading { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 12px; background: #1f2416; }
   #loading .progress { width: min(280px, 70vw); }
+  #loadingLogo { width: 472px; max-width: 100%; image-rendering: pixelated; }
   #statusBay .links { display: flex; gap: 2px; }
   #statusBay .links button { padding: 3px 2px; }
   body:not([data-mode="play"]) #orders, body:not([data-mode="build"]) #builder, body:not([data-mode="help"]) #help, body:not([data-mode="paused"]) #paused { display: none; }
   body[data-mode="build"] #statusBay, body[data-mode="build"] #radioBay { display: none; }
   #menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  #menuVoice { display: none; }
   #perf { position: fixed; top: 0; left: 0; padding: 1px 4px; background: #000; color: var(--radio); pointer-events: none; }
 
   /* Phones and tablets. None of this applies with a mouse. */
@@ -129,8 +131,8 @@
     #help, #feedback { top: 50%; max-height: calc(100% - 8px); }
 
     @media (max-width: 599px), (max-height: 500px) {
-      #logo, #help.all #logo { width: 314.67px; } /* twice size on a 3x screen */
-      @media (resolution: 2dppx) { #logo, #help.all #logo { width: 236px; } }
+      #logo, #help.all #logo, #loadingLogo { width: 314.67px; } /* twice size on a 3x screen */
+      @media (resolution: 2dppx) { #logo, #help.all #logo, #loadingLogo { width: 236px; } }
     }
 
     /* Held upright: the panel stacks in rows. */
@@ -145,15 +147,35 @@
       #log { flex: 1; }
     }
 
-    /* Held sideways: a shorter panel, to leave the battlefield some height. */
+    /* Held sideways: the panel runs down the left, leaving the battlefield the whole height. */
     @media (orientation: landscape) and (max-height: 500px) {
-      :root { --panel: 112px; }
+      :root { --panel: 0px; --rail: 140px; }
+      body[data-mode="build"] { --rail: 260px; } /* wider, so that every tool fits */
+      #panel { top: 0; right: auto; width: var(--rail); height: auto; flex-direction: column; padding: 4px;
+        border-top: 0; border-right: 2px solid var(--lit); }
+      #mapBay { justify-content: center; }
       #minimap { width: 117.33px; height: 85.33px; }
       @media (resolution: 2dppx) { #minimap { width: 88px; height: 64px; } }
+      #statusBay { width: auto; display: flex; flex-wrap: wrap; align-content: start; text-align: center; }
+      #statusBay > * { flex: 1; }
       #name, #name + div { display: none; }
-      #commandBay { flex: 1.6; }
-      #builder { grid-template-columns: repeat(8, 1fr); }
-      #voice { width: 100%; padding: 1px; }
+      #healthBar, #statusBay .links { flex-basis: 100%; }
+      #statusBay .links button { flex: 1; }
+      #commandBay { flex: none; padding: 2px; }
+      body[data-mode="paused"] #commandBay { visibility: hidden; } /* it has no buttons then */
+      #orders { grid-template-columns: 1fr 1fr; gap: 3px; }
+      #orders button { min-height: 34px; padding: 1px; line-height: 1.15; }
+      /* Zoom and the radio lie on the battlefield, beside the column. */
+      #zoomControls { position: fixed; left: calc(var(--rail) + 4px); top: 4px; }
+      #zoomControls button { flex: none; height: 34px; }
+      #radioBay { position: fixed; left: calc(var(--rail) + 4px); bottom: 4px; width: min(300px, 50vw); padding: 0;
+        border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
+      #log { max-height: 2.7em; }
+      #voice { display: none; } /* in the menu instead */
+      #menuVoice { display: inline-block; }
+      #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
+      #objective { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 100px); }
+      #perf { left: calc(var(--rail) + 48px); }
     }
   }
 </style>
@@ -264,6 +286,7 @@
   <p class="touch" id="menu">
     <button id="resume" class="on">Continue</button> <button id="restartButton">Restart</button>
     <button id="mute"></button> <button id="followLeader">Follow leader</button>
+    <button id="menuVoice"></button>
   </p>
 </div>
 <div class="overlay" id="result" hidden>
@@ -273,6 +296,7 @@
 
 <div id="loading" class="touch">
   <h1>GO PLAY OUTSIDE!</h1>
+  <canvas id="loadingLogo" width="472" height="148" role="img" aria-label="Go Play Outside!" hidden></canvas>
   <div>Setting out the toys...</div>
   <div class="progress" role="progressbar" aria-label="Loading"><div id="loadingDone"></div></div>
 </div>
@@ -285,16 +309,16 @@
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="view.js?v=a3b0f30f"></script>
-<script src="assets/rifleman_anim.js?v=47bc92f4"></script>
-<script src="assets/bazooka_anim.js?v=94aec34d"></script>
-<script src="assets/grenadier_anim.js?v=0aff833d"></script>
-<script src="assets/mortarman_anim.js?v=9b9bd596"></script>
-<script src="assets/casualty_anim.js?v=1a83da91"></script>
-<script src="soldiers.js?v=f1741035"></script>
+<script src="view.js?v=c4a84add"></script>
+<script src="assets/rifleman_anim.js?v=780ef751"></script>
+<script src="assets/bazooka_anim.js?v=4b482df7"></script>
+<script src="assets/grenadier_anim.js?v=4f9d8e5f"></script>
+<script src="assets/mortarman_anim.js?v=b0280357"></script>
+<script src="assets/casualty_anim.js?v=2f141a82"></script>
+<script src="soldiers.js?v=ebcfba11"></script>
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=cf333efd"></script>
+<script src="main.js?v=4cdf4548"></script>
 </body>
 </html>
