@@ -55,6 +55,10 @@
   const WADE = 0.4;
   // A bridge section takes this many logs, and this long to lay.
   const BRIDGE_COST = 8, LAY_TIME = 1.5;
+  // Green men with the logs to span the stream count a tile of water this many
+  // tiles long, so that they go some way round to a bridge before laying one.
+  const SPAN = 2 * BRIDGE_COST, BUILDER_WADE = 6;
+  const NEARBY = 6; // tiles within which men wait for a crossing being laid
   // Loose ranks of three behind the leader: how far back and to the side.
   const rank = (slot) => [2 + Math.floor(slot / 3) * 1.8, ((slot % 3) - 1) * 1.8];
 
@@ -200,6 +204,8 @@
     const heuristic = (i) => Math.hypot((i % W) - (end % W), Math.floor(i / W) - Math.floor(end / W));
     const open = [[heuristic(start), 0, start]];
     let closest = start;
+    // Wading costs more, so men go round by a bridge unless it is far.
+    const wade = from.team === 'green' && spare(state) >= SPAN ? BUILDER_WADE : 1 / WADE;
     while (open.length) {
       const cur = pop(open)[2];
       if (closed.has(cur)) continue; // an older, longer way to it
@@ -212,8 +218,7 @@
           const nx = cx + dx, nz = cz + dz, n = nz * W + nx;
           if ((!dx && !dz) || !walkable(state, nx, nz) || closed.has(n)) continue;
           if (dx && dz && (!walkable(state, cx + dx, cz) || !walkable(state, cx, cz + dz))) continue;
-          // Wading costs more, so men go round by a bridge unless it is far.
-          const g = cost.get(cur) + (dx && dz ? 1.414 : 1) / (state.terrain[n] === WATER ? WADE : 1);
+          const g = cost.get(cur) + (dx && dz ? 1.414 : 1) * (state.terrain[n] === WATER ? wade : 1);
           if (g < (cost.has(n) ? cost.get(n) : Infinity)) {
             cost.set(n, g);
             came.set(n, cur);
@@ -337,7 +342,8 @@
   }
 
   // Enough logs for one more section, after those already planned.
-  const canBridge = (state) => state.logStock >= (planned(state).length + 1) * BRIDGE_COST;
+  const spare = (state) => state.logStock - planned(state).length * BRIDGE_COST;
+  const canBridge = (state) => spare(state) >= BRIDGE_COST;
 
   // Sends the nearest man, of those in `ids` if given, to lay a section at i.
   function layBridge(state, i, ids) {
@@ -401,7 +407,49 @@
       state.events.push({ type: 'laid', i });
       unit.sites.shift();
       unit.work = 0;
+      // Anyone whose way still goes through water looks again.
+      for (const u of state.units) {
+        if (u.team === 'green' && u.order !== 'build' && u.path.some((p) => wet(state, p.x, p.z))) {
+          u.path = [];
+          u.repath = 0;
+        }
+      }
     }
+  }
+
+  // The water a man would have to span to go straight on from where he stands
+  // into cell i, or null if it has no far side.
+  function across(state, unit, i) {
+    const x = i % W, z = Math.floor(i / W);
+    let best = null;
+    for (const [dx, dz] of [[Math.sign(x - Math.floor(unit.x)), 0], [0, Math.sign(z - Math.floor(unit.z))]]) {
+      if (!dx && !dz) continue;
+      const cells = [];
+      let cx = x, cz = z;
+      for (; inside(cx, cz) && state.terrain[cz * W + cx] === WATER; cx += dx, cz += dz) cells.push(cz * W + cx);
+      // Only worth it if he is bound for the other side, and not into the water.
+      const end = unit.path[unit.path.length - 1];
+      if (!inside(cx, cz) || wet(state, end.x, end.z)
+        || (end.x - x - 0.5) * dx + (end.z - z - 0.5) * dz < cells.length - 0.5) continue;
+      if (!best || cells.length < best.length) best = cells;
+    }
+    return best;
+  }
+
+  // A green man about to step into water at (x, z). He waits if a crossing is
+  // being laid close by, or lays one if there are logs enough to get over. True
+  // if he is to stay out.
+  function bridgeFirst(state, unit, x, z) {
+    if (!['move', 'follow', 'attack', 'assault'].includes(unit.order)) return false;
+    if (planned(state).some((i) => dist({ x: (i % W) + 0.5, z: Math.floor(i / W) + 0.5 }, { x, z }) < NEARBY)) return true;
+    const sites = across(state, unit, idx(x, z));
+    if (!sites || sites.length * BRIDGE_COST > spare(state)) return false;
+    const { order, focus } = unit;
+    for (const i of sites) if (!layBridge(state, i, [unit.id])) break;
+    if (unit.order !== 'build') return false;
+    Object.assign(unit, { resume: order, focus });
+    state.events.push({ type: 'bridging', id: unit.id });
+    return true;
   }
 
   // The cells a building would cover with its north-west corner at (x, z).
@@ -970,6 +1018,7 @@
       const step = Math.min(left, d);
       if (d > 0.001) {
         const x = unit.x + ((next.x - unit.x) / d) * step, z = unit.z + ((next.z - unit.z) / d) * step;
+        if (unit.team === 'green' && wet(state, x, z) && !wet(state, unit.x, unit.z) && bridgeFirst(state, unit, x, z)) return;
         if (!walkable(state, x, z)) {
           // Jostled off his line, he goes back to the middle of his own tile and
           // finds his way again from there.

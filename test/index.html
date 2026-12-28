@@ -24,10 +24,8 @@
   #panel { position: fixed; left: 0; right: 0; bottom: 0; height: var(--panel); box-sizing: border-box; display: flex; gap: 4px; padding: 5px;
     background: var(--olive); border-top: 2px solid var(--lit); }
   .bay { box-sizing: border-box; padding: 5px; background: #1b1f13; border: 2px solid; border-color: var(--shade) var(--lit) var(--lit) var(--shade); overflow: hidden; }
-  #mapBay { flex: none; padding: 4px; display: flex; gap: 4px; }
+  #mapBay { flex: none; padding: 4px; }
   #minimap { display: block; width: 176px; height: 128px; image-rendering: pixelated; cursor: pointer; }
-  #zoomControls { display: flex; flex-direction: column; gap: 4px; }
-  #zoomControls button { padding: 3px 4px; }
   #statusBay { flex: none; width: 118px; padding: 3px 5px; line-height: 1.2; } /* all six rows fit */
   #commandBay { flex: 1.3; min-width: 0; display: flex; align-items: center; justify-content: center; }
   #radioBay { flex: 1; min-width: 0; background: #000; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -50,6 +48,8 @@
   #builder button { padding: 1px; line-height: 1.15; white-space: nowrap; overflow: hidden; } /* six rows fit */
   @media (max-width: 670px) { #builder button { font-size: 10px; } }
   #tools { display: contents; }
+  /* The way out of the editor, on the battlefield: the tools fill the panel. */
+  #homeSpot { position: fixed; top: 4px; right: 4px; }
 
   /* Centred in the play area, clear of the console below. */
   .overlay { position: fixed; top: calc((100% - var(--panel)) / 2); left: 50%; transform: translate(-50%, -50%); text-align: center; width: min(440px, 86vw); padding: 14px;
@@ -129,29 +129,25 @@
     #feedback textarea { -webkit-user-select: text; font-size: 16px; }
     #minimap { touch-action: none; }
     #panel kbd { display: none; }
-    #zoomControls button { flex: 1; width: 40px; }
     #orders { grid-template-columns: repeat(4, 1fr); max-width: 480px; }
     #orders button { min-height: 44px; padding: 2px 1px; }
-    #freezeSpot { display: contents; }
-    /* Dimmed until they can be used; a tap still says why not. */
-    body.no-bridge #bridge, body.no-out #out { color: #5f6843; }
+    #helpButton { display: none; } /* it is in the menu */
+    /* Dimmed until it can be used; a tap still says why not. */
+    body.no-out #out { color: #5f6843; }
     #builder { max-width: none; align-self: stretch; grid-auto-rows: 1fr; }
     #builder button { white-space: normal; font-size: 10px; }
     #choices button, #go button { padding-top: 6px; padding-bottom: 6px; }
     #result button, #paused button { padding: 9px 12px; }
-    #banners { max-width: calc(100% - 136px); } /* clear of what lies down either side */
+    #banners { max-width: calc(100% - 8px); }
     #objective, #aim, #thaw { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
     #aim, #thaw { min-height: 44px; }
-    /* Picking a whole kind: a button low on the right, for the thumb, opens the list. */
-    #kinds, #kindList { display: flex; flex-direction: column; gap: 4px; }
-    #kinds { position: fixed; right: 4px; bottom: calc(var(--panel) + 4px); }
-    #kindList[hidden] { display: none; }
-    #kinds button { width: 60px; min-height: 44px; padding: 2px 0; line-height: 1.15; }
+    /* Picking a whole kind: in a row along the bottom. The map shows between them. */
+    #kinds { position: fixed; left: calc(var(--rail) + 4px); right: 4px; bottom: calc(var(--panel) + 4px);
+      display: flex; justify-content: center; gap: 4px; pointer-events: none; }
+    #kinds button { width: 68px; min-height: 44px; padding: 2px 0; line-height: 1.15; pointer-events: auto; }
     #kinds b { display: block; }
     body:not([data-mode="play"]) #kinds, body.over #kinds { display: none; }
-    /* The way back to the leader, on the battlefield. */
-    #leaderSpot { position: fixed; left: calc(var(--rail) + 4px); top: 4px; }
-    #leaderButton { min-width: 52px; min-height: 44px; }
+    #home { min-height: 44px; padding: 3px 8px; }
     #bigMap { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; background: #000; }
     #bigMapCanvas { image-rendering: pixelated; touch-action: none; border: 2px solid var(--lit); }
     #bigMap div { display: flex; flex-direction: column; gap: 8px; }
@@ -168,32 +164,33 @@
     /* The start screen is a box on the battlefield, not the width of the screen. */
     #help.all { width: min(990px, 96vw); }
 
-    /* Held upright: the panel stacks in rows, and zoom and the radio lie on the battlefield. */
+    /* Held upright: the panel stacks in rows, with the kinds of man at the very bottom. */
     @media (orientation: portrait) and (max-width: 599px) {
       #help:not(.all) { width: min(344px, 100% - 24px); padding: 10px 6px; }
-      :root { --panel: 305px; }
+      :root { --panel: 307px; }
       body[data-mode="build"] { --panel: 358px; } /* taller, for tools a finger can hit */
-      #panel { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+      #panel { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+      body:not([data-mode="build"]) #panel { padding-bottom: 52px; } /* the kinds lie there */
       body:not([data-mode="build"]) #minimap { width: 234.67px; height: 170.67px; }
       @media (resolution: 2dppx) {
-        :root { --panel: 262px; }
+        :root { --panel: 264px; }
         body:not([data-mode="build"]) #minimap { width: 176px; height: 128px; }
       }
-      #statusBay { width: auto; display: flex; flex-direction: column; }
-      #name, #name + div { display: none; }
-      #statusBay .links { flex-wrap: wrap; }
+      #mapBay { grid-area: 1 / 1 / 3 / 2; }
+      #statusBay { grid-area: 1 / 2; width: auto; }
+      #radioBay { grid-area: 2 / 2; min-height: 0; }
+      #name { display: none; }
+      #statusBay .links { display: flex; }
       #statusBay .links button { flex: 1; }
-      #leaderSpot { position: static; flex: none; margin: 4px 0; }
-      #leaderButton { width: 100%; }
-      #commandBay { grid-column: 1 / -1; }
+      #commandBay { grid-area: 3 / 1 / 4 / 3; }
       body[data-mode="build"] #mapBay, body[data-mode="build"] #commandBay { grid-column: 1 / -1; justify-self: stretch; }
-      body[data-mode="build"] #mapBay { justify-content: center; }
+      body[data-mode="build"] #mapBay { grid-row: 1; justify-content: center; }
+      body[data-mode="build"] #commandBay { grid-row: 2 / 4; }
+      #orders { display: flex; }
+      #orders button { flex: 1; min-width: 0; }
       #builder { grid-template-columns: repeat(5, 1fr); }
-      #zoomControls { position: fixed; left: 4px; top: 4px; }
-      #zoomControls button { flex: none; width: 44px; height: 44px; }
-      #radioBay { position: fixed; left: 4px; right: 68px; bottom: calc(var(--panel) + 4px); padding: 0;
-        border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
-      #log { max-height: 2.7em; }
+      #kinds { bottom: 4px; }
+      #kinds button { flex: 1; max-width: 96px; }
     }
 
     /* Held sideways: the panel runs down the left, leaving the battlefield the whole height. */
@@ -207,7 +204,8 @@
       @media (resolution: 2dppx) { #minimap { width: 88px; height: 64px; } }
       #statusBay { width: auto; display: flex; flex-wrap: wrap; align-content: start; text-align: center; }
       #statusBay > * { flex: 1; }
-      #name, #name + div { display: none; }
+      #name { display: none; }
+      #name + div { flex-basis: 100%; }
       .count b { display: block; }
       #healthBar, #statusBay .links { flex-basis: 100%; }
       #statusBay .links button { flex: 1; }
@@ -216,23 +214,18 @@
       body[data-mode="paused"] #commandBay { visibility: hidden; } /* it has no buttons then */
       #orders { grid-template-columns: 1fr 1fr; gap: 3px; }
       #orders button { min-height: 42px; padding: 1px; line-height: 1.15; }
-      /* Build is in the menu; the bridge and getting out show when they can be done. */
-      #buildButton, body.no-bridge #bridge, body.no-out #out { display: none; }
-      #bridge, #out { order: 1; }
-      /* Zoom, the way back and the radio lie on the battlefield, beside the column. */
-      #zoomControls { position: fixed; left: calc(var(--rail) + 4px); top: 4px; }
-      #zoomControls button { flex: none; height: 34px; }
-      #leaderSpot { top: 82px; }
-      /* Pause floats under them: with it, the column could not take both extra orders. */
-      #freezeSpot { display: block; position: fixed; left: calc(var(--rail) + 4px); top: 134px; }
-      #freezeSpot button { min-height: 44px; min-width: 56px; }
-      #radioBay { position: fixed; left: calc(var(--rail) + 4px); bottom: 4px; width: min(300px, 50vw); padding: 0;
-        border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
-      #log { max-height: 2.7em; }
+      /* Build is in the menu; getting out shows when it can be done. */
+      #buildButton, body.no-out #out { display: none; }
+      #out { order: 1; }
+      #radioBay { flex: 1; min-height: 0; padding: 3px; }
       #menuBuild { display: inline-block; }
       #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
-      #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 136px); }
-      #perf { left: calc(var(--rail) + 60px); }
+      #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
+      #perf { left: var(--rail); }
+      @media (max-height: 349px) { /* leave the radio a line */
+        .count b { display: inline; }
+        #orders button { min-height: 38px; }
+      }
       /* The logo a size up: three times on a 3x screen, twice on a 2x one with the height. */
       #help:not(.all) { width: min(530px, 96vw); padding: 1px 8px; }
       #logo, #loadingLogo { width: 472px; }
@@ -249,30 +242,22 @@
 <div id="panel">
   <div class="bay" id="mapBay">
     <canvas id="minimap" width="176" height="128"></canvas>
-    <div id="zoomControls">
-      <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
-      <button id="zoomOut" title="Zoom out" aria-label="Zoom out">-</button>
-    </div>
   </div>
   <div class="bay" id="statusBay">
     <h1 id="name">GO PLAY<br>OUTSIDE!</h1>
-    <div>LEADER</div>
+    <div>LEADER HEALTH</div>
     <div id="healthBar"><div id="health"></div></div>
     <div class="count">SQUAD <b id="squad">0</b></div>
     <div class="count">TAN <b id="enemies">0</b></div>
-    <div class="count">LOGS <b id="logs">0</b></div>
-    <div id="leaderSpot" class="touch"><button id="leaderButton" title="Look at the leader again">Leader</button></div>
     <div class="links"><button id="helpButton">Help</button></div>
   </div>
   <div class="bay" id="commandBay">
     <div id="orders">
-      <button id="follow"><kbd>1</kbd> Follow me</button>
-      <button id="attack"><kbd>2</kbd> Attack there</button>
-      <button id="defend"><kbd>3</kbd> Hold here</button>
-      <button id="bridge"><kbd>4</kbd> Lay bridge</button>
+      <button id="follow"><kbd>1</kbd> Follow</button>
+      <button id="attack"><kbd>2</kbd> Attack</button>
+      <button id="defend"><kbd>3</kbd> Hold</button>
       <button id="out"><kbd>5</kbd> Get out</button>
       <button id="buildButton"><kbd>B</kbd> Build</button>
-      <span id="freezeSpot" class="touch"><button id="freeze">Pause</button></span>
       <button id="menuButton" class="touch">Menu</button>
     </div>
     <div id="builder">
@@ -282,6 +267,7 @@
       <button id="defaults">New map</button>
       <button id="mine">My battle</button>
       <button id="play" class="on"><kbd>B</kbd> Play</button>
+      <span id="homeSpot"><button id="home" title="Back to the start screen">Missions</button></span>
     </div>
   </div>
   <div class="bay" id="radioBay">
@@ -290,10 +276,7 @@
 </div>
 
 <div id="kinds" class="touch">
-  <div id="kindList" hidden>
-    <button data-kind="all">All<b></b></button><button data-kind="rifle">Rifle<b></b></button><button data-kind="rocket">Bazooka<b></b></button><button data-kind="grenade">Grenade<b></b></button><button data-kind="mortar">Mortar<b></b></button>
-  </div>
-  <button id="pick" aria-controls="kindList" aria-expanded="false">Pick</button>
+  <button data-kind="all">All<b></b></button><button data-kind="rifle">Rifle<b></b></button><button data-kind="rocket">Bazooka<b></b></button><button data-kind="grenade">Grenade<b></b></button><button data-kind="mortar">Mortar<b></b></button>
 </div>
 
 <div id="banners">
@@ -304,7 +287,7 @@
 
 <div id="bigMap" class="touch" hidden>
   <canvas id="bigMapCanvas" width="352" height="256"></canvas>
-  <div><button id="bigLeader">Back to leader</button><button id="bigAttack">Attack there</button><button id="bigClose">Close</button></div>
+  <div><button id="bigLeader">Back to leader</button><button id="bigAttack">Attack</button><button id="bigClose">Close</button></div>
 </div>
 
 <div class="overlay" id="help">
@@ -322,7 +305,7 @@
       <ul>
         <li><kbd class="mouse">Click / drag</kbd><kbd class="touch">Tap</kbd> soldiers</li>
         <li class="touch"><kbd>Hold, then drag</kbd> several</li>
-        <li><kbd class="mouse">Double-click</kbd><kbd class="touch">Pick button</kbd> all of a kind</li>
+        <li><kbd class="mouse">Double-click</kbd><kbd class="touch">Bottom buttons</kbd> all of a kind</li>
         <li class="mouse"><kbd>Shift</kbd> add to them</li>
         <li><kbd class="mouse">Right-click</kbd><kbd class="touch">Tap again</kbd> let go</li>
         <li class="touch install"><kbd>Full screen:</kbd> Add to Home Screen</li>
@@ -342,21 +325,21 @@
   <ul id="manual" hidden>
     <li><b class="mouse">Click</b><b class="touch">Tap</b> the ground to move your leader (yellow ring).</li>
     <li class="mouse"><b>Click a soldier</b> to select him (white ring), or drag a box round several; then click the ground to send them on their own. Double-click a man to select all of his kind on screen. <kbd>Shift</kbd> adds to the selection: Shift-drag, or Shift-click to add or drop one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Right-click or <kbd>Esc</kbd> lets go.</li>
-    <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The Pick button on the right of the map picks all of a kind, wherever they are; double-tap a man for those on screen. The order buttons then order just those. Tap a picked man, or his lit kind under Pick, again to let go.</li>
+    <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The buttons along the bottom pick all of a kind, wherever they are; double-tap a man for those on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
     <li><b><span class="mouse">Click</span><span class="touch">Tap</span> an enemy</b> to attack him. Men who can already hit him (red sight) fire without leaving their spot; the rest (amber sight) move up only until they can.<span class="touch"> A near miss still counts.</span></li>
     <li><b>Men on the move stop to fight</b> the first enemy they can hit, and go on once he is down. <span class="mouse">Click</span><span class="touch">Tap</span> the ground again to push on or pull them back. A jeep does not stop. Your squad moves up to join your leader's fight.</li>
-    <li><b>Blow things up:</b> with a bazooka man, mortar man or grenadier selected, <span class="mouse">click</span><span class="touch">tap</span> a building, wall, tree or rock. Shoot out enough of a building's walls and it falls; grenades take smaller bites than rockets and mortar rounds. With him selected, <span class="mouse">press <kbd>2</kbd> and click</span><span class="touch">tap Attack there and then</span> a bridge to blow it.</li>
+    <li><b>Blow things up:</b> with a bazooka man, mortar man or grenadier selected, <span class="mouse">click</span><span class="touch">tap</span> a building, wall, tree or rock. Shoot out enough of a building's walls and it falls; grenades take smaller bites than rockets and mortar rounds. With him selected, <span class="mouse">press <kbd>2</kbd> and click</span><span class="touch">tap Attack and then</span> a bridge to blow it.</li>
     <li><b>Mortar man:</b> he lobs rounds a long way, high over walls, but reloads slowly and cannot hit anything close. He must stop and plant the mortar before he fires, takes a moment to pick it up again, and cannot fire on the move. Ordered onto an enemy who is too close, he backs off first.</li>
-    <li><b>Bridges:</b> water can be waded, slowly. Walk over loose logs to collect them, then <span class="mouse">press <kbd>4</kbd> and click</span><span class="touch">tap Lay bridge and then</span> water beside a bank to lay a section (8 logs).</li>
+    <li><b>Bridges:</b> water can be waded, slowly. Walk over loose logs to collect them. With enough to span the stream (16), men sent across lay a bridge and wait for it, unless there is one close enough to use.<span class="mouse"> To lay one section by hand, press <kbd>4</kbd> and click water beside a bank (8 logs).</span></li>
     <li class="mouse"><kbd>1</kbd> follow, <kbd>2</kbd> then click to attack, <kbd>3</kbd> hold. With nobody selected, <kbd>2</kbd> sends the whole squad.</li>
-    <li class="touch">Follow me, Attack there and then a tap, or Hold here. With nobody selected, Attack there sends the whole squad. Tap the button again to call the order off.</li>
+    <li class="touch">Follow, Attack and then a tap, or Hold. With nobody selected, Attack sends the whole squad. Tap the button again to call the order off.</li>
     <li>Soldiers fire on their own. Sandbags, rocks and log walls give cover; rockets, mortar rounds and grenades blow scenery apart. Grenadiers lob over walls.</li>
     <li>Riflemen who stay put get down, kneeling behind cover or lying flat in the open, and are harder to hit.</li>
-    <li class="mouse"><kbd>WASD</kbd>, arrows or the minimap look around, and the view stays there. <kbd>C</kbd> goes back to following your leader. To zoom, pinch, swipe with two fingers or roll the wheel, or use the + and - buttons by the minimap.</li>
-    <li class="touch">Drag the battlefield with one finger, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one. The Leader button goes back to him. Pinch, or use the + and - buttons, to zoom.</li>
-    <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack there armed, tap</span> the minimap to send them there.</li>
-    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders.</li>
-    <li class="touch">Pause stops the battle while you look around and give orders; tap Resume to carry on. Build makes your own battle; held sideways it is in Menu. There too one finger drags the map: tap to place, or hold until the ring shows and drag to paint. Menu also restarts or turns the sound off.</li>
+    <li class="mouse"><kbd>WASD</kbd>, arrows or the minimap look around, and the view stays there. <kbd>C</kbd> goes back to following your leader. To zoom, pinch, swipe with two fingers or roll the wheel.</li>
+    <li class="touch">Drag the battlefield with one finger, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one, with a way back to the leader. Pinch to zoom.</li>
+    <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack armed, tap</span> the minimap to send them there.</li>
+    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders. The Missions button in the editor goes back to the start screen.</li>
+    <li class="touch">Build makes your own battle; held sideways it is in Menu. There too one finger drags the map: tap to place, or hold until the ring shows and drag to paint. Missions, at the top, goes back to the start screen. Menu pauses, and also restarts, shows this help or turns the sound off.</li>
     <li>Every visit gets a new battlefield. The pause menu can play the intro movie again.</li>
     <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Riflemen shoot from the jeep, the half-track has a machine gun and the tank a big gun, and it crushes what is low. Bullets bounce off armour.</li>
     <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
@@ -368,7 +351,7 @@
   <p class="touch" id="menu">
     <button id="resume" class="on">Continue</button> <button id="restartButton">Restart</button>
     <button id="mute"></button>
-    <button id="menuBuild">Build</button>
+    <button id="menuBuild">Build</button> <button id="menuHelp">Help</button>
   </p>
   <p><button id="watchIntro">Watch intro movie</button></p>
 </div>
@@ -396,7 +379,7 @@
 
 <script src="stats.js?v=5ef819c9"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
-<script src="sim.js?v=cfb37ec6"></script>
+<script src="sim.js?v=b4dcb579"></script>
 <script src="yard.js?v=8ad9bc5e"></script>
 <script src="vehicles.js?v=56d81e50"></script>
 <script src="missions.js?v=e51f4aff"></script>
@@ -411,8 +394,8 @@
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=230d10dd"></script>
+<script src="main.js?v=74a2ace4"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST df63b10</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 0e325d3</div>
 </body>
 </html>

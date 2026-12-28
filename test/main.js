@@ -8,7 +8,6 @@
   const view = View.create($('game'));
   const mini = $('minimap').getContext('2d');
   const coarse = window.matchMedia('(pointer: coarse)'); // a phone or tablet
-  const upright = window.matchMedia('(pointer: coarse) and (orientation: portrait)');
   const click = () => (coarse.matches ? 'Tap' : 'Click');
 
   const TOOLS = [
@@ -155,12 +154,11 @@
     alarms = [];
     health.clear();
     const leader = Sim.leaderOf(state);
-    // A fort is looked at as a whole, and the view stays on it: on an upright
-    // phone a little to one side, clear of the buttons down the map.
+    // A fort is looked at as a whole, and the view stays on it.
     const fort = state.mission?.id === 'hold' && !state.mission.error && state.mission.home;
     if (fort) {
       follow = false;
-      view.lookAt(fort.x + (upright.matches ? 1.5 : 0), fort.z);
+      view.lookAt(fort.x, fort.z);
     } else view.lookAt(leader.x + 3, leader.z - 2);
   }
 
@@ -177,7 +175,6 @@
     armed = false;
     laying = false;
     $('bigMap').hidden = true;
-    showKinds(false);
     // A phone finishes drawing the map before the battle, which has usually been
     // done behind the start screen. Anyone waits for the figures of fallen men.
     loading = next === 'play' && (coarse.matches || !window.CasualtyFrames) ? view.waiting() : 0;
@@ -201,10 +198,26 @@
     return true;
   }
 
+  let unbuilt = ''; // the board as the editor was opened, to tell if it changed
   function build() {
     load(false);
+    unbuilt = JSON.stringify(Sim.serialize(state));
     setMode('build');
     say('Build mode: everything is paused.');
+  }
+
+  // The start screen, keeping anything changed in the editor. An untouched board
+  // is not saved over the player's own battle.
+  function home() {
+    const built = Sim.serialize(state);
+    if (mode === 'build' && JSON.stringify(built) !== unbuilt) {
+      level = built;
+      saveLevel();
+      say('Layout saved.');
+    }
+    load();
+    showManual(false);
+    setMode('help');
   }
 
   function restart() {
@@ -440,8 +453,6 @@
   // Stands the battle still, with the map and the orders still live.
   function freeze(on) {
     frozen = on;
-    $('freeze').classList.toggle('on', on);
-    $('freeze').textContent = on ? 'Resume' : 'Pause';
   }
 
   function arm() {
@@ -672,9 +683,7 @@
       return;
     }
     const p = view.pick(e.clientX, e.clientY);
-    // A tap on the map with the list of kinds open only shuts it.
-    const dismiss = !$('kindList').hidden;
-    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger: true, time: performance.now(), dismiss };
+    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger: true, time: performance.now() };
   }
 
   function fingerUp(e) {
@@ -699,8 +708,7 @@
     else if (from.moved) {
       dropPress();
       if (from.held) boxIn(from, at);
-    } else if (from.dismiss) dropPress();
-    else if (armed || laying) {
+    } else if (armed || laying) {
       dropPress();
       if (from.p) deliver(from, from.p);
     } else release(e); // held and let go again, it is still a tap
@@ -767,9 +775,6 @@
   window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari's own pinch
 
-  $('zoomIn').onclick = () => view.zoomStep(1);
-  $('zoomOut').onclick = () => view.zoomStep(-1);
-
   // A finger or the mouse on a map looks there, and goes on looking while it is
   // dragged. An attack being aimed goes where it lifts instead. Held sideways,
   // where the minimap is small, a tap on it opens the big one.
@@ -824,7 +829,6 @@
     $('attack').click();
     showBigMap(true);
   };
-  $('leaderButton').onclick = () => { follow = true; };
   $('aim').onclick = letGo;
 
   window.addEventListener('keydown', (e) => {
@@ -972,8 +976,8 @@
     load();
   }
   showPlace();
-  $('choose').onclick = () => { load(); showManual(false); setMode('help'); };
-  $('helpButton').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
+  $('choose').onclick = $('home').onclick = home;
+  $('helpButton').onclick = $('menuHelp').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
   // The start screen keeps to the basics; Help shows everything.
   function showManual(all) {
     $('manual').hidden = !all;
@@ -982,23 +986,14 @@
     $('more').textContent = all ? 'Basics' : 'All instructions';
   }
   $('more').onclick = () => showManual($('manual').hidden);
-  const kindButtons = [...$('kindList').children];
-  function showKinds(on) {
-    $('kindList').hidden = !on;
-    $('pick').classList.toggle('on', on);
-    $('pick').setAttribute('aria-expanded', on);
-  }
-  $('pick').onclick = () => showKinds($('kindList').hidden);
-  for (const b of kindButtons) b.onclick = () => { pickKind(b.dataset.kind); showKinds(false); };
-  window.addEventListener('pointerdown', (e) => { if (!$('kinds').contains(e.target)) showKinds(false); });
+  const kindButtons = [...$('kinds').children];
+  for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
   // With no right click, a second tap on an aiming button calls the order off.
   $('attack').onclick = () => mode === 'play' && (coarse.matches && armed ? letGo() : arm());
   $('defend').onclick = () => mode === 'play' && order('defend');
-  $('bridge').onclick = () => mode === 'play' && (coarse.matches && laying ? letGo() : armBridge());
   $('out').onclick = () => mode === 'play' && getOut();
   // What a phone has no keys for.
-  $('freeze').onclick = () => mode === 'play' && !state.over && freeze(!frozen);
   $('thaw').onclick = () => freeze(false);
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
   $('resume').onclick = () => setMode('play');
@@ -1165,21 +1160,16 @@
     $('squad').textContent = squad.length;
     $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length;
     $('attack').classList.toggle('on', armed);
-    $('bridge').classList.toggle('on', laying);
-    $('logs').textContent = state.logStock;
-    // For phones: the kinds there are to pick, buttons that can do nothing yet,
-    // the way back to the leader, and what is being aimed.
+    // For phones: the kinds there are to pick, whether there is anything to get
+    // out of, and what is being aimed.
     for (const b of kindButtons) {
       const men = ofKind(b.dataset.kind), count = men.filter((u) => u.kind !== 'leader').length;
       b.hidden = !count;
       b.lastElementChild.textContent = count;
       b.classList.toggle('on', allPicked(men));
     }
-    $('pick').hidden = kindButtons.every((b) => b.hidden);
     const riding = leaderRide() || chosen().some((u) => u.vehicle && u.crew.length);
-    document.body.classList.toggle('no-bridge', !laying && !Sim.canBridge(state));
     document.body.classList.toggle('no-out', !riding);
-    $('leaderButton').classList.toggle('on', !follow);
     const aiming = mode === 'play' && !state.over && (armed ? 'Attack: tap the ground or the map.' : laying && 'Bridge: tap water by a bank.');
     $('aim').hidden = !aiming;
     if (aiming) $('aim').textContent = `${aiming} Tap here to cancel.`;
@@ -1250,8 +1240,10 @@
         if (e.type === 'incoming') sound('whistle');
         if (e.type === 'collect') {
           sound('clack');
-          if (state.logStock >= Sim.BRIDGE_COST && state.logStock - e.n < Sim.BRIDGE_COST) say(`Enough logs for a bridge section: ${coarse.matches ? 'tap Lay bridge' : 'press 4'}.`);
+          const span = 2 * Sim.BRIDGE_COST; // the stream is two tiles wide
+          if (state.logStock >= span && state.logStock - e.n < span) say('Enough logs to bridge the stream.');
         }
+        if (e.type === 'bridging') say(`${NAMES[anyone(e.id).kind]}: laying a bridge.`);
         if (e.type === 'laid') {
           sound('clack');
           say('Bridge section laid.');
