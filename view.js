@@ -161,6 +161,14 @@
     return { pix, w: cw, h: ch, x: x0 - ax, y: y0 - ay };
   }
 
+  // Reads pictures packed by tools/bake.py: each cache's entries as JSON, with
+  // their pixels gathered in one block.
+  function unpackArt({ maps, pixels }) {
+    const raw = atob(pixels), block = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) block[i] = raw.charCodeAt(i);
+    return JSON.parse(maps, (key, v) => (v && v.$ ? block.subarray(v.$[0], v.$[0] + v.$[1]) : v));
+  }
+
   // ---------- baking ----------
   function createBaker() {
     const SS = 2; // supersampling before reducing to game resolution
@@ -287,6 +295,7 @@
       return {
         picture, dispose,
         get done() { return !left; },
+        get left() { return left; },
         // Draws whatever is still blank in a rectangle of the picture.
         need(x0, y0, x1, y1) {
           for (let row = Math.max(0, Math.floor(y0 / CELL)); row < Math.min(down, Math.ceil(y1 / CELL)); row++) {
@@ -573,9 +582,9 @@
     for (const name of window.MortarFrames ? ['swing', 'setup', 'wait', 'lift', 'drop', 'duck'] : []) {
       for (const set of Object.values(troops)) unmade.push(...Array.from({ length: DIRS }, (_, dir) => () => set.compose('mortar', name, dir)));
     }
-    // Lastly the figures not yet drawn, such as a man without his helmet: unpacked
-    // they take under half the room.
-    unmade.push(...window.Soldiers.packed());
+    // Lastly the figures for fallen men are unpacked, once they have arrived:
+    // unpacked they take under half the room.
+    let unpacking = false;
     // Sprites are drawn ahead of need in spare moments, so that nothing stalls the
     // first time it is wanted. The game calls this with the time it can spare.
     let turns = 0, undrawn = [], soilTurn = false; // scenery not yet looked at
@@ -598,23 +607,28 @@
     }
     function prepare(ms) {
       const start = performance.now(), idle = ms > 10; // nothing is moving
+      if (!unpacking && window.CasualtyFrames) {
+        unpacking = true;
+        unmade.push(...window.Soldiers.packed());
+      }
       // The map takes turns with the soldiers: every other frame while idle, and
       // less often in play, so that no frame drags.
-      if (++turns % (idle ? 2 : 3) === 0 && drawMap()) {
+      if ((++turns % (idle ? 2 : 3) === 0 || (idle && !unmade.length)) && drawMap()) {
         while (performance.now() - start < ms && drawMap());
         return;
       }
-      for (let n = 0; n < 8 && unmade.length && performance.now() - start < ms; n++) unmade.shift()();
+      while (unmade.length && performance.now() - start < ms) unmade.shift()();
     }
-    // How many pieces of art are still to be drawn ahead.
-    const waiting = () => unmade.length;
+    // How much is still to be drawn ahead: art, the map, and the figures of
+    // fallen men, which may still be on their way.
+    const waiting = () => unmade.length + (land ? land.left : 0) + undrawn.length + (window.CasualtyFrames ? 0 : 1);
     // Every pose of the kinds of soldier on the map comes before anything else.
     function prepareSoldiers(men) {
       const walk = Array.from({ length: WALK }, (_, n) => `walk${n}`);
       const poses = {
         rifle: [...walk, 'ready', 'aim', ...SHOT], rocket: [...walk, 'ready', 'kneel', ...SHOT],
         grenade: [...walk, 'ready', 'windup', 'throw', 'follow'], mortar: [...walk, 'ready'],
-        rifle_kneel: ['aim'], rifle_prone: ['aim'],
+        rifle_kneel: ['aim', ...SHOT], rifle_prone: ['aim', ...SHOT],
       };
       const tasks = [];
       for (const key of new Set(men.map((u) => `${u.team}/${u.kind === 'leader' ? 'rifle' : u.kind}`))) {
@@ -751,7 +765,7 @@
     function wreckage(team, piece, yaw, spin) {
       const key = `${team}/piece/${piece}/${yaw}/${spin}`;
       let found = motors.get(key);
-      if (!found) {
+      if (found === undefined) {
         const tumble = new THREE.Group().add(window.VehicleModels.debris(piece, motorPlastic)), turn = new THREE.Group().add(tumble);
         tumble.rotation.z = (spin * Math.PI * 2) / SPINS;
         turn.rotation.y = (yaw * Math.PI) / YAWS;
@@ -1655,8 +1669,13 @@
       baker.light();
       return made;
     };
-    // A man at `scale` times his size in the game.
-    const portrait = (team, kind, pose, facing, scale, from) => under(from, () => cutout(troops[team].portrait(kind, pose, facing, scale)));
+    // A man at `scale` times his size in the game. The logo's are kept.
+    const portraits = new Map();
+    const portrait = (team, kind, pose, facing, scale, from) => {
+      const key = [team, kind, pose, facing, scale, from].join('/');
+      if (!portraits.has(key)) portraits.set(key, under(from, () => cutout(troops[team].portrait(kind, pose, facing, scale))));
+      return portraits.get(key);
+    };
     // A flat shape moulded in the green army men's plastic, lit and coloured as
     // they are, and facing the camera. The shape is in screen pixels, y up; gives
     // [dx, dy, colour] from its origin. `round` is how far in its edges are rounded.
@@ -1917,9 +1936,34 @@
     const showSelection = (ids) => { selection = ids; };
     const showMarkers = (list, time) => { markers = list; markerClock = time; };
 
+    // Everything drawn that does not depend on the map, by the cache it goes in.
+    const caches = {
+      ...Object.fromEntries(Object.entries(troops).map(([team, set]) => [team, set.cache])),
+      shadows, motors, loose, bridges, portraits,
+    };
+    if (window.Art) {
+      for (const [name, entries] of Object.entries(unpackArt(window.Art))) {
+        for (const [key, picture] of entries) caches[name].set(key, picture);
+      }
+    }
+    // Draws all of it, for tools/bake.py to keep.
+    function drawAll() {
+      const teams = Object.keys(troops);
+      prepareSoldiers(teams.flatMap((team) => ['rifle', 'rocket', 'grenade', 'mortar'].map((kind) => ({ team, kind }))));
+      prepareYard();
+      prepareVehicles(teams.flatMap((team) => Object.keys(window.Vehicles.TYPES).map((kind) => ({ kind, team: team === 'tan' ? team : null }))));
+      for (const set of Object.values(troops)) for (let dir = 0; dir < DIRS; dir++) set.planted(dir);
+      for (let n = 0; n < 16; n++) {
+        const joins = [8, 4, 2, 1].map((bit) => !!(n & bit));
+        bridges.set(joins.map(Number).join(''), baker.sprite(Models.bridge(...joins), 128, 112, 56, 72, 6));
+      }
+      while (unmade.length) unmade.shift()();
+      return caches;
+    }
+
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, unitAt, unitsIn, sceneryAt, takeLogs, takeSounds, cyclePixels, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

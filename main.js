@@ -65,6 +65,7 @@
   const WOBBLE = 12; // the same for a finger, which is less steady
   const SPREAD = 1.4; // how much two fingers part or close for one zoom step
   const DOUBLE = 400; // milliseconds between the clicks of a double click
+  const REST = 250; // milliseconds a finger rests before a second one draws a box
   const NAMES = {
     leader: 'Leader', rifle: 'Rifleman', rocket: 'Bazooka man', grenade: 'Grenadier', mortar: 'Mortar man',
     jeep: 'Jeep', halftrack: 'Half-track', tank: 'Tank',
@@ -147,7 +148,7 @@
     $('brief').textContent = state.mission?.error || mission.brief;
     $('start').disabled = !!state.mission?.error;
     view.reset(state);
-    loading = coarse.matches ? view.waiting() : 0;
+    loading = 0;
     picked.clear();
     armed = false;
     laying = false;
@@ -166,6 +167,10 @@
     armed = false;
     laying = false;
     $('bigMap').hidden = true;
+    // A phone finishes drawing the map before the battle, which has usually been
+    // done behind the start screen. Anyone waits for the figures of fallen men.
+    loading = next === 'play' && (coarse.matches || !window.CasualtyFrames) ? view.waiting() : 0;
+    if (loading) drawArt();
   }
 
   function play() {
@@ -242,19 +247,40 @@
     return say(`${n === 1 ? 'One man' : `${n} men`} getting out.`);
   }
 
+  // Picks the green men in a box on the screen. An empty one changes nothing.
+  function boxIn(from, to, adding) {
+    const inside = view.unitsIn(from, to, 'green');
+    if (!inside.length) return undefined;
+    if (!adding) picked.clear();
+    inside.forEach((id) => picked.add(id));
+    return announce();
+  }
+
+  // For the buttons down the side of a phone's map: the men of a kind who can be
+  // picked, wherever they are.
+  const ofKind = (kind) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held' && !u.aboard
+    && (kind === 'all' || u.kind === kind));
+  const allPicked = (men) => {
+    const now = chosen();
+    return now.length === men.length && men.every((u) => now.includes(u));
+  };
+  function pickKind(kind) {
+    if (mode !== 'play' || state.over) return undefined;
+    const men = ofKind(kind);
+    if (!men.length) return undefined;
+    if (allPicked(men)) return tapAgain();
+    picked.clear();
+    men.forEach((u) => picked.add(u.id));
+    return announce();
+  }
+
   // The end of a left press: a drag boxes men in, a click acts on what is under it.
   function release(e) {
     const from = press, to = { x: e.clientX, y: e.clientY };
     press = null;
     view.showBox(null);
     if (mode !== 'play' || state.over) return undefined;
-    if (dragged(from, to)) {
-      const inside = view.unitsIn(from, to, 'green');
-      if (!inside.length) return undefined; // an empty box changes nothing
-      if (!from.shift) picked.clear();
-      inside.forEach((id) => picked.add(id));
-      return announce();
-    }
+    if (dragged(from, to)) return boxIn(from, to, from.shift);
     if (from.shift) {
       const own = view.unitAt(to.x, to.y, 'green');
       if (!own) return undefined;
@@ -534,9 +560,11 @@
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(40, Math.hypot(a.x - b.x, a.y - b.y)) };
   }
 
-  // Two fingers drag the ground along, and part or close to zoom.
+  // Two fingers drag the ground along, and part or close to zoom, unless they
+  // hold a box between them.
   function lookAbout() {
-    if (!pinch || fingers.size < 2) return;
+    if (!pinch || pinch.done || fingers.size < 2) return;
+    if (pinch.box) return view.showBox(...fingers.values());
     const now = between();
     if (pinch.panning || dragged(pinch, now)) {
       follow = false;
@@ -550,7 +578,21 @@
     }
   }
 
-  // A finger does nothing until it lifts, in case a second one joins it.
+  // In battle, a finger moved far enough takes the ground with it, and is no
+  // longer a tap.
+  function dragView(to) {
+    if (!press.panning && !dragged(press, to)) return;
+    const last = press.last || press;
+    follow = false;
+    view.scroll(to.x - last.x, to.y - last.y);
+    Object.assign(press, { panning: true, last: to });
+    hover = null;
+    view.showCursor(null);
+  }
+
+  // A tap does nothing until the finger lifts, in case it drags or a second one
+  // joins it. A second finger joining one that has rested draws a box between
+  // them; two put down together look around.
   function fingerDown(e) {
     if (e.isPrimary) { // the first one down: forget any whose lifting never arrived
       fingers.clear();
@@ -558,35 +600,49 @@
     }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size > 1) {
-      // Looking around, so not an order or a brush stroke.
+      if (pinch?.box || pinch?.done) return;
+      const rested = mode === 'play' && !state.over && press && !press.panning && e.timeStamp - press.time >= REST;
+      // Not an order or a brush stroke.
       dropPress();
       painting = false;
       hover = null;
       view.showCursor(null);
-      pinch = { ...between(), finger: true, panning: false };
+      pinch = rested ? { box: true } : { ...between(), panning: false };
       return;
     }
     const p = view.pick(e.clientX, e.clientY);
-    if (p && (mode === 'build' || (mode === 'play' && !state.over))) press = { x: e.clientX, y: e.clientY, p, finger: true };
+    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger: true, time: e.timeStamp };
   }
 
   function fingerUp(e) {
-    lookAbout();
+    const at = { x: e.clientX, y: e.clientY };
+    fingers.set(e.pointerId, at);
+    if (pinch?.box && fingers.size > 1) {
+      const [from, to] = fingers.values();
+      view.showBox(null);
+      if (mode === 'play' && !state.over) boxIn(from, to);
+      pinch = { done: true };
+    } else lookAbout();
     fingers.delete(e.pointerId);
     painting = false;
     if (pinch) {
       if (!fingers.size) pinch = null;
       return;
     }
-    const from = press;
-    if (!from) return;
+    if (!press) return;
     if (mode === 'build') {
+      const { p } = press;
       dropPress();
-      startPainting(from.p);
+      startPainting(p);
       painting = false;
-    } else if (mode === 'play' && !state.over && (armed || laying)) {
+      return;
+    }
+    dragView(at); // a quick flick may lift before it is seen to move
+    const from = press;
+    if (mode !== 'play' || state.over || from.panning) dropPress();
+    else if (armed || laying) {
       dropPress();
-      deliver(from, from.p);
+      if (from.p) deliver(from, from.p);
     } else release(e);
   }
 
@@ -619,8 +675,11 @@
   });
   window.addEventListener('pointermove', (e) => {
     const to = { x: e.clientX, y: e.clientY };
-    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, to);
-    if (press && !(press.finger && (armed || laying)) && dragged(press, to)) view.showBox(press, to);
+    if (fingers.has(e.pointerId)) {
+      fingers.set(e.pointerId, to);
+      if (press?.finger && mode === 'play') dragView(to);
+    }
+    if (press && !press.finger && dragged(press, to)) view.showBox(press, to);
   });
   window.addEventListener('pointerup', (e) => {
     if (fingers.has(e.pointerId)) return fingerUp(e);
@@ -634,6 +693,7 @@
   window.addEventListener('pointercancel', (e) => {
     fingers.delete(e.pointerId);
     if (!fingers.size) pinch = null;
+    else if (pinch?.box) pinch = { done: true };
     painting = false;
     dropPress();
   });
@@ -822,6 +882,7 @@
     $('more').textContent = all ? 'Basics' : 'All instructions';
   }
   $('more').onclick = () => showManual($('manual').hidden);
+  for (const b of $('kinds').children) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
   // With no right click, a second tap on an aiming button calls the order off.
   $('attack').onclick = () => mode === 'play' && (coarse.matches && armed ? letGo() : arm());
@@ -997,8 +1058,14 @@
     $('attack').classList.toggle('on', armed);
     $('bridge').classList.toggle('on', laying);
     $('logs').textContent = state.logStock;
-    // For phones: buttons that can do nothing yet, the way back to the leader, and
-    // what is being aimed.
+    // For phones: the kinds there are to pick, buttons that can do nothing yet,
+    // the way back to the leader, and what is being aimed.
+    for (const b of $('kinds').children) {
+      const men = ofKind(b.dataset.kind), count = men.filter((u) => u.kind !== 'leader').length;
+      b.hidden = !count;
+      b.lastElementChild.textContent = count;
+      b.classList.toggle('on', allPicked(men));
+    }
     const riding = leaderRide() || chosen().some((u) => u.vehicle && u.crew.length);
     document.body.classList.toggle('no-bridge', !laying && !Sim.canBridge(state));
     document.body.classList.toggle('no-out', !riding);
@@ -1015,8 +1082,8 @@
     $('objective').textContent = goal;
   }
 
-  // A phone draws the art before the battle, behind a progress bar: drawn while
-  // playing, it makes every frame drag. One already drawn takes no time.
+  // What is left to draw goes behind a progress bar: drawn while playing, it makes
+  // every frame drag, and zooming out stall. Art already drawn takes no time.
   function drawArt() {
     const start = performance.now();
     for (let n = 0; n < 200 && view.waiting() && performance.now() - start < 80; n++) view.prepare(40);

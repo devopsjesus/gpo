@@ -131,9 +131,14 @@
     #builder button { white-space: normal; font-size: 10px; }
     #choices button, #go button { padding-top: 6px; padding-bottom: 6px; }
     #result button, #paused button { padding: 9px 12px; }
-    #banners { max-width: calc(100% - 112px); } /* clear of what lies down either side */
+    #banners { max-width: calc(100% - 136px); } /* clear of what lies down either side */
     #objective, #aim { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
     #aim { min-height: 44px; }
+    /* Picking a whole kind: down the right of the battlefield, low for the thumb. */
+    #kinds { position: fixed; right: 4px; bottom: calc(var(--panel) + 4px); display: flex; flex-direction: column; gap: 4px; }
+    #kinds button { width: 60px; min-height: 44px; padding: 2px 0; line-height: 1.15; }
+    #kinds b { display: block; }
+    body:not([data-mode="play"]) #kinds, body.over #kinds { display: none; }
     /* The way back to the leader, on the battlefield. */
     #leaderSpot { position: fixed; left: calc(var(--rail) + 4px); top: 4px; }
     #leaderButton { min-width: 52px; min-height: 44px; }
@@ -176,7 +181,7 @@
       #builder { grid-template-columns: repeat(5, 1fr); }
       #zoomControls { position: fixed; left: 4px; top: 4px; }
       #zoomControls button { flex: none; width: 44px; height: 44px; }
-      #radioBay { position: fixed; left: 4px; right: 4px; bottom: calc(var(--panel) + 4px); padding: 0;
+      #radioBay { position: fixed; left: 4px; right: 68px; bottom: calc(var(--panel) + 4px); padding: 0;
         border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
       #log { max-height: 2.7em; }
       #voice { display: none; } /* in the menu instead */
@@ -217,7 +222,7 @@
       #voice { display: none; } /* in the menu instead */
       #menuVoice, #menuBuild { display: inline-block; }
       #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
-      #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 120px); }
+      #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 136px); }
       #perf { left: calc(var(--rail) + 60px); }
       /* The logo a size up: three times on a 3x screen, twice on a 2x one with the height. */
       #help:not(.all) { width: min(530px, 96vw); padding: 1px 8px; }
@@ -275,6 +280,10 @@
   </div>
 </div>
 
+<div id="kinds" class="touch">
+  <button data-kind="all">All<b></b></button><button data-kind="rifle">Rifle<b></b></button><button data-kind="rocket">Bazooka<b></b></button><button data-kind="grenade">Grenade<b></b></button><button data-kind="mortar">Mortar<b></b></button>
+</div>
+
 <div id="banners">
   <div id="objective" hidden></div>
   <button id="aim" class="touch" hidden></button>
@@ -299,8 +308,9 @@
   <div id="basics">
     <fieldset><legend>Select</legend>
       <ul>
-        <li><kbd class="mouse">Click / drag</kbd><kbd class="touch">Tap / drag</kbd> soldiers</li>
-        <li><kbd class="mouse">Double-click</kbd><kbd class="touch">Double-tap</kbd> all of a kind</li>
+        <li><kbd class="mouse">Click / drag</kbd><kbd class="touch">Tap</kbd> soldiers</li>
+        <li class="touch"><kbd>Hold + 2nd finger</kbd> box</li>
+        <li><kbd class="mouse">Double-click</kbd><kbd class="touch">Side buttons</kbd> all of a kind</li>
         <li class="mouse"><kbd>Shift</kbd> add to them</li>
         <li><kbd class="mouse">Right-click</kbd><kbd class="touch">Tap again</kbd> let go</li>
         <li class="touch install"><kbd>Full screen:</kbd> Add to Home Screen</li>
@@ -310,7 +320,7 @@
       <ul>
         <li><kbd class="mouse">Click</kbd><kbd class="touch">Tap</kbd> move or attack</li>
         <li class="mouse"><kbd>1</kbd> follow · <kbd>2</kbd> attack · <kbd>3</kbd> hold</li>
-        <li class="touch"><kbd>Two fingers</kbd> look around</li>
+        <li class="touch"><kbd>Drag</kbd> look around</li>
         <li class="touch"><kbd>Pinch</kbd> zoom</li>
         <li><kbd>Bazooka, mortar, grenade:</kbd></li>
         <li class="more"><span class="mouse">click</span><span class="touch">tap</span> scenery to blow it up</li>
@@ -320,7 +330,7 @@
   <ul id="manual" hidden>
     <li><b class="mouse">Click</b><b class="touch">Tap</b> the ground to move your leader (yellow ring).</li>
     <li class="mouse"><b>Click a soldier</b> to select him (white ring), or drag a box round several; then click the ground to send them on their own. Double-click a man to select all of his kind on screen. <kbd>Shift</kbd> adds to the selection: Shift-drag, or Shift-click to add or drop one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Right-click or <kbd>Esc</kbd> lets go.</li>
-    <li class="touch"><b>Tap a soldier</b> to select him (white ring), or drag a box round several; then tap the ground to send them on their own. Double-tap a man to select all of his kind on screen. The order buttons then order just those. Tap a picked man again to let go.</li>
+    <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. To box several, rest one finger and touch with a second: the box runs between them. The buttons down the right of the map pick all of a kind, wherever they are; double-tap a man for those on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
     <li><b><span class="mouse">Click</span><span class="touch">Tap</span> an enemy</b> to attack him. Men who can already hit him (red sight) fire without leaving their spot; the rest (amber sight) move up only until they can.</li>
     <li><b>Blow things up:</b> with a bazooka man, mortar man or grenadier selected, <span class="mouse">click</span><span class="touch">tap</span> a building, wall, tree or rock. Shoot out enough of a building's walls and it falls; grenades take smaller bites than rockets and mortar rounds. With him selected, <span class="mouse">press <kbd>2</kbd> and click</span><span class="touch">tap Attack there and then</span> a bridge to blow it.</li>
     <li><b>Mortar man:</b> he lobs rounds a long way, high over walls, but reloads slowly and cannot hit anything close. He must stop and plant the mortar before he fires, takes a moment to pick it up again, and cannot fire on the move. Ordered onto an enemy who is too close, he backs off first.</li>
@@ -330,7 +340,7 @@
     <li>Soldiers fire on their own. Sandbags, rocks and log walls give cover; rockets, mortar rounds and grenades blow scenery apart. Grenadiers lob over walls.</li>
     <li>Riflemen who stay put get down, kneeling behind cover or lying flat in the open, and are harder to hit.</li>
     <li class="mouse"><kbd>WASD</kbd>, arrows or the minimap look around, and the view stays there. <kbd>C</kbd> goes back to following your leader. To zoom, pinch, swipe with two fingers or roll the wheel, or use the + and - buttons by the minimap.</li>
-    <li class="touch">Drag with two fingers, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one. The Leader button goes back to him. Pinch, or use the + and - buttons, to zoom.</li>
+    <li class="touch">Drag the battlefield with one finger, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one. The Leader button goes back to him. Pinch, or use the + and - buttons, to zoom.</li>
     <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack there armed, tap</span> the minimap to send them there.</li>
     <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute, <kbd>P</kbd> pixel size.</li>
     <li class="touch">Build makes your own battle; held sideways it is in Menu. Menu pauses, restarts or turns the sound off.</li>
@@ -370,16 +380,14 @@
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="view.js?v=0d577bb0"></script>
-<script src="assets/rifleman_anim.js?v=780ef751"></script>
-<script src="assets/bazooka_anim.js?v=4b482df7"></script>
-<script src="assets/grenadier_anim.js?v=4f9d8e5f"></script>
-<script src="assets/mortarman_anim.js?v=b0280357"></script>
-<script src="assets/casualty_anim.js?v=2f141a82"></script>
-<script src="soldiers.js?v=ebcfba11"></script>
+<script src="view.js?v=3e07a26f"></script>
+<script src="assets/art.js?v=515232ad"></script>
+<!-- Wanted only once a man falls, so the start screen does not wait for it. -->
+<script src="assets/fallen.js?v=ad362426" async></script>
+<script src="soldiers.js?v=191b2a23"></script>
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=280c6f8f"></script>
+<script src="main.js?v=58e32177"></script>
 </body>
 </html>

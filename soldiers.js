@@ -35,8 +35,17 @@
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     return new Type(bytes.buffer);
   };
+  // tools/bake.py ships a frame's triangle list as the differences between one
+  // corner and the next, all the low bytes then all the high, which packs down
+  // to much less.
+  const triangles = (data) => {
+    if (!data.delta) return unpack(data.index, Uint16Array);
+    const bytes = unpack(data.index, Uint8Array), half = bytes.length / 2, out = new Uint16Array(half);
+    for (let i = 0, last = 0; i < half; i++) last = out[i] = last + bytes[i] + (bytes[half + i] << 8);
+    return out;
+  };
   const unpacked = new Map();
-  const once = (map, key, make) => map.get(key) || map.set(key, make()).get(key);
+  const once = (map, key, make) => (map.has(key) ? map.get(key) : map.set(key, make()).get(key));
   // 'bare' and 'empty' are a fallen man without his helmet or his weapon.
   const dataOf = (kind, name) => (name === 'bare' || name === 'empty'
     ? window.CasualtyFrames[`${kind}_${name}`] : window[FRAMES[kind]][name]);
@@ -56,7 +65,7 @@
       geometry.setAttribute('position', packed('position', Int16Array));
       geometry.setAttribute('normal', packed('normal', Int8Array));
       geometry.setAttribute('color', packed('color', Uint8Array));
-      geometry.setIndex(new THREE.BufferAttribute(unpack(data.index, Uint16Array), 1));
+      geometry.setIndex(new THREE.BufferAttribute(triangles(data), 1));
       for (const key of ['position', 'normal', 'color', 'index']) data[key] = null;
       geometry.userData.kept = true;
       return geometry;
@@ -65,7 +74,7 @@
 
   // A job for every figure, to unpack it before it is wanted.
   const packed = () => ['rifle', 'rocket', 'grenade', 'mortar'].flatMap((kind) => [
-    ...Object.keys(window[FRAMES[kind]] || {}),
+    ...Object.entries(window[FRAMES[kind]] || {}).filter(([, data]) => data.position !== undefined).map(([name]) => name),
     ...['bare', 'empty'].filter((form) => window.CasualtyFrames?.[`${kind}_${form}`]),
   ].map((name) => () => { whole(kind, name); }));
 
@@ -410,7 +419,7 @@
       return image;
     }
 
-    return { compose, portrait, tilted, tumbling, gear, shell, planted, half, weapon: (kind) => WEAPON[kind], mortarEnd };
+    return { compose, portrait, tilted, tumbling, gear, shell, planted, half, weapon: (kind) => WEAPON[kind], mortarEnd, cache };
   }
 
   window.Soldiers = { create, plastic, packed };
