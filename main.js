@@ -2,6 +2,7 @@
 (function () {
   const Sim = window.Sim, Missions = window.Missions;
   const SAVE_KEY = 'go-play-outside-layout', MISSION_KEY = 'go-play-outside-mission';
+  const INTRO_KEY = 'go-play-outside-intro-started';
   const PLACE_KEY = 'go-play-outside-place';
   const $ = (id) => document.getElementById(id);
   const view = View.create($('game'));
@@ -808,7 +809,8 @@
 
   window.addEventListener('keydown', (e) => {
     // A click beside the feedback box takes the keyboard from it, while it is still up.
-    if (e.metaKey || e.ctrlKey || e.altKey || document.body.classList.contains('reporting')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || introMovie.open || e.target === introChoice ||
+        document.body.classList.contains('reporting')) return;
     const k = e.key.toLowerCase();
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     keys.add(k);
@@ -850,7 +852,63 @@
 
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  $('start').onclick = () => { setMode('play'); say(`${mission.title}. Keep your leader standing.`); };
+  const introMovie = $('introMovie'), introVideo = $('introVideo'), introChoice = $('introChoice');
+  let firstStart = true, introAttempt = 0, afterIntro = null;
+  function introWasOffered() {
+    try { return localStorage.getItem(INTRO_KEY) === '1'; }
+    catch (error) {
+      console.warn('Could not read the intro movie preference.', error);
+      return false;
+    }
+  }
+  function showIntroOption() {
+    firstStart = firstStart && !introWasOffered();
+    $('introOption').hidden = !firstStart;
+  }
+  showIntroOption();
+  window.addEventListener('storage', (event) => {
+    if (event.key === INTRO_KEY) showIntroOption();
+  });
+  function showIntro(next) {
+    afterIntro = next;
+    const attempt = ++introAttempt;
+    keys.clear();
+    $('introClose').textContent = next ? 'Skip intro' : 'Back to pause menu';
+    $('introStatus').textContent = '';
+    introVideo.currentTime = 0;
+    introVideo.muted = muted;
+    introMovie.showModal();
+    introVideo.play().catch((error) => {
+      if (introMovie.open && attempt === introAttempt) {
+        console.warn('Could not start the intro movie.', error);
+        if (!introVideo.error) $('introStatus').textContent = 'Press Play to watch the movie, or close it to continue.';
+      }
+    });
+  }
+  introMovie.addEventListener('keydown', (event) => event.stopPropagation());
+  introMovie.onclose = () => {
+    introVideo.pause();
+    const next = afterIntro;
+    afterIntro = null;
+    if (next) next();
+  };
+  introVideo.onended = () => introMovie.close();
+  introVideo.onerror = () => {
+    if (introMovie.open) $('introStatus').textContent = 'The intro movie could not load. Close it to continue.';
+  };
+  $('introClose').onclick = () => introMovie.close();
+  $('watchIntro').onclick = () => showIntro(null);
+  $('start').onclick = () => {
+    const startBattle = () => { setMode('play'); say(`${mission.title}. Keep your leader standing.`); };
+    showIntroOption();
+    if (!firstStart) { startBattle(); return; }
+    firstStart = false;
+    $('introOption').hidden = true;
+    try { localStorage.setItem(INTRO_KEY, '1'); }
+    catch (error) { console.warn('Could not save the intro movie preference.', error); }
+    if (introChoice.checked) showIntro(startBattle);
+    else startBattle();
+  };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');
     b.dataset.mission = entry.id;

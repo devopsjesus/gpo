@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Full screen when opened from a phone's home screen. -->
 <meta name="mobile-web-app-capable" content="yes">
@@ -83,8 +83,16 @@
   #missions, #places, #battlefield, #go { display: flex; justify-content: center; gap: 4px; }
   #battlefield { gap: 14px; }
   #brief { min-height: 1.35em; margin: 8px 0; }
-  #go { gap: 10px; margin: 0 0 8px; }
+  #go { align-items: center; gap: 10px; margin: 0 0 8px; }
   #start { padding-left: 28px; padding-right: 28px; }
+  #introOption { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+  #introChoice { accent-color: var(--lit); }
+  #introMovie { box-sizing: border-box; width: min(660px, calc(100% - 12px)); padding: 6px;
+    background: #1f2416; color: inherit; border: 2px solid var(--lit); text-align: center; }
+  #introMovie::backdrop { background: #000; }
+  #introVideo { display: block; width: 100%; max-height: calc(100dvh - 92px); background: #000; image-rendering: pixelated; }
+  #introStatus:empty { display: none; }
+  #introClose { min-height: 36px; margin-top: 6px; }
   /* Banners across the top of the battlefield. */
   #banners { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
     width: max-content; max-width: 96vw; pointer-events: none; }
@@ -301,7 +309,8 @@
     <fieldset><legend>Battlefield</legend><div id="battlefield"><div id="places"></div><button id="shuffle">New map</button></div></fieldset>
   </div>
   <p id="brief"></p>
-  <p id="go"><button id="start" class="on">Start</button> <button id="more">All instructions</button></p>
+  <p id="go"><button id="start" class="on">Start</button> <button id="more">All instructions</button>
+    <label id="introOption"><input id="introChoice" type="checkbox" checked> Play intro once</label></p>
   <div id="basics">
     <fieldset><legend>Select</legend>
       <ul>
@@ -342,7 +351,7 @@
     <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack there armed, tap</span> the minimap to send them there.</li>
     <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders.</li>
     <li class="touch">Pause stops the battle while you look around and give orders; tap Resume to carry on. Build makes your own battle; held sideways it is in Menu. Menu also restarts or turns the sound off.</li>
-    <li>Every visit gets a new battlefield.</li>
+    <li>Every visit gets a new battlefield. The pause menu can play the intro movie again.</li>
     <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Riflemen shoot from the jeep, the half-track has a machine gun and the tank a big gun, and it crushes what is low. Bullets bounce off armour.</li>
     <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
   </ul>
@@ -355,11 +364,18 @@
     <button id="mute"></button>
     <button id="menuBuild">Build</button>
   </p>
+  <p><button id="watchIntro">Watch intro movie</button></p>
 </div>
 <div class="overlay" id="result" hidden>
   <h1 id="resultText"></h1>
   <p><button id="again" class="on">Play again</button> <button id="fresh">New map</button> <button id="choose">Missions</button> <button id="rebuild">Edit battlefield</button></p>
 </div>
+
+<dialog id="introMovie" aria-label="Go Play Outside! intro movie">
+  <video id="introVideo" controls playsinline preload="none" src="assets/intro.mp4?v=f856347d"></video>
+  <p id="introStatus" role="status"></p>
+  <button id="introClose" class="on" autofocus>Skip intro</button>
+</dialog>
 
 <div id="loading" class="touch">
   <h1>GO PLAY OUTSIDE!</h1>
@@ -384,6 +400,6 @@
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=d9c63703"></script>
+<script src="main.js?v=e14f4057"></script>
 </body>
 </html>
