@@ -986,7 +986,7 @@
     $('more').textContent = all ? 'Basics' : 'All instructions';
   }
   $('more').onclick = () => showManual($('manual').hidden);
-  const kindButtons = [...$('kinds').children];
+  const kindButtons = [...$('kinds').querySelectorAll('button')];
   for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
   // With no right click, a second tap on an aiming button calls the order off.
@@ -1181,8 +1181,12 @@
     $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
     $('resultText').textContent = state.verdict || (state.over === 'win' ? 'Tabletop secured!' : 'Your leader got knocked over.');
     const goal = mode === 'play' || mode === 'paused' ? Missions.status(state) : '';
-    $('objective').hidden = !goal;
-    $('objective').textContent = goal;
+    const objective = $('objective');
+    objective.hidden = !goal;
+    objective.textContent = goal;
+    // Held sideways it goes at the right of the bottom bar.
+    const home = $(sideways.matches ? 'kinds' : 'radioBay');
+    if (objective.parentElement !== home) home[sideways.matches ? 'append' : 'prepend'](objective);
   }
 
   // What is left to draw goes behind a progress bar: drawn while playing, it makes

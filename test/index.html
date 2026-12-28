@@ -95,11 +95,14 @@
   #introStatus:empty { display: none; }
   #introActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; margin-top: 6px; }
   #introActions button { min-height: 36px; }
-  /* Banners across the top of the battlefield. */
+  /* Prompts across the top of the battlefield. */
   #banners { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
     width: max-content; max-width: 96vw; pointer-events: none; }
-  #objective, #aim, #thaw { padding: 4px 10px; white-space: nowrap; background: #1f2416; border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); color: #d4c868; }
-  #aim, #thaw { pointer-events: auto; border-color: #d4c868; }
+  #objective, #aim, #thaw { padding: 4px 10px; background: #1f2416; border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); color: #d4c868; }
+  #aim, #thaw { white-space: nowrap; pointer-events: auto; border-color: #d4c868; }
+  /* How the mission stands: at the right of the panel, over the radio. */
+  #objective { flex: none; padding: 2px 5px; }
+  #radioBay #objective { margin-bottom: auto; }
   .overlay ul { text-align: left; padding-left: 18px; }
   [hidden] { display: none !important; }
   body.reporting .overlay:not(#feedback) { display: none; }
@@ -139,7 +142,7 @@
     #choices button, #go button { padding-top: 6px; padding-bottom: 6px; }
     #result button, #paused button { padding: 9px 12px; }
     #banners { max-width: calc(100% - 8px); }
-    #objective, #aim, #thaw { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
+    #aim, #thaw { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
     #aim, #thaw { min-height: 44px; }
     /* Picking a whole kind: in a row along the bottom. The map shows between them. */
     #kinds { position: fixed; left: calc(var(--rail) + 4px); right: 4px; bottom: calc(var(--panel) + 4px);
@@ -191,9 +194,11 @@
       #builder { grid-template-columns: repeat(5, 1fr); }
       #kinds { bottom: 4px; }
       #kinds button { flex: 1; max-width: 96px; }
+      /* A narrow box: how the mission stands leaves room for the messages. */
+      #radioBay #objective { padding: 0 0 2px; border: 0; background: none; font-size: 10px; line-height: 1.2; }
     }
 
-    /* Held sideways: the panel runs down the left, leaving the battlefield the whole height. */
+    /* Held sideways: the panel runs down the left, and a bar along the bottom. */
     @media (orientation: landscape) and (max-height: 500px) {
       :root { --panel: 0px; --rail: 140px; }
       body[data-mode="build"] { --rail: 260px; } /* wider, so that every tool fits */
@@ -218,6 +223,15 @@
       #buildButton, body.no-out #out { display: none; }
       #out { order: 1; }
       #radioBay { flex: 1; min-height: 0; padding: 3px; }
+      /* Under the battlefield: the kinds of man, then how the mission stands. It
+         stays in every mode but building, so that the battlefield keeps its size. */
+      #kinds { left: var(--rail); right: 0; bottom: 0; box-sizing: border-box; height: 54px; padding: 4px;
+        justify-content: flex-start; background: var(--olive); border-top: 2px solid var(--lit); pointer-events: auto; }
+      body:not([data-mode="build"]) #kinds { display: flex; }
+      body:not([data-mode="play"]) #kinds button, body.over #kinds button { display: none; }
+      #kinds button { width: 60px; flex: none; }
+      #kinds #objective { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end;
+        overflow: hidden; line-height: 1.15; text-align: right; }
       #menuBuild { display: inline-block; }
       #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
@@ -271,6 +285,7 @@
     </div>
   </div>
   <div class="bay" id="radioBay">
+    <div id="objective" hidden></div>
     <div id="log" aria-live="polite"></div>
   </div>
 </div>
@@ -280,7 +295,6 @@
 </div>
 
 <div id="banners">
-  <div id="objective" hidden></div>
   <button id="aim" class="touch" hidden></button>
   <button id="thaw" hidden></button>
 </div>
@@ -386,7 +400,7 @@
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="view.js?v=0e8eb372"></script>
+<script src="view.js?v=edf5fa86"></script>
 <script src="assets/art.js?v=515232ad"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
 <script src="assets/fallen.js?v=ad362426" async></script>
@@ -394,8 +408,8 @@
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=74a2ace4"></script>
+<script src="main.js?v=4cbca52f"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 0e325d3</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 10548ce</div>
 </body>
 </html>

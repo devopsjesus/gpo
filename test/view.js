@@ -409,13 +409,15 @@
       return Math.max(1, touch, Math.round(height / 420));
     }
 
-    // The room the panel leaves: above it, or beside it where it runs down the side.
+    // The room the panel leaves: above it, or beside it where it runs down the
+    // side, and then above the bar along the bottom.
     function room() {
       const panel = document.getElementById('panel');
       const beside = panel.offsetWidth < window.innerWidth;
+      const under = beside ? document.getElementById('kinds')?.offsetHeight || 0 : panel.offsetHeight;
       return {
         width: window.innerWidth - (beside ? panel.offsetWidth : 0),
-        height: window.innerHeight - (beside ? 0 : panel.offsetHeight), beside,
+        height: window.innerHeight - under, beside,
       };
     }
 
