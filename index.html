@@ -355,7 +355,7 @@
     <li class="mouse"><b>Click a soldier</b> to select him (white ring), or drag a box round several; then click the ground to send them on their own. Double-click a man to select all of his kind on screen. <kbd>Shift</kbd> adds to the selection: Shift-drag, or Shift-click to add or drop one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Right-click or <kbd>Esc</kbd> lets go.</li>
     <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The buttons along the bottom pick all of a kind, wherever they are; double-tap a man for those on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
     <li><b><span class="mouse">Click</span><span class="touch">Tap</span> an enemy</b> to attack him. Men who can already hit him (red sight) fire without leaving their spot; the rest (amber sight) move up only until they can.<span class="touch"> A near miss still counts.</span></li>
-    <li><b>Men on the move stop to fight</b> the first enemy they can hit, and go on once he is down. <span class="mouse">Click</span><span class="touch">Tap</span> the ground again to push on or pull them back. A jeep does not stop. Your squad moves up to join your leader's fight.</li>
+    <li><b>Men on the move stop to fight</b> the first enemy they can hit, and go on once he is down. <span class="mouse">Click</span><span class="touch">Tap</span> the ground again to push on or pull them back. A jeep does not stop. Your squad moves up to join your leader's fight, and followers go after whoever hits a friend nearby.</li>
     <li><b>Blow things up:</b> with a bazooka man, mortar man or grenadier selected, <span class="mouse">click</span><span class="touch">tap</span> a building, wall, tree or rock. Shoot out enough of a building's walls and it falls; grenades take smaller bites than rockets and mortar rounds. With him selected, <span class="mouse">press <kbd>2</kbd> and click</span><span class="touch">tap Attack and then</span> a bridge to blow it.</li>
     <li><b>Mortar man:</b> he lobs rounds a long way, high over walls, but reloads slowly and cannot hit anything close. He must stop and plant the mortar before he fires, takes a moment to pick it up again, and cannot fire on the move. Ordered onto an enemy who is too close, he backs off first.</li>
     <li><b>Bridges:</b> water can be waded, slowly. Walk over loose logs to collect them. With enough to span the stream (16), men sent across lay a bridge and wait for it, unless there is one close enough to use.<span class="mouse"> To lay one section by hand, press <kbd>4</kbd> and click water beside a bank (8 logs).</span></li>
@@ -369,7 +369,7 @@
     <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders. The Missions button in the editor goes back to the start screen.</li>
     <li class="touch">Build makes your own battle; held sideways it is in Menu. There too one finger drags the map: tap to place, or hold until the ring shows and drag to paint. Missions, at the top, goes back to the start screen. Menu pauses, and also restarts, shows this help or turns the sound off.</li>
     <li>Every visit gets a new battlefield. The pause menu can play the intro movie again.</li>
-    <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Riflemen shoot from the jeep, the half-track has a machine gun and the tank a big gun, and it crushes what is low. Bullets bounce off armour.</li>
+    <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Everyone in a jeep shoots from it (heavy weapons only when it stands), the half-track has a machine gun and the tank a big gun, and it crushes what is low. A vehicle not told to hold goes after whoever hits your side nearby. Bullets bounce off armour.</li>
     <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
   </ul>
 </div>
@@ -406,16 +406,16 @@
 <script src="logo.js?v=4140b158"></script>
 <script src="assets/splash.js?v=aa48b5f4"></script>
 
-<script src="stats.js?v=5ef819c9"></script>
+<script src="stats.js?v=ab0a75f0"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
-<script src="sim.js?v=b4dcb579"></script>
+<script src="sim.js?v=6513c604"></script>
 <script src="yard.js?v=8ad9bc5e"></script>
-<script src="vehicles.js?v=b3f68fb0"></script>
+<script src="vehicles.js?v=db65c85d"></script>
 <script src="missions.js?v=0075594e"></script>
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="view.js?v=0e05e4d3"></script>
+<script src="view.js?v=9392928e"></script>
 <script src="assets/art.js?v=515232ad"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
 <script src="assets/fallen.js?v=ad362426" async></script>

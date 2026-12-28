@@ -1,16 +1,17 @@
 // Counts visits and play on the public site, at GoatCounter: no cookies, nothing
 // that says who is playing, and none of their script, only requests for a
-// picture. tools/publish.py says where to send in the default copy alone, so
+// picture. tools/publish.py says where to send in the public copies alone, so
 // the game anywhere else sends nothing.
 (function () {
   const to = document.querySelector('meta[name="stats"]');
   if (!to || location.hostname !== to.dataset.host) return;
+  const mark = to.dataset.prefix || ''; // the test copy's counts are kept apart
 
   const send = (name, more) => {
     const picture = new Image();
     picture.referrerPolicy = 'no-referrer';
     picture.src = `${to.content}?${new URLSearchParams({
-      p: name, s: `${screen.width},${screen.height},${window.devicePixelRatio}`,
+      p: name === '/' ? `/${mark}` : `${mark}${name}`, s: `${screen.width},${screen.height},${window.devicePixelRatio}`,
       rnd: Math.random().toString(36).slice(2), ...more,
     })}`;
   };

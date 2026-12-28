@@ -59,6 +59,9 @@
   // tiles long, so that they go some way round to a bridge before laying one.
   const SPAN = 2 * BRIDGE_COST, BUILDER_WADE = 6;
   const NEARBY = 6; // tiles within which men wait for a crossing being laid
+  // A hit on a friend this near is answered, for this long after the last one,
+  // and no further than this after whoever did it.
+  const EARSHOT = 10, AID = 8, CHASE = 18;
   // Loose ranks of three behind the leader: how far back and to the side.
   const rank = (slot) => [2 + Math.floor(slot / 3) * 1.8, ((slot % 3) - 1) * 1.8];
 
@@ -750,6 +753,7 @@
       u.path = [];
       u.repath = 0;
       u.focus = null;
+      u.aid = null;
       if (order === 'follow') u.recalled = true; // no need to wait for the leader to move
       if (order === 'attack' || order === 'move') {
         const ring = i === 0 ? 0 : 1.8 + Math.floor((i - 1) / 6) * 1.6;
@@ -770,6 +774,7 @@
 
   function damage(state, target, amount, source, blast) {
     if (!target.alive || target.order === 'held') return;
+    if (target.team === 'green' && source?.team === 'tan') rally(state, target, source);
     if (target.vehicle) {
       root.Vehicles.damage(state, target, amount, source, blast);
       return;
@@ -786,6 +791,27 @@
         from: source && { x: source.x, z: source.z },
       });
     }
+  }
+
+  // A green soldier or vehicle is hit: the men following nearby, and vehicles not
+  // told to hold, go after whoever did it.
+  function rally(state, friend, source) {
+    const help = (who) => {
+      who.aid = { id: source.id, until: state.time + AID, back: who.aid?.back || { x: who.x, z: who.z } };
+    };    for (const u of state.units) {
+      if (u.alive && u.team === 'green' && u.kind !== 'leader' && u.order === 'follow' && !u.aboard && dist(u, friend) < EARSHOT) help(u);
+    }
+    for (const v of state.vehicles) {
+      if (v.alive && v.team === 'green' && v.crew.length && !v.held && (v.order === 'follow' || v.order === 'defend')
+        && dist(v, friend) < EARSHOT) help(v);
+    }
+  }
+
+  // Who a helper is going after, or null once he is down, far off or quiet.
+  function aidFoe(state, who) {
+    if (!who.aid) return null;
+    const foe = state.units.find((u) => u.id === who.aid.id) || state.vehicles.find((v) => v.id === who.aid.id);
+    return foe && foe.alive && state.time < who.aid.until && dist(who, foe) < CHASE ? foe : null;
   }
 
   function alert(state, unit, threat) {
@@ -892,17 +918,17 @@
     const grenade = rocket.kind === 'grenade', mortar = rocket.kind === 'mortar';
     const splash = grenade ? GRENADE_SPLASH : mortar ? MORTAR_SPLASH : SPLASH;
     state.events.push({ type: 'boom', x: rocket.tx, z: rocket.tz, heavy: mortar });
-    const centre = { x: rocket.tx, z: rocket.tz };
+    const centre = { x: rocket.tx, z: rocket.tz }, shooter = { ...rocket.from, id: rocket.id, team: rocket.team };
     for (const u of state.units) {
       const d = dist(u, centre);
       if (u.alive && !u.aboard && u.team !== rocket.team && d < splash) {
-        damage(state, u, STATS[rocket.kind || 'rocket'].damage * (1 - (d / splash) * 0.5), rocket.from, centre);
+        damage(state, u, STATS[rocket.kind || 'rocket'].damage * (1 - (d / splash) * 0.5), shooter, centre);
       }
     }
     for (const v of state.vehicles) {
       const d = Math.max(0, dist(v, centre) - v.radius);
       if (v.alive && v.team !== rocket.team && d < splash) {
-        damage(state, v, STATS[rocket.kind || 'rocket'].damage * (1 - (d / splash) * 0.5), rocket.from, centre);
+        damage(state, v, STATS[rocket.kind || 'rocket'].damage * (1 - (d / splash) * 0.5), shooter, centre);
       }
     }
     const reach = grenade ? 0.8 : 1.1; // how near loose scenery must be to go
@@ -1278,9 +1304,10 @@
     } else if (unit.order === 'follow' && unit.kind !== 'leader') {
       // Until the leader first moves, everyone stays where he was put.
       const marching = state.marched || unit.recalled;
-      // While the leader stands and fights, a man with nobody to shoot closes up
-      // on the leader's enemy until he has, and afterwards takes his rank again.
-      const foe = marching && leaderFoe(state);
+      // While the leader stands and fights, or after a friend is hit, a man with
+      // nobody to shoot closes up on that enemy until he has, and afterwards takes
+      // his rank again.
+      const foe = marching && (aidFoe(state, unit) || leaderFoe(state));
       // A man who can hit the enemy he was set on stops to do it.
       if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (target && (foe || (unit.focus && target === chosen))) {
         const arriving = unit.path.length > 0;
@@ -1476,6 +1503,6 @@
     W, H, GRASS, DIRT, WATER, BRIDGE, SAND, PATIO, FOOTPRINT, seeded, place, remove, idx, walkable, findPath, canSee, inCover, createState, serialize,
     generate, addUnit, leaderOf, moveLeader, canHit, engage, command, shootAt, step,
     BRIDGE_COST, dropLog, bridgeSite, canBridge, layBridge, STATS, SETUP, DROP,
-    findTarget, damage, fire, launch, alert, nearestWalkable,
+    findTarget, damage, fire, launch, release, lobs, alert, aidFoe, nearestWalkable,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
