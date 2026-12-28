@@ -1,0 +1,310 @@
+// What a battle is for. Rules only, like sim.js: a mission sets up the board and
+// then judges it on every step. Without one, the aim is to knock over every tan
+// soldier.
+(function (root) {
+  const LIST = [
+    { id: 'rout', name: 'Clear out', title: 'Clear the tabletop', brief: 'Lead the green patrol across the tabletop and knock over every tan soldier.' },
+    { id: 'flag', name: 'Flag', title: 'Capture the flag', brief: 'Take the tan flag from their camp and carry it back to yours. If its carrier falls, send another man for it.' },
+    { id: 'rescue', name: 'Rescue', title: 'Rescue', brief: 'One of your men is held in the tan camp. Reach him, then bring him home to your flag, still standing.' },
+    { id: 'hold', name: 'Hold', title: 'Hold the fort', brief: 'Hold three minutes or defeat four raids. Lose if three of the five buildings fall.' },
+  ];
+  const TOUCH = 1.2, HOME = 1.8;
+  // Holding the fort: how long to last, how near the fort a man guards it, and
+  // how long raiders must stand there unopposed to overrun it.
+  const HOLD = 180, GUARD = 3.5, REACH = 2.5, CAPTURE = 8;
+  const FORT = 7; // tiles from the middle of the compound to its barricades
+  // The fort is lost once this many of its buildings are down.
+  const RAZED = 3;
+  // Raiding parties: when each sets out, and who is in it. The bazooka men are
+  // after the buildings.
+  const WAVES = [
+    [10, ['rifle', 'rifle', 'rocket']],
+    [45, ['rifle', 'rifle', 'rifle', 'rocket']],
+    [85, ['rifle', 'rifle', 'rifle', 'grenade', 'rifle', 'rifle']],
+    [125, ['rifle', 'rifle', 'rifle', 'rocket', 'rifle', 'grenade']],
+  ];
+
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const green = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
+  const tans = (state) => state.units.filter((u) => u.alive && u.team === 'tan');
+  const radio = (state, text) => state.events.push({ type: 'radio', text });
+  const standing = (state) => state.mission.buildings.filter(({ i, type }) => state.props[i] === type);
+
+  function finish(state, over, verdict) {
+    state.over = over;
+    state.verdict = verdict;
+  }
+
+  // The dry, empty spot nearest (x, z) that the leader can walk to.
+  function clearing(state, x, z) {
+    const Sim = root.Sim, leader = Sim.leaderOf(state), spots = [];
+    for (let dz = -6; dz <= 6; dz++) {
+      for (let dx = -6; dx <= 6; dx++) spots.push({ x: Math.floor(x) + dx + 0.5, z: Math.floor(z) + dz + 0.5 });
+    }
+    spots.sort((a, b) => dist(a, { x, z }) - dist(b, { x, z }));
+    return spots.find((p) => {
+      if (!Sim.walkable(state, p.x, p.z) || state.terrain[Sim.idx(p.x, p.z)] === Sim.WATER) return false;
+      if (state.units.some((u) => u.alive && dist(u, p) < 1.1)) return false;
+      const path = Sim.findPath(state, leader, p);
+      return path.length > 0 && dist(path[path.length - 1], p) < 0.6;
+    }) || { x: leader.x, z: leader.z };
+  }
+
+  // The middle of the tan soldiers furthest from home.
+  function campOf(state, home) {
+    const [far, ...others] = tans(state).sort((a, b) => dist(b, home) - dist(a, home));
+    if (!far) return clearing(state, root.Sim.W - 6, root.Sim.H / 2);
+    const group = [far, ...others.filter((u) => dist(u, far) < 8)];
+    return clearing(state, group.reduce((sum, u) => sum + u.x, 0) / group.length, group.reduce((sum, u) => sum + u.z, 0) / group.length);
+  }
+
+  // Sends the tan soldiers near enough after a spot.
+  function chase(state, spot, reach) {
+    for (const u of tans(state)) {
+      if (dist(u, spot) > reach || u.order === 'retreat') continue;
+      u.order = 'hunt';
+      u.goal = { x: spot.x, z: spot.z };
+    }
+  }
+
+  function fortRegion(state, home, dry) {
+    const Sim = root.Sim;
+    const seen = new Set([Sim.idx(home.x, home.z)]), queue = [...seen];
+    for (const i of queue) {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = i % Sim.W + dx, z = Math.floor(i / Sim.W) + dz;
+        if (x < 0 || z < 0 || x >= Sim.W || z >= Sim.H) continue;
+        const next = Sim.idx(x, z);
+        if (seen.has(next) || !Sim.walkable(state, x, z) || (dry && state.terrain[next] === Sim.WATER)) continue;
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+    return seen;
+  }
+
+  // Add a piece only if it preserves existing routes to the patrol and camp.
+  function fortPiece(state, home, routes, x, z, type) {
+    const Sim = root.Sim;
+    if (x < 0 || z < 0 || x >= Sim.W || z >= Sim.H) return false;
+    const cells = Sim.place(state, Sim.idx(x, z), type);
+    if (!cells) return false;
+    const blocked = cells.includes(Sim.idx(home.x, home.z))
+      || cells.some((i) => state.terrain[i] === Sim.BRIDGE || state.logs.some((log) => Sim.idx(log.x, log.z) === i))
+      || routes.some(({ dry, points }) => {
+        const reachable = fortRegion(state, home, dry);
+        return points.some((i) => !reachable.has(i));
+      });
+    if (blocked) {
+      cells.forEach((i) => { state.props[i] = null; });
+      return false;
+    }
+    return cells;
+  }
+
+  const KINDS = {
+    flag: {
+      setup(state, mission) {
+        mission.flag = { ...mission.camp };
+        mission.carrier = null;
+        mission.alarm = 0;
+      },
+      step(state, mission, dt) {
+        if (!mission.carrier) {
+          // A vehicle standing on it keeps men off, so reaching its side will do.
+          const over = state.vehicles.find((v) => dist(v, mission.flag) < v.radius + 0.2);
+          const taker = green(state).find((u) => dist(u, mission.flag) < TOUCH + (over ? over.radius : 0));
+          if (!taker) return;
+          mission.carrier = taker.id;
+          mission.alarm = 0;
+          radio(state, 'You have their flag! Get it home.');
+        }
+        const man = state.units.find((u) => u.id === mission.carrier);
+        mission.flag = { x: man.x, z: man.z };
+        if (!man.alive) {
+          mission.carrier = null;
+          radio(state, 'The flag is down. Send a man for it.');
+          return;
+        }
+        mission.alarm -= dt;
+        if (mission.alarm <= 0) {
+          mission.alarm = 1;
+          chase(state, man, 18);
+        }
+        if (dist(man, mission.home) < HOME) finish(state, 'win', 'Flag captured!');
+      },
+      markers: (state, mission) => [{ type: 'flag', team: 'tan', carrier: mission.carrier, ...mission.flag }],
+      status(state, mission) {
+        if (mission.carrier) return 'You have their flag: carry it home';
+        return dist(mission.flag, mission.camp) < 0.1 ? 'Take the flag from the tan camp' : 'Their flag is down: pick it up';
+      },
+    },
+
+    rescue: {
+      setup(state, mission) {
+        const man = root.Sim.addUnit(state, 'green', 'rifle', mission.camp.x, mission.camp.z);
+        man.order = 'held';
+        mission.captive = man.id;
+      },
+      step(state, mission) {
+        const man = state.units.find((u) => u.id === mission.captive);
+        if (man.order === 'held') {
+          if (!green(state).some((u) => dist(u, man) < TOUCH + 0.3)) return;
+          man.order = 'follow';
+          man.recalled = true;
+          radio(state, 'You found him! Now bring him home.');
+          chase(state, man, 14);
+        } else if (!man.alive) finish(state, 'lose', 'The man you came for got knocked over.');
+        else {
+          // A man following in ranks stops short of the flag, so arriving with
+          // him counts too.
+          const together = man.order === 'follow' && dist(root.Sim.leaderOf(state), mission.home) < HOME && dist(man, mission.home) < 7;
+          if (together || dist(man, mission.home) < HOME) finish(state, 'win', 'Rescued, all the way home!');
+        }
+      },
+      markers: (state, mission) => [{ type: 'arrow', unit: mission.captive }],
+      status(state, mission) {
+        const man = state.units.find((u) => u.id === mission.captive);
+        return man.order === 'held' ? 'Reach your man in the tan camp' : 'Bring him home to your flag';
+      },
+    },
+
+    hold: {
+      setup(state, mission) {
+        const Sim = root.Sim, { home } = mission;
+        state.units = state.units.filter((u) => u.team !== 'tan');
+        state.vehicles = state.vehicles.filter((v) => v.team !== 'tan');
+        state.hadEnemies = false;
+        const side = mission.camp.x >= home.x ? 1 : -1;
+        // The patrol starts posted toward the raiders, with the leader at the back.
+        const posts = [[-1, 0], [3, -2], [3, 2], [3, 0], [2, -3], [2, 3], [1, 1]];
+        const men = green(state).sort((a, b) => (b.kind === 'leader') - (a.kind === 'leader'));
+        men.forEach((u, i) => {
+          if (!posts[i]) return;
+          const x = home.x + posts[i][0] * side, z = home.z + posts[i][1];
+          if (!Sim.walkable(state, x, z) || state.terrain[Sim.idx(x, z)] === Sim.WATER) return;
+          // Nor is he posted in a pocket of the scenery that he could not walk out of.
+          const way = Sim.findPath(state, home, { x, z });
+          if (!way.length || dist(way[way.length - 1], { x, z }) > 0.6) return;
+          Object.assign(u, { x, z, facing: (side * Math.PI) / 2 });
+        });
+        const points = [mission.camp, ...green(state)].map((p) => Sim.idx(p.x, p.z));
+        const routes = [true, false].map((dry) => {
+          const reachable = fortRegion(state, home, dry);
+          return { dry, points: points.filter((i) => reachable.has(i)) };
+        });
+        // Build the five fort buildings before the barricades. The whole compound,
+        // FORT tiles out from home to the barricades, fits a phone's screen.
+        const offsets = [];
+        for (let oz = -4; oz <= 4; oz++) for (let ox = -4; ox <= 4; ox++) offsets.push([ox, oz]);
+        offsets.sort(([ax, az], [bx, bz]) => ax * ax + az * az - bx * bx - bz * bz);
+        const buildings = [];
+        for (const [type, dx, dz] of [
+          ['barracks_side', -3, -4], ['cabin', -3, 5], ['hut', -5, 0],
+          ['hut_side', 3, -4], ['cabin_side', 3, 5],
+        ]) {
+          for (const [ox, oz] of offsets) {
+            const x = home.x + (dx + ox) * side, z = home.z + dz + oz;
+            const [w, d] = Sim.FOOTPRINT[type];
+            const left = Math.floor(x) - Math.floor(w / 2), front = Math.floor(z);
+            const across = [left + 0.5, left + w - 0.5].map((px) => (px - home.x) * side);
+            if (Math.min(...across) < 1 - FORT || Math.max(...across) > FORT - 1
+              || front - d + 1 + 0.5 - home.z < 1 - FORT || front + 0.5 - home.z > FORT - 1) continue;
+            let hidden = false;
+            for (let tx = left - 1; tx <= left + w; tx++) {
+              for (let tz = front + 1; tz <= front + 3; tz++) {
+                if (tx >= 0 && tx < Sim.W && tz >= 0 && tz < Sim.H && state.props[Sim.idx(tx, tz)] === 'tree') hidden = true;
+              }
+            }
+            const cells = !hidden && fortPiece(state, home, routes, x, z, type);
+            if (cells) {
+              buildings.push({ i: cells[0], type });
+              break;
+            }
+          }
+        }
+        // Broken lines leave firing lanes and entrances on every side.
+        const walls = [];
+        for (let dz = 1 - FORT; dz < FORT; dz++) if (![-4, -1, 0, 1, 4].includes(dz)) walls.push([FORT, dz]);
+        for (let dx = 1 - FORT; dx < FORT; dx++) if (![-4, 0, 4].includes(dx)) walls.push([dx, -FORT], [dx, FORT]);
+        for (let dz = 2 - FORT; dz < FORT - 1; dz++) if (![-3, 0, 3].includes(dz)) walls.push([-FORT, dz]);
+        let barricades = 0;
+        for (const [dx, dz] of walls) {
+          if (fortPiece(state, home, routes, home.x + dx * side, home.z + dz, 'log')) barricades++;
+        }
+        if (buildings.length < 5) mission.error = 'Not enough room for five fort buildings. Choose another battlefield or clear space in Build mode.';
+        else if (barricades < 6) radio(state, 'Not enough room for all the fort barricades.');
+        Object.assign(mission, { buildings, wave: 0, capture: 0 });
+      },
+      step(state, mission, dt) {
+        if (mission.error) return;
+        const left = standing(state);
+        if (mission.buildings.length - left.length >= RAZED) {
+          finish(state, 'lose', 'Three fort buildings were destroyed.');
+          return;
+        }
+        mission.clock += dt;
+        if (mission.wave < WAVES.length && mission.clock >= WAVES[mission.wave][0]) {
+          for (const kind of WAVES[mission.wave][1]) {
+            const spot = clearing(state, mission.camp.x, mission.camp.z);
+            const unit = root.Sim.addUnit(state, 'tan', kind, spot.x, spot.z);
+            unit.raider = true; // no beat to walk, and no falling back
+            state.events.push({ type: 'arrive', unit });
+          }
+          mission.wave++;
+          radio(state, mission.wave === WAVES.length ? 'Last raiding party on its way!' : 'Raiders coming!');
+        }
+        const raiders = tans(state);
+        const middles = left.map(({ i, type }) => {
+          const [w, d] = root.Sim.FOOTPRINT[type];
+          return { x: (i % root.Sim.W) + w / 2, z: Math.floor(i / root.Sim.W) + d / 2 };
+        });
+        for (const u of raiders) {
+          if (u.kind === 'rocket') u.siege = middles.reduce((best, p) => (dist(u, p) < dist(u, best) ? p : best));
+        }
+        // A raider with nothing else to do marches on the fort.
+        for (const u of raiders) {
+          if (u.order !== 'guard' || dist(u, mission.home) < REACH) continue;
+          Object.assign(u, { order: 'hunt', goal: { ...mission.home }, repath: 0 });
+        }
+        const taking = raiders.some((u) => dist(u, mission.home) < REACH)
+          && !green(state).some((u) => dist(u, mission.home) < GUARD);
+        if (taking && !mission.capture) radio(state, 'Raiders at the fort!');
+        mission.capture = taking ? mission.capture + dt : Math.max(0, mission.capture - dt);
+        if (mission.capture >= CAPTURE) finish(state, 'lose', 'The raiders overran the fort.');
+        else if (mission.clock >= HOLD || (mission.wave === WAVES.length && !raiders.length)) finish(state, 'win', 'The fort held!');
+      },
+      markers: () => [],
+      status(state, mission) {
+        if (mission.error) return mission.error;
+        const left = Math.max(0, Math.ceil(HOLD - mission.clock));
+        const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        return `Defend the fort: ${time} left, wave ${mission.wave} of ${WAVES.length}, buildings ${standing(state).length}/5${mission.capture > 0 ? '. FORT UNDER ATTACK!' : ''}`;
+      },
+    },
+  };
+
+  // Sets a freshly made battle up for the mission with this id.
+  function setup(state, id) {
+    const kind = KINDS[id];
+    if (!kind) return;
+    const leader = root.Sim.leaderOf(state);
+    const home = clearing(state, leader.x + 1.5, leader.z);
+    const mission = { id, home, camp: campOf(state, home), clock: 0 };
+    mission.step = (s, dt) => kind.step(s, mission, dt);
+    state.mission = mission;
+    kind.setup(state, mission);
+  }
+
+  // What to show on the board: mission objectives, flags, and arrows over men.
+  function markers(state) {
+    const { mission } = state;
+    if (!mission) return [];
+    if (mission.id === 'hold') return [{ type: 'zone', team: 'green', zone: HOME, ...mission.home }];
+    return [{ type: 'flag', team: 'green', zone: HOME, ...mission.home }, ...KINDS[mission.id].markers(state, mission)];
+  }
+
+  const status = (state) => (state.mission ? KINDS[state.mission.id].status(state, state.mission) : '');
+
+  root.Missions = { LIST, setup, markers, status };
+})(typeof window !== 'undefined' ? window : globalThis);
