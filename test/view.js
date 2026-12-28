@@ -425,7 +425,10 @@
       const ratio = window.devicePixelRatio || 1;
       const space = room(), width = space.width * ratio, height = space.height * ratio;
       fitted = `${space.width}x${space.height}`;
-      const smallest = Math.max(1, Math.ceil(Math.max(width / mapW, height / mapH)));
+      // A phone keeps at least half a CSS pixel to a game pixel, or the men are too
+      // small to tap.
+      const least = coarse.matches ? Math.ceil(ratio / 2) : 1;
+      const smallest = Math.max(least, Math.ceil(Math.max(width / mapW, height / mapH)));
       factor = Math.min(8, Math.max(smallest, usualSize(height, space.beside) + offset));
       const centre = { ...focus };
       canvas.width = Math.floor(width / factor);
@@ -1646,13 +1649,13 @@
       return best && best.unit.id;
     }
 
-    // For a finger that just misses: the nearest standing soldier of a team within
-    // `reach` CSS pixels of the box round him.
-    function unitNear(clientX, clientY, team, reach) {
+    // For a finger that just misses: the nearest standing soldier, of one team if
+    // given, within `reach` CSS pixels of the box round him.
+    function unitNear(clientX, clientY, reach, team) {
       const [px, py] = pointer(clientX, clientY), x = px + Math.round(cam.x), y = py + Math.round(cam.y);
       let best = null, bestD = (reach * canvas.width) / canvas.getBoundingClientRect().width;
       for (const v of units.values()) {
-        if (!v.unit.alive || v.unit.aboard || v.unit.team !== team) continue;
+        if (!v.unit.alive || v.unit.aboard || (team && v.unit.team !== team)) continue;
         const d = Math.hypot(Math.max(0, Math.abs(x - v.x) - 13), Math.max(0, v.y - 36 - y, y - v.y - 11));
         if (d <= bestD) [best, bestD] = [v, d];
       }
