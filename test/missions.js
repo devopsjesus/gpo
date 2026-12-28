@@ -318,7 +318,7 @@
         if (mission.error) return [{ text: mission.error, level: 'danger' }];
         const left = Math.max(0, Math.ceil(HOLD - mission.clock));
         return [
-          { text: `:${String(left).padStart(2, '0')}`, level: left > (HOLD * 2) / 3 ? 'good' : left > HOLD / 3 ? 'warn' : 'danger' },
+          { text: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, level: left > (HOLD * 2) / 3 ? 'good' : left > HOLD / 3 ? 'warn' : 'danger' },
           { text: `Wave ${mission.wave}/${WAVES.length}` },
           { text: `Base ${standing(state).length}/5`, ...(mission.capture > 0 && { level: 'danger' }) },
         ];
