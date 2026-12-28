@@ -336,6 +336,7 @@
     let litter = []; // helmets, weapons and bases lying about
     const bridges = new Map(); // a sprite for each way a section can join its neighbours
     let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null, held = null;
+    let flash = null; // the sight shown for a moment on a man just tapped
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
     let screen, shaded, image, rgba, cx = 0, cy = 0;
@@ -954,6 +955,7 @@
       particles = [];
       rockets = [];
       flagAt = null;
+      flash = null;
       selection = [];
       markers = [];
       terrain = state.terrain;
@@ -1610,7 +1612,11 @@
       }
       if (box) drawBox();
       if (held) drawHold();
-      if (sight) drawSight();
+      if (sight) drawSight(sight.at[0] + cx, sight.at[1] + cy, sight.kind);
+      else if (flash && performance.now() < flash.until) {
+        const v = ringed(flash.id);
+        if (v) drawSight(v.x, v.y - 14, flash.kind);
+      }
 
       for (let i = 0; i < screen.length; i++) rgba[i] = SCREEN[screen[i]];
       ctx.putImageData(image, 0, 0);
@@ -1806,20 +1812,26 @@
       marked = target || null;
     }
 
-    function drawSight() {
-      const [x, y] = sight.at, color = ink(SIGHT_INK[sight.kind]), edge = ink(0x0a0805);
+    // A finger does not hover, so it sees the sight only after it has tapped.
+    function flashSight(id, kind) {
+      flash = { id, kind, until: performance.now() + 900 };
+    }
+
+    // At a point of the map, in its own pixels.
+    function drawSight(x, y, kind) {
+      const color = ink(SIGHT_INK[kind]), edge = ink(0x0a0805);
       const pixels = [];
       for (let d = 3; d <= 7; d++) pixels.push([d, 0], [-d, 0], [0, d], [0, -d]);
       // In range it also closes into corner brackets round a centre dot, so the
       // change does not rest on colour alone.
-      if (sight.kind === 'fire') {
+      if (kind === 'fire') {
         pixels.push([0, 0]);
         for (const sx of [-1, 1]) {
           for (const sy of [-1, 1]) pixels.push([sx * 6, sy * 6], [sx * 5, sy * 6], [sx * 4, sy * 6], [sx * 6, sy * 5], [sx * 6, sy * 4]);
         }
       }
-      for (const [i, j] of pixels) fill(x + cx + i - 1, y + cy + j - 1, 3, 3, edge);
-      for (const [i, j] of pixels) dot(x + cx + i, y + cy + j, color);
+      for (const [i, j] of pixels) fill(x + i - 1, y + j - 1, 3, 3, edge);
+      for (const [i, j] of pixels) dot(x + i, y + j, color);
     }
 
     // A bazooka rocket flies dead straight, in screen pixels, from the mouth of
@@ -1988,7 +2000,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

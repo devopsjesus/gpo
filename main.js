@@ -57,6 +57,7 @@
   const fingers = new Map(); // where each finger on the map is
   let pinch = null; // the middle and spread of two fingers, while they look around
   let loading = 0; // pieces of art a phone has to draw before going on
+  let frozen = false; // paused to give orders
   let lastPick = { id: null, time: 0 }; // to tell a double click
   const DRAG = 8; // pixels the pointer moves before a press is a box
   const WOBBLE = 12; // the same for a finger, which is less steady
@@ -148,6 +149,7 @@
     picked.clear();
     armed = false;
     laying = false;
+    freeze(false);
     follow = true;
     alarms = [];
     health.clear();
@@ -348,9 +350,11 @@
     armed = false;
     view.showFlag(null);
     if (!squad.length) return say('No squad left to hear you.');
+    const seen = sightOn(squad, anyone(enemy));
     const able = squad.filter((u) => Sim.engage(state, enemy, u.id));
     sound('order');
     if (!able.length) return say(BOUNCES);
+    view.flashSight(enemy, seen);
     return say(`${men.length ? calling(men) : 'Squad'}: attacking!`);
   }
 
@@ -393,6 +397,7 @@
     view.showFlag(null);
     sound('order');
     if (!able.length) return say(BOUNCES);
+    view.flashSight(target.id, target.kind);
     if (target.kind !== 'far') return undefined;
     const who = ids.length ? calling(men) : 'Leader';
     const enemy = anyone(target.id);
@@ -410,10 +415,18 @@
   // The picked men go to the spot, or else the leader.
   function move(p) {
     const ids = chosen().map((u) => u.id);
-    view.showFlag(null);
+    // Nobody stirs while paused, so a flag shows where they will go.
+    view.showFlag(frozen ? p : null);
     if (ids.length) Sim.command(state, 'move', p, ids);
     else Sim.moveLeader(state, p);
     return sound('order');
+  }
+
+  // Stands the battle still, with the map and the orders still live.
+  function freeze(on) {
+    frozen = on;
+    $('freeze').classList.toggle('on', on);
+    $('freeze').textContent = on ? 'Resume' : 'Pause';
   }
 
   function arm() {
@@ -526,6 +539,11 @@
     return view.unitNear(at.x, at.y, 'tan', SNAP);
   }
 
+  // Whether anyone among `men` can hit the enemy from where he is: 'fire' or 'far'.
+  // A jeep fires through its riflemen.
+  const sightOn = (men, enemy) => (men.some((u) => u.alive
+    && Sim.canHit(state, u.kind === 'jeep' ? { ...u, kind: 'rifle' } : u, enemy)) ? 'fire' : 'far');
+
   // What is under the pointer: something to shoot, or else plain ground.
   function aim(at, finger) {
     const id = enemyAt(at, finger), leader = Sim.leaderOf(state);
@@ -536,9 +554,7 @@
       const spot = gunners(men).length && !view.unitAt(at.x, at.y, 'green') && view.sceneryAt(at.x, at.y);
       return spot ? { kind: 'blast', spot } : { kind: 'move' };
     }
-    // A jeep fires through its riflemen.
-    const armed = shooters.map((u) => (u.kind === 'jeep' ? { ...u, kind: 'rifle' } : u));
-    return { kind: armed.some((u) => u.alive && Sim.canHit(state, u, enemy)) ? 'fire' : 'far', id };
+    return { kind: sightOn(shooters, enemy), id };
   }
 
   function updateSight() {
@@ -816,6 +832,7 @@
     else if (mode === 'play' && k === '3') order('defend');
     else if (mode === 'play' && k === '4') armBridge();
     else if (mode === 'play' && k === '5') getOut();
+    else if (mode === 'play' && k === 'p' && !state.over) freeze(!frozen);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
@@ -892,6 +909,8 @@
   $('bridge').onclick = () => mode === 'play' && (coarse.matches && laying ? letGo() : armBridge());
   $('out').onclick = () => mode === 'play' && getOut();
   // What a phone has no keys for.
+  $('freeze').onclick = () => mode === 'play' && !state.over && freeze(!frozen);
+  $('thaw').onclick = () => freeze(false);
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
   $('resume').onclick = () => setMode('play');
   $('restartButton').onclick = restart;
@@ -1074,6 +1093,8 @@
     const aiming = mode === 'play' && !state.over && (armed ? 'Attack: tap the ground or the map.' : laying && 'Bridge: tap water by a bank.');
     $('aim').hidden = !aiming;
     if (aiming) $('aim').textContent = `${aiming} Tap here to cancel.`;
+    $('thaw').hidden = !(frozen && mode === 'play' && !state.over);
+    $('thaw').textContent = `Paused: give orders. ${click()} here to resume.`;
     // The verdict waits a moment, so that the last man is seen to fall.
     overSince = state.over ? overSince || performance.now() : 0;
     $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
@@ -1114,7 +1135,7 @@
       view.pan(right * dt, up * dt);
     }
     if (mode === 'play') {
-      pending += dt;
+      pending = frozen ? 0 : pending + dt;
       while (pending >= 1 / 30) {
         pending -= 1 / 30;
         Sim.step(state, 1 / 30);
@@ -1163,7 +1184,7 @@
       if (follow && leader.alive) view.follow(leader.x, leader.z);
     }
     // Effects freeze while paused; unit placement still updates in build mode.
-    view.sync(state, mode === 'play' ? dt : 0);
+    view.sync(state, mode === 'play' && !frozen ? dt : 0);
     for (const log of view.takeLogs()) Sim.dropLog(state, log.x, log.z, log.yaw);
     for (const noise of view.takeSounds()) sound(noise);
     view.showMarkers(Missions.markers(state), state.time);

@@ -88,8 +88,8 @@
   /* Banners across the top of the battlefield. */
   #banners { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
     width: max-content; max-width: 96vw; pointer-events: none; }
-  #objective, #aim { padding: 4px 10px; white-space: nowrap; background: #1f2416; border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); color: #d4c868; }
-  #aim { pointer-events: auto; border-color: #d4c868; }
+  #objective, #aim, #thaw { padding: 4px 10px; white-space: nowrap; background: #1f2416; border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); color: #d4c868; }
+  #aim, #thaw { pointer-events: auto; border-color: #d4c868; }
   .overlay ul { text-align: left; padding-left: 18px; }
   [hidden] { display: none !important; }
   body.reporting .overlay:not(#feedback) { display: none; }
@@ -122,7 +122,7 @@
     #zoomControls button { flex: 1; width: 40px; }
     #orders { grid-template-columns: repeat(4, 1fr); max-width: 480px; }
     #orders button { min-height: 44px; padding: 2px 1px; }
-    #menuButton { grid-column: span 2; }
+    #freezeSpot { display: contents; }
     /* Dimmed until they can be used; a tap still says why not. */
     body.no-bridge #bridge, body.no-out #out { color: #5f6843; }
     #builder { max-width: none; align-self: stretch; grid-auto-rows: 1fr; }
@@ -130,8 +130,8 @@
     #choices button, #go button { padding-top: 6px; padding-bottom: 6px; }
     #result button, #paused button { padding: 9px 12px; }
     #banners { max-width: calc(100% - 136px); } /* clear of what lies down either side */
-    #objective, #aim { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
-    #aim { min-height: 44px; }
+    #objective, #aim, #thaw { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
+    #aim, #thaw { min-height: 44px; }
     /* Picking a whole kind: down the right of the battlefield, low for the thumb. */
     #kinds { position: fixed; right: 4px; bottom: calc(var(--panel) + 4px); display: flex; flex-direction: column; gap: 4px; }
     #kinds button { width: 60px; min-height: 44px; padding: 2px 0; line-height: 1.15; }
@@ -206,12 +206,14 @@
       #orders button { min-height: 42px; padding: 1px; line-height: 1.15; }
       /* Build is in the menu; the bridge and getting out show when they can be done. */
       #buildButton, body.no-bridge #bridge, body.no-out #out { display: none; }
-      #menuButton { grid-column: auto; }
       #bridge, #out { order: 1; }
       /* Zoom, the way back and the radio lie on the battlefield, beside the column. */
       #zoomControls { position: fixed; left: calc(var(--rail) + 4px); top: 4px; }
       #zoomControls button { flex: none; height: 34px; }
       #leaderSpot { top: 82px; }
+      /* Pause floats under them: with it, the column could not take both extra orders. */
+      #freezeSpot { display: block; position: fixed; left: calc(var(--rail) + 4px); top: 134px; }
+      #freezeSpot button { min-height: 44px; min-width: 56px; }
       #radioBay { position: fixed; left: calc(var(--rail) + 4px); bottom: 4px; width: min(300px, 50vw); padding: 0;
         border: 0; background: none; pointer-events: none; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000; }
       #log { max-height: 2.7em; }
@@ -258,6 +260,7 @@
       <button id="bridge"><kbd>4</kbd> Lay bridge</button>
       <button id="out"><kbd>5</kbd> Get out</button>
       <button id="buildButton"><kbd>B</kbd> Build</button>
+      <span id="freezeSpot" class="touch"><button id="freeze">Pause</button></span>
       <button id="menuButton" class="touch">Menu</button>
     </div>
     <div id="builder">
@@ -281,6 +284,7 @@
 <div id="banners">
   <div id="objective" hidden></div>
   <button id="aim" class="touch" hidden></button>
+  <button id="thaw" hidden></button>
 </div>
 
 <div id="bigMap" class="touch" hidden>
@@ -336,8 +340,8 @@
     <li class="mouse"><kbd>WASD</kbd>, arrows or the minimap look around, and the view stays there. <kbd>C</kbd> goes back to following your leader. To zoom, pinch, swipe with two fingers or roll the wheel, or use the + and - buttons by the minimap.</li>
     <li class="touch">Drag the battlefield with one finger, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one. The Leader button goes back to him. Pinch, or use the + and - buttons, to zoom.</li>
     <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack there armed, tap</span> the minimap to send them there.</li>
-    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute.</li>
-    <li class="touch">Build makes your own battle; held sideways it is in Menu. Menu pauses, restarts or turns the sound off.</li>
+    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders.</li>
+    <li class="touch">Pause stops the battle while you look around and give orders; tap Resume to carry on. Build makes your own battle; held sideways it is in Menu. Menu also restarts or turns the sound off.</li>
     <li>Every visit gets a new battlefield.</li>
     <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Riflemen shoot from the jeep, the half-track has a machine gun and the tank a big gun, and it crushes what is low. Bullets bounce off armour.</li>
     <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
@@ -365,14 +369,14 @@
 </div>
 
 <script src="vendor/three.min.js?v=170c6789"></script>
-<script src="sim.js?v=a5f6db40"></script>
+<script src="sim.js?v=cfb37ec6"></script>
 <script src="yard.js?v=8ad9bc5e"></script>
 <script src="vehicles.js?v=56d81e50"></script>
 <script src="missions.js?v=e51f4aff"></script>
 <script src="models.js?v=dec065ff"></script>
 <script src="yardmodels.js?v=b21e0997"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="view.js?v=66fa1127"></script>
+<script src="view.js?v=ffbf6420"></script>
 <script src="assets/art.js?v=515232ad"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
 <script src="assets/fallen.js?v=ad362426" async></script>
@@ -380,6 +384,6 @@
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="logo.js?v=45fc19f6"></script>
-<script src="main.js?v=80b077d4"></script>
+<script src="main.js?v=d9c63703"></script>
 </body>
 </html>

@@ -1026,6 +1026,18 @@
       (p) => dist(unit, p) + 1.5 * threats.filter((u) => canHit(state, u, { ...p, alive: true }) && !inCover(state, p, u)).length);
   }
 
+  // On his way to the cover he picked, and not sent anywhere else since.
+  const ducking = (unit) => unit.path.length > 0 && unit.path === unit.duck;
+
+  // A green man the game has stopped to fight gets behind something close by, if
+  // he can still hit his man from there. A mortar man stays to plant his mortar.
+  // One who was sent to a spot, or told to hold it, is never moved off it.
+  function takeCover(state, unit, foe) {
+    if (unit.kind === 'mortar' || inCover(state, unit, foe)) return;
+    const path = findCover(state, unit, foe);
+    if (path) unit.path = unit.duck = path;
+  }
+
   // Hurt, or with more than two of the enemy close by to each of his own side.
   function losing(state, unit) {
     if (state.time < unit.spooked) return false;
@@ -1166,7 +1178,7 @@
     const leader = leaderOf(state);
     if (!leader || !leader.alive) return null;
     const ride = leader.aboard && root.Vehicles.rideOf(state, leader);
-    if ((ride || leader).path.length) return null;
+    if (ride ? ride.path.length : leader.path.length && !ducking(leader)) return null;
     // From a jeep it is still his own rifle that does the shooting.
     const gun = ride && ride.kind !== 'jeep' ? ride : leader;
     return findTarget(state, gun, STATS[gun.kind].range);
@@ -1221,8 +1233,11 @@
       // on the leader's enemy until he has, and afterwards takes his rank again.
       const foe = marching && leaderFoe(state);
       // A man who can hit the enemy he was set on stops to do it.
-      if (target && (foe || (unit.focus && target === chosen))) unit.path = [];
-      else if (foe && !(foe.vehicle && !root.Vehicles.hurts(unit.kind, foe.kind))) {
+      if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (target && (foe || (unit.focus && target === chosen))) {
+        const arriving = unit.path.length > 0;
+        unit.path = [];
+        if (arriving && foe) takeCover(state, unit, target);
+      } else if (foe && !(foe.vehicle && !root.Vehicles.hurts(unit.kind, foe.kind))) {
         if (crowded) unit.path = [];
         else if (unit.repath <= 0) {
           unit.repath = 0.5;
@@ -1234,11 +1249,14 @@
       lay(state, unit, dt);
     } else if (unit.order === 'move') {
       // Sent somewhere on his own: get there, then hold. Advancing, he stops to
-      // fight on the way.
-      if (!unit.path.length && dist(unit, unit.goal) <= 1.2) unit.order = 'defend';
+      // fight on the way, behind something if he can.
+      if (ducking(unit)) { /* on his way behind it */ } else if (!unit.path.length && dist(unit, unit.goal) <= 1.2) unit.order = 'defend';
       else if (unit.advance && target) {
         unit.path = [];
-        if (!unit.halted) state.events.push({ type: 'contact', id: unit.id });
+        if (!unit.halted) {
+          state.events.push({ type: 'contact', id: unit.id });
+          takeCover(state, unit, target);
+        }
         unit.halted = true;
       } else {
         unit.halted = false;
@@ -1253,8 +1271,10 @@
       // his minimum.
       const d = chosen ? dist(unit, chosen) : 0;
       if (!unit.focus || (target === chosen && d <= range - 0.3 && d >= (min && min + 0.3) && !(min && wet(state, unit.x, unit.z)))) {
+        const arriving = unit.path.length > 0;
         unit.order = 'defend';
         unit.path = [];
+        if (arriving && unit.focus) takeCover(state, unit, chosen);
       } else if (unit.repath <= 0) {
         unit.repath = 0.5;
         if (d < (min && min + 0.3)) backOff(state, unit, chosen);
@@ -1263,8 +1283,11 @@
     } else if (unit.order === 'blast') {
       closeOn(state, unit); // and then fire once
     } else if (unit.order === 'attack') {
-      if (target || crowded) unit.path = [];
-      else if (!unit.path.length && unit.repath <= 0 && dist(unit, unit.goal) > 0.8) {
+      if (ducking(unit)) { /* on his way behind something */ } else if (target || crowded) {
+        const arriving = unit.path.length > 0;
+        unit.path = [];
+        if (arriving && target) takeCover(state, unit, target);
+      } else if (!unit.path.length && unit.repath <= 0 && dist(unit, unit.goal) > 0.8) {
         unit.repath = 1;
         moveTo(state, unit, unit.goal);
       }
