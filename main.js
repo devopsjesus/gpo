@@ -167,6 +167,11 @@
   function setMode(next) {
     mode = next;
     document.body.dataset.mode = next;
+    // Once for each battle, however often it is paused and taken up again.
+    if (next === 'play' && !state.counted) {
+      state.counted = true;
+      window.Stats?.started(mission.id, state.theme === 'yard' ? 'yard' : 'field');
+    }
     view.showCursor(null);
     view.showFlag(null);
     armed = false;
@@ -854,7 +859,7 @@
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const introMovie = $('introMovie'), introVideo = $('introVideo'), introChoice = $('introChoice');
   const introSound = $('introSound');
-  let introAttempt = 0;
+  let introAttempt = 0, introIsFirst = false;
   function introWasOffered() {
     try { return localStorage.getItem(INTRO_KEY) === '1'; }
     catch (error) {
@@ -877,6 +882,7 @@
   }
   function showIntro(firstVisit) {
     keys.clear();
+    introIsFirst = firstVisit;
     $('introOption').hidden = !firstVisit;
     $('introClose').textContent = firstVisit ? 'Skip intro' : 'Back to pause menu';
     $('introStatus').textContent = '';
@@ -894,6 +900,7 @@
   }
   introMovie.addEventListener('keydown', (event) => event.stopPropagation());
   introMovie.onclose = () => {
+    if (introIsFirst) window.Stats?.intro(introVideo.error ? 'failed' : introVideo.ended ? 'watched' : 'skipped');
     introVideo.pause();
     if (mode === 'help') $('start').focus();
   };
@@ -1155,6 +1162,7 @@
     if (aiming) $('aim').textContent = `${aiming} Tap here to cancel.`;
     $('thaw').hidden = !(frozen && mode === 'play' && !state.over);
     $('thaw').textContent = `Paused: give orders. ${click()} here to resume.`;
+    if (state.over && !overSince) window.Stats?.ended(mission.id, state.over === 'win', state.time);
     // The verdict waits a moment, so that the last man is seen to fall.
     overSince = state.over ? overSince || performance.now() : 0;
     $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
