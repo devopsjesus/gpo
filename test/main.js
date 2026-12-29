@@ -981,7 +981,7 @@
     load();
   }
   showPlace();
-  $('choose').onclick = $('home').onclick = home;
+  $('choose').onclick = $('home').onclick = $('mainMenu').onclick = home;
   $('helpButton').onclick = $('menuHelp').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
   // The start screen keeps to the basics; Help shows everything.
   function showManual(all) {
@@ -998,7 +998,7 @@
   $('attack').onclick = () => mode === 'play' && (coarse.matches && armed ? letGo() : arm());
   $('defend').onclick = () => mode === 'play' && order('defend');
   $('out').onclick = () => mode === 'play' && getOut();
-  // What a phone has no keys for.
+  // The pause menu. A phone has no keys for it, nor for what is in it.
   $('thaw').onclick = () => freeze(false);
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
   $('resume').onclick = () => setMode('play');
