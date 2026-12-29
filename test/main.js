@@ -885,7 +885,7 @@
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const introMovie = $('introMovie'), introVideo = $('introVideo'), introChoice = $('introChoice');
-  const introSound = $('introSound');
+  const introTap = $('introTap');
   let introAttempt = 0, introIsFirst = false;
   function introWasOffered() {
     try { return localStorage.getItem(INTRO_KEY) === '1'; }
@@ -894,13 +894,14 @@
       return false;
     }
   }
-  function playIntro(attempt, mayMute) {
+  function playIntro(attempt) {
+    introTap.hidden = true;
     introVideo.play().catch((error) => {
       if (!introMovie.open || attempt !== introAttempt) return;
-      if (mayMute && error.name === 'NotAllowedError') {
-        introVideo.muted = true;
-        introSound.hidden = false;
-        playIntro(attempt, false);
+      // Sound needs a tap first. Ask for one rather than play it silently.
+      if (error.name === 'NotAllowedError') {
+        introTap.hidden = false;
+        introTap.focus();
         return;
       }
       console.warn('Could not start the intro movie.', error);
@@ -913,11 +914,11 @@
     $('introOption').hidden = !firstVisit;
     $('introClose').textContent = firstVisit ? 'Skip intro' : 'Back to pause menu';
     $('introStatus').textContent = '';
-    introSound.hidden = true;
+    introVideo.preload = 'auto'; // so its first frame is there behind the button
     introVideo.currentTime = 0;
     introVideo.muted = muted;
     introMovie.showModal();
-    playIntro(++introAttempt, firstVisit);
+    playIntro(++introAttempt);
   }
   function showFirstIntro() {
     if (introWasOffered() || !introChoice.checked) return;
@@ -935,12 +936,8 @@
   introVideo.onerror = () => {
     if (introMovie.open) $('introStatus').textContent = 'The intro movie could not load. Close it to continue.';
   };
-  introVideo.onvolumechange = () => { if (!introVideo.muted) introSound.hidden = true; };
-  introSound.onclick = () => {
-    introVideo.muted = false;
-    $('introStatus').textContent = '';
-    playIntro(introAttempt, false);
-  };
+  introVideo.onplaying = () => { introTap.hidden = true; };
+  introTap.onclick = () => playIntro(introAttempt);
   introChoice.onchange = () => { if (!introChoice.checked) introMovie.close(); };
   $('introClose').onclick = () => introMovie.close();
   $('watchIntro').onclick = () => showIntro(false);
