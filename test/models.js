@@ -744,7 +744,7 @@
       piece(kind, (rnd() - 0.5) * reach, low + rnd() * (high - low), (rnd() - 0.5) * reach));
     if (window.YardModels && window.YardModels.PROPS[type]) return window.YardModels.shards(type, i, rnd);
     if (type === 'tree') {
-      const pine = Math.floor(seeded(i * 31 + 7)() * 6) % 2;
+      const pine = modelOf('tree', i) % 2;
       return [...[0.2, 0.45, 0.7].map((y) => piece('trunk', 0, y, 0)),
         ...scatter(pine ? 'needles' : 'leaves', 14, 0.8, 0.7, 1.8)];
     }
@@ -822,8 +822,29 @@
   // the next one.
   const spaced = (i, count) => Math.floor(((i * 0.6180339887) % 1) * count);
 
+  // The model that stands on tile i.
+  function modelOf(type, i) {
+    // A wood keeps to one kind, broadleaf or pine, as this throw has it (and
+    // `shards`), with three of that kind taking turns.
+    if (type === 'tree') return (Math.floor(seeded(i * 31 + 7)() * 6) % 2) + 2 * spaced(i, 3);
+    if (type === 'rock') return spaced(i, 4);
+    if (type === 'log') return i % 5;
+    return spaced(i, window.YardModels?.PROPS[type] ? 6 : 3);
+  }
+
+  // A tree or rock is also turned and sized, in one of a few ways: [turn, size].
+  const POSES = [[0.4, 1], [2.1, 0.86], [3.7, 1.14], [5.3, 0.93]];
+  const poseOf = (i) => Math.floor(((i * 0.7548776662) % 1) * POSES.length);
+
+  // Names how tile i's piece looks, its neighbours aside: tiles with the same
+  // name share one picture. Every building is its own.
+  function look(type, i) {
+    if (BUILDINGS[type.replace('_side', '')]) return `${type}/${i}`;
+    return `${type}/${modelOf(type, i)}/${type === 'tree' || type === 'rock' ? poseOf(i) : ''}`;
+  }
+
   function prop(type, i, props, slats, blown = []) {
-    const rnd = seeded(i * 31 + 7), group = new THREE.Group();
+    const group = new THREE.Group();
     const add = (geo, material) => {
       const m = new THREE.Mesh(geo, material);
       m.castShadow = m.receiveShadow = true;
@@ -835,22 +856,19 @@
       props[i - W] === kind, props[i + W] === kind,
     ];
     if (type === 'tree') {
-      // A wood keeps to one kind, broadleaf or pine, as this throw has it (and
-      // `shards`), with three of that kind taking turns.
-      const variant = (Math.floor(rnd() * 6) % 2) + 2 * spaced(i, 3);
+      const variant = modelOf(type, i), [turn, size] = POSES[poseOf(i)];
       const tree = cached(`tree${variant}`, () => (variant % 2 ? pine(variant + 11) : broadleaf(variant + 3)));
       add(tree.trunk, solid);
       add(tree.crown, variant % 2 ? needles : leafy);
-      group.rotation.y = rnd() * 6.3;
-      group.scale.setScalar(0.82 + rnd() * 0.36);
+      group.rotation.y = turn;
+      group.scale.setScalar(size);
     } else if (type === 'rock') {
-      rnd(); // the first throw, too alike to turn it by
-      const variant = spaced(i, 4);
+      const variant = modelOf(type, i);
       add(cached(`rock${variant}`, () => rock(variant + 1)), rocky);
-      group.rotation.y = rnd() * 6.3;
+      group.rotation.y = POSES[poseOf(i)][0];
     } else if (type === 'log') {
-      const [west, east, north, south] = joined('log');
-      add(cached(`log${i % 5}${west}${east}${north}${south}`, () => logWall(i % 5, west, east, north, south)), solid);
+      const [west, east, north, south] = joined('log'), variant = modelOf(type, i);
+      add(cached(`log${variant}${west}${east}${north}${south}`, () => logWall(variant, west, east, north, south)), solid);
     } else if (BUILDINGS[type.replace('_side', '')]) {
       const house = describe(type, i, slats), local = blown.map(house.local);
       add(cached(`${house.key}/${local.map((p) => p.map((v) => v.toFixed(2))).join(';')}`, () => {
@@ -860,7 +878,7 @@
       group.rotation.y = (house.turn * Math.PI) / 2;
     } else if (window.YardModels && window.YardModels.PROPS[type]) {
       // The variants' own seeds are far apart, since small ones begin alike.
-      const variant = spaced(i, 6), sides = type === 'fence' ? joined('fence') : [];
+      const variant = modelOf(type, i), sides = type === 'fence' ? joined('fence') : [];
       add(cached(`${type}${variant}${sides}`, () => merge(window.YardModels.PROPS[type](seeded((variant + 1) * 2654435761), sides))), solid);
       const [w, d] = window.Sim.FOOTPRINT[type] || [1, 1];
       if (type === 'brick') {
@@ -870,7 +888,7 @@
       group.position.set(x + w / 2, 0, z + d / 2);
       return group;
     } else {
-      const variant = spaced(i, 3);
+      const variant = modelOf('bag', i);
       const [west, east, north, south] = joined('bag');
       const down = (north || south) && !(west || east);
       add(cached(`bag${variant}${down}`, () => sandbags(variant + 1, down)), solid);
@@ -962,7 +980,7 @@
     floor.position.set(W / 2, 0, H / 2);
     floor.receiveShadow = true;
     group.add(floor, ...clutter(terrain, yard));
-    if (yard) group.add(window.YardModels.lying(yard));
+    if (yard?.hose) group.add(window.YardModels.lying(yard));
     return { group, paint };
   }
 
@@ -1069,5 +1087,5 @@
     ];
   }
 
-  window.Models = { soldier, pose, prop, ground, bridge, wreck, shards, debris, forget, kit: { part, merge, box, ball, rod, lathe, roundBox, foliage, solid } };
+  window.Models = { soldier, pose, prop, look, ground, bridge, wreck, shards, debris, forget, kit: { part, merge, box, ball, rod, lathe, roundBox, foliage, solid } };
 })();

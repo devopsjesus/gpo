@@ -4,21 +4,11 @@
 (function (root) {
   const Sim = root.Sim;
   const { W, H, WATER, STATS, idx, seeded } = Sim;
+  const { UNITS, SCENERY } = root.Kinds;
 
   // Hits it can take, how fast it turns, how many ride in it and how big it is.
-  const TYPES = {
-    jeep: { hp: 140, turn: 5, seats: 3, radius: 0.85 },
-    halftrack: { hp: 260, turn: 3, seats: 5, radius: 1 },
-    tank: { hp: 420, turn: 1.8, seats: 2, radius: 1.05, crush: true },
-  };
-  // Alongside the soldiers' own, so that range and aim work as theirs do. The
-  // half-track has a quick machine gun and the tank a gun that fires shells.
-  STATS.jeep = { range: 0, delay: 1, damage: 0, speed: 5 };
-  STATS.halftrack = { range: 8.5, delay: 0.3, damage: 8, speed: 3.5 };
-  STATS.tank = { range: 9.5, delay: 4, damage: 60, speed: 2.2 };
+  const TYPES = Object.fromEntries(Object.entries(UNITS).filter(([, kind]) => kind.vehicle));
 
-  // What a tank drives straight over and breaks.
-  const CRUSHED = ['bag', 'log', 'brick', 'fence', 'marble', 'flower', 'block', 'sprinkler'];
   const HALF = 0.72; // half the width of the ground it needs clear
   const BOARD = 0.9; // how near its side a man must be to climb in
   const EXPLOSIVE = 2; // blasts do this much more to a vehicle than to a man
@@ -67,9 +57,9 @@
 
   function drivable(state, v, x, z) {
     for (const [cx, cz] of under(x, z)) {
-      if (cx < 0 || cz < 0 || cx >= W || cz >= H) return false;
+      if (cx < 0 || cz < 0 || cx >= W || cz >= H || !Sim.within(state, cx + 0.5, cz + 0.5)) return false;
       const i = cz * W + cx, prop = state.props[i];
-      const blocked = state.terrain[i] === WATER || (prop && !(TYPES[v.kind].crush && CRUSHED.includes(prop)));
+      const blocked = state.terrain[i] === WATER || (prop && !(TYPES[v.kind].crush && SCENERY[prop].crush));
       // What is already under it cannot pin it there: a bridge can be blown from beneath it.
       if (blocked && !standsOn(v, cx, cz)) return false;
     }
@@ -165,9 +155,7 @@
     if (!TYPES[v.kind].crush) return;
     for (const [cx, cz] of under(v.x, v.z)) {
       const i = cz * W + cx, prop = state.props[i];
-      if (!prop) continue;
-      state.props[i] = null;
-      state.events.push({ type: 'shatter', i, prop, x: v.x, z: v.z });
+      if (prop) Sim.shatter(state, i, prop, v);
     }
   }
 
@@ -263,8 +251,7 @@
   // ---------- fighting ----------
   // Whether a soldier's or vehicle's weapon does anything to a vehicle: bullets
   // go through a jeep but bounce off armour.
-  const hurts = (kind, target) => kind !== 'jeep'
-    && (target === 'jeep' || !['leader', 'rifle', 'halftrack'].includes(kind));
+  const hurts = (kind, target) => kind !== 'jeep' && (target === 'jeep' || !!UNITS[kind].pierces);
 
   function damage(state, v, amount, source, blast) {
     if (!v.alive) return;
@@ -296,7 +283,8 @@
       state.rockets[state.rockets.length - 1].kind = 'tank';
       return;
     }
-    const chance = (Sim.inCover(state, target, v) ? 0.25 : 0.55) * (v.moving ? 0.6 : 1) * (v.team === 'tan' ? 0.7 : 1);
+    const chance = (Sim.inCover(state, target, v) ? 0.18 : 0.4) * (v.moving ? 0.6 : 1);
+    Sim.keepHeadDown(state, target, v);
     const hit = state.random() < chance;
     state.events.push({
       type: 'shot', id: v.id, x: v.x, z: v.z, hit,
@@ -315,7 +303,7 @@
         if (u.windup <= 0) Sim.release(state, u);
         continue;
       }
-      if (u.cooldown > 0 || (v.moving && u.kind !== 'rifle' && u.kind !== 'leader')) continue;
+      if (u.cooldown > 0 || (v.moving && UNITS[u.kind].heavy)) continue;
       const { range, min = 0 } = STATS[u.kind];
       const target = Sim.findTarget(state, u, range, Sim.lobs(u), min);
       if (target) Sim.fire(state, u, target);
@@ -327,8 +315,9 @@
     .some((w) => (!foe.vehicle || hurts(w.kind, foe.kind)) && Sim.canHit(state, w, foe));
 
   // A tan crew beats about its post, goes for what it sees and comes home again.
+  // One guarding the camp only fires from where it is.
   function tanCrew(state, v, target, dt) {
-    const seen = Sim.findTarget(state, v, SIGHT);
+    const seen = !v.guard && Sim.findTarget(state, v, SIGHT);
     if (seen) {
       Sim.alert(state, v, seen);
       v.order = 'hunt';
@@ -463,10 +452,11 @@
       : !(leader && v.crew.includes(leader.id))));
   }
 
-  function order(state, v, name, point) {
+  function order(state, v, name, point, run = false) {
     if (name === 'follow' && v.crew.includes(Sim.leaderOf(state).id)) return;
-    // As for a man: sent across the ground it stops to fight, unless already at it.
-    const advance = name === 'move' && !((v.order === 'move' && v.halted)
+    // As for a man: sent across the ground it stops to fight, unless already at it
+    // or told to run.
+    const advance = !run && name === 'move' && !((v.order === 'move' && v.halted)
       || (gunned(v) && Sim.findTarget(state, v, STATS[v.kind].range)));
     Object.assign(v, { order: name, path: [], repath: 0, focus: null, recalled: name === 'follow', advance, halted: false,
       held: name === 'defend', aid: null });

@@ -2,40 +2,23 @@
 (function (root) {
   const W = 88, H = 64, OLD_W = 44, OLD_H = 32;
   const GRASS = 0, DIRT = 1, WATER = 2, BRIDGE = 3, SAND = 4, PATIO = 5;
-  const PROPS = {
-    tree: { sight: true }, rock: { sight: true }, bag: { sight: false },
-    log: { sight: true }, cabin: { sight: true }, hut: { sight: true }, barracks: { sight: true }, part: { sight: true },
-    cabin_side: { sight: true }, hut_side: { sight: true }, barracks_side: { sight: true },
-    // The backyard's things. Bricks and marbles are low enough to shoot over.
-    flower: { sight: true }, brick: { sight: false }, marble: { sight: false }, sprinkler: { sight: false },
-    fence: { sight: true }, block: { sight: true }, pot: { sight: true }, ball: { sight: true }, can: { sight: true },
-    doghouse: { sight: true },
-  };
-  // Buildings and other big things cover several tiles: the north-west one holds
-  // the type, the rest 'part'. A "_side" building is turned a quarter, to show its
-  // long wall.
-  const FOOTPRINT = {
-    cabin: [3, 2], hut: [2, 2], barracks: [2, 4],
-    cabin_side: [2, 3], hut_side: [2, 2], barracks_side: [4, 2],
-    doghouse: [3, 3], pot: [2, 2], ball: [2, 2], can: [3, 2],
-  };
-  // The buildings, which are knocked down a wall at a time. Other big things go
-  // all at once.
-  const HOUSES = ['cabin', 'hut', 'barracks', 'cabin_side', 'hut_side', 'barracks_side', 'doghouse'];
-  const STATS = {
-    leader: { hp: 180, range: 8, delay: 0.55, damage: 18, speed: 3.3 },
-    rifle: { hp: 70, range: 7.5, delay: 1.0, damage: 14, speed: 2.8 },
-    rocket: { hp: 70, range: 9, delay: 3.4, damage: 55, speed: 2.4 },
-    // Lobs over walls, so he needs no line of sight.
-    grenade: { hp: 70, range: 6.5, delay: 3.0, damage: 45, speed: 2.6 },
-    // Far-off, high and slow, over anything in the way, but nothing close by.
-    mortar: { hp: 70, range: 13, min: 4.5, delay: 6, damage: 70, speed: 2.2 },
-  };
+  const { SCENERY, UNITS: STATS, SETTINGS, FOOTPRINT } = root.Kinds;
   const SIGHT = 10, SPLASH = 1.7, GRENADE_SPLASH = 1.3, MORTAR_SPLASH = 2.1;
   const WINDUP = 0.35; // seconds his arm is back before the grenade leaves it
   // The tan army: how far a man walks from his post on his beat, how far he will
   // run for cover, and how near an enemy makes him stop and fight.
   const BEAT = 4, COVER = 4, CLOSE = 3;
+  // Under fire a man is pinned once pressed this hard, and gets up again once it
+  // has eased this far, at this much a second. A shot at him adds more in the
+  // open than in cover, and a blast near him more than either.
+  const PIN = 1, EASE = 0.5, CALM = 0.6, STRESS_MOST = 2;
+  const SHOT_STRESS = { open: 0.45, cover: 0.2 }, BLAST_STRESS = 0.6;
+  // Once a tan man is hurt, or after a while in any case, the tan come for the
+  // patrol, looking again where it is this often.
+  const STIR = 6, PATIENCE = 45, PRESS_EVERY = 3;
+  // The tan of a generated battlefield, besides their mortar man: those at the
+  // camp and a picket out from it.
+  const CAMP = ['rifle', 'rifle', 'rocket', 'grenade'], PICKET = ['rifle', 'rifle'];
   // He falls back this far once below this share of his health, or when badly
   // outnumbered, then holds his ground for this long (for good if he was hurt).
   const FALL_BACK = 7, HURT = 0.5, DUG_IN = 12;
@@ -119,8 +102,11 @@
   const idx = (x, z) => Math.floor(z) * W + Math.floor(x);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-  function buildTerrain(seed, theme, legacy) {
-    if (theme === 'yard') return root.Yard.terrain(seed, legacy);
+  // Where a battle is fought says how its ground is laid and furnished.
+  const settingOf = (theme) => SETTINGS[theme || 'field'];
+  const buildTerrain = (seed, theme, legacy) => settingOf(theme).terrain(seed, legacy);
+
+  function fieldTerrain(seed, legacy) {
     const map = layoutOf(seed, legacy), t = new Uint8Array(W * H);
     for (let z = 0; z < H; z++) {
       if (legacy && z >= OLD_H) continue;
@@ -134,10 +120,16 @@
     return t;
   }
 
-  // A vehicle that has stopped is in the way like any other solid thing.
+  // A vehicle that has stopped is in the way like any other solid thing. A level
+  // may also keep everyone within its `bounds`, and have water too deep to wade.
   function walkable(state, x, z) {
-    return inside(x, z) && !state.props[idx(x, z)] && !state.parked.has(idx(x, z));
+    return inside(x, z) && !state.props[idx(x, z)] && !state.parked.has(idx(x, z)) && within(state, x, z) && !deepAt(state, x, z);
   }
+
+  const within = ({ bounds }, x, z) => !bounds
+    || (x >= bounds[0] && z >= bounds[1] && x < bounds[0] + bounds[2] && z < bounds[1] + bounds[3]);
+  // Deep water with no bridge over it.
+  const deepAt = (state, x, z) => state.deep.size > 0 && inside(x, z) && state.deep.has(idx(x, z)) && state.terrain[idx(x, z)] === WATER;
 
   const wet = (state, x, z) => inside(x, z) && state.terrain[idx(x, z)] === WATER;
   const dry = (state, x, z) => walkable(state, x, z) && !wet(state, x, z);
@@ -207,8 +199,12 @@
     const heuristic = (i) => Math.hypot((i % W) - (end % W), Math.floor(i / W) - Math.floor(end / W));
     const open = [[heuristic(start), 0, start]];
     let closest = start;
-    // Wading costs more, so men go round by a bridge unless it is far.
-    const wade = from.team === 'green' && spare(state) >= SPAN ? BUILDER_WADE : 1 / WADE;
+    // Wading costs more, so men go round by a bridge unless it is far. Men with
+    // the logs to span it may also route straight over deep water, to bridge it.
+    const builder = from.team === 'green' && spare(state) >= SPAN;
+    const wade = builder ? BUILDER_WADE : 1 / WADE;
+    const spans = (x, z) => builder && deepAt(state, x, z) && !state.props[idx(x, z)] && within(state, x, z);
+    const passable = (x, z) => walkable(state, x, z) || spans(x, z);
     while (open.length) {
       const cur = pop(open)[2];
       if (closed.has(cur)) continue; // an older, longer way to it
@@ -219,8 +215,10 @@
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) {
           const nx = cx + dx, nz = cz + dz, n = nz * W + nx;
-          if ((!dx && !dz) || !walkable(state, nx, nz) || closed.has(n)) continue;
-          if (dx && dz && (!walkable(state, cx + dx, cz) || !walkable(state, cx, cz + dz))) continue;
+          if ((!dx && !dz) || !passable(nx, nz) || closed.has(n)) continue;
+          // A crossing is bridged square on, never cornerwise.
+          if (dx && dz && (!walkable(state, cx + dx, cz) || !walkable(state, cx, cz + dz)
+            || deepAt(state, nx, nz) || deepAt(state, cx, cz))) continue;
           const g = cost.get(cur) + (dx && dz ? 1.414 : 1) * (state.terrain[n] === WATER ? wade : 1);
           if (g < (cost.has(n) ? cost.get(n) : Infinity)) {
             cost.set(n, g);
@@ -259,7 +257,7 @@
     for (let i = 1; i < steps; i++) {
       const c = idx(a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps);
       const prop = state.props[c];
-      if (prop && PROPS[prop].sight && !ends.includes(c)) return false;
+      if (prop && SCENERY[prop].sight && !ends.includes(c)) return false;
     }
     return true;
   }
@@ -278,7 +276,7 @@
 
   function addUnit(state, team, kind, x, z) {
     const s = STATS[kind];
-    const hp = Math.round(s.hp * (team === 'tan' ? 0.7 : 1));
+    const hp = s.hp;
     const unit = {
       id: state.nextId++, team, kind, x, z, hp, maxHp: hp, alive: true,
       facing: team === 'green' ? Math.PI / 2 : -Math.PI / 2,
@@ -290,6 +288,7 @@
       ducking: false, coverWait: 0, dug: 0, shaken: false, spooked: 0, raider: false,
       siege: null, // where a raiding bazooka man is to put his rockets
       posture: null, still: 0, // 'kneel' or 'prone' once he has got down
+      stress: 0, pinned: false, // how hard pressed he is by fire
     };
     state.units.push(unit);
     return unit;
@@ -298,19 +297,32 @@
   function createState(level, random = Math.random) {
     const seed = level.seed || 0;
     const mapVersion = level.mapVersion || 1;
+    const painted = level.ground && paintedGround(level.ground);
     const state = {
-      seed, mapVersion, theme: level.theme, terrain: buildTerrain(seed, level.theme, mapVersion === 1), props: new Array(W * H).fill(null), units: [], rockets: [],
+      seed, mapVersion, theme: level.theme, terrain: painted ? painted.terrain : buildTerrain(seed, level.theme, mapVersion === 1),
+      painted: !!painted, deep: painted ? painted.deep : new Set(), bounds: level.bounds || null,
+      props: new Array(W * H).fill(null), units: [], rockets: [],
       vehicles: [], parked: new Set(), // the cells stopped vehicles stand on
       events: [], nextId: 1, time: 0, over: null, random,
+      // Whether the tan army comes for the patrol, and when it was first stirred.
+      initiative: !!level.initiative, provoked: null, nextPush: 0, pushed: false,
       damage: {}, // for each building hit, by its cell: the wall sections blown out
       logs: (level.logs || []).map(([x, z, yaw]) => ({ x, z, yaw })), // loose logs on the ground
+      flying: [], // loose logs still in the air
       logStock: 0, // logs the green side has picked up
       heading: Math.PI / 2, // the way the leader last marched; the squad forms up behind it
     };
     const savedWidth = level.width || (mapVersion === 1 ? OLD_W : W);
     for (const [i, type] of level.props) state.props[Math.floor(i / savedWidth) * W + i % savedWidth] = type;
-    for (const [team, kind, x, z] of level.units) addUnit(state, team, kind, x, z);
-    for (const [team, kind, x, z, facing] of level.vehicles || []) root.Vehicles.add(state, team, kind, x, z, facing);
+    for (const [team, kind, x, z, group] of level.units) {
+      const unit = addUnit(state, team, kind, x, z);
+      if (group) unit.group = group;
+    }
+    for (const [team, kind, x, z, facing] of level.vehicles || []) {
+      const vehicle = root.Vehicles.add(state, team, kind, x, z, facing);
+      // A generated camp's tank or half-track stays to guard it.
+      if (state.initiative && team === 'tan') vehicle.guard = true;
+    }
     state.hadEnemies = state.units.some((u) => u.team === 'tan');
     return state;
   }
@@ -320,15 +332,135 @@
     state.props.forEach((p, i) => p && props.push([i, p]));
     return {
       seed: state.seed, mapVersion: state.mapVersion, width: W, theme: state.theme, props, logs: state.logs.map((l) => [l.x, l.z, l.yaw]),
-      units: state.units.filter((u) => u.alive).map((u) => [u.team, u.kind, u.x, u.z]),
+      units: state.units.filter((u) => u.alive).map((u) => [u.team, u.kind, u.x, u.z, ...(u.group ? [u.group] : [])]),
       vehicles: state.vehicles.map((v) => [v.team === 'tan' ? 'tan' : null, v.kind, v.x, v.z, v.facing]),
+      ...(state.painted && { ground: rowsOf(state), bounds: state.bounds }),
+      ...(state.initiative && { initiative: true }),
     };
+  }
+
+  // Ground painted by hand, one character a tile: `rows` laid with their first
+  // at tile `at`, on grass.
+  const GROUNDS = { '.': GRASS, ':': DIRT, '~': WATER, '=': BRIDGE, _: SAND, '#': PATIO };
+  const DEEP = { D: WATER, B: BRIDGE }; // deep water, and a bridge over it
+  function paintedGround({ at = [0, 0], rows }) {
+    const terrain = new Uint8Array(W * H), deep = new Set();
+    rows.forEach((row, dz) => {
+      [...row].forEach((c, dx) => {
+        const x = at[0] + dx, z = at[1] + dz;
+        if (!inside(x, z)) return;
+        terrain[z * W + x] = GROUNDS[c] ?? DEEP[c] ?? GRASS;
+        if (c in DEEP) deep.add(z * W + x);
+      });
+    });
+    return { terrain, deep };
+  }
+
+  function rowsOf(state) {
+    const letter = (i) => Object.entries(state.deep.has(i) ? DEEP : GROUNDS).find(([, kind]) => kind === state.terrain[i])[0];
+    return { rows: Array.from({ length: H }, (_, z) => Array.from({ length: W }, (_, x) => letter(z * W + x)).join('')) };
   }
 
   // A log that has come to rest where it can be picked up. One in the water is
   // swept away.
   function dropLog(state, x, z, yaw) {
     if (inside(x, z) && !wet(state, x, z)) state.logs.push({ x, z, yaw });
+  }
+
+  // ---------- loose logs ----------
+  // Logs knocked loose fly, bounce and come to rest here in the rules; the
+  // picture only follows them. They have dice of their own, so that how they fall
+  // does not change how the battle goes.
+  const GRAVITY = 13, COURSE = 0.19, FALL_WAIT = 0.45, LEAN = 0.45;
+  const dice = (state, i) => seeded(Math.imul(i + 1, 2654435761) ^ Math.round(state.time * 30) ^ state.seed);
+
+  // Sends a log off from (x, y, z). One landing `within` (west, north, east,
+  // south) is lost in that building. `wait` holds it while a building tips.
+  function hurl(state, rand, x, y, z, yaw, vx, vy, vz, within, wait = 0) {
+    state.flying.push({ x, y, z, vx, vy, vz, within, wait, yaw: yaw + (rand() - 0.5) * 2.6, rate: (rand() - 0.5) * 26, spin: 0 });
+  }
+
+  // Thrown out and up, away from a burst at `from`.
+  function blow(state, rand, x, y, z, yaw, from, force) {
+    const dx = x - from.x, dz = z - from.z, d = Math.hypot(dx, dz) || 1;
+    const speed = (force * (1.5 + rand() * 2.5)) / (0.6 + d * 0.5);
+    hurl(state, rand, x, y, z, yaw, (dx / d) * speed + (rand() - 0.5) * 1.4, 2 + rand() * 3.5,
+      (dz / d) * speed + (rand() - 0.5) * 1.4);
+  }
+
+  // Takes away the scenery at cell i, which flies apart. A log wall's logs can be
+  // picked up where they land.
+  function shatter(state, i, prop, from) {
+    if (prop === 'log') {
+      const rand = dice(state, i), column = i % W, x = column + 0.5, z = Math.floor(i / W) + 0.5;
+      const joined = (n) => state.props[n] === 'log';
+      const alongZ = joined(i - W) || joined(i + W);
+      const alongX = (column > 0 && joined(i - 1)) || (column < W - 1 && joined(i + 1)) || !alongZ;
+      for (let course = 0; course < 4; course++) {
+        for (const half of [-0.25, 0.25]) {
+          if (alongX) blow(state, rand, x + half, 0.1 + course * COURSE, z, 0, from, 1.3);
+          if (alongZ) blow(state, rand, x, 0.2 + course * COURSE, z + half, Math.PI / 2, from, 1.3);
+        }
+      }
+    }
+    state.props[i] = null;
+    state.events.push({ type: 'shatter', i, prop, x: from.x, z: from.z });
+  }
+
+  // A building's logs as it is hit: the sections `fresh` are blown inward, and of
+  // one that is falling the `rest` tip over `toward` and scatter.
+  function wallLogs(state, type, i, hit, fresh, rest = [], toward) {
+    if (type === 'doghouse') return; // it is made of boards
+    const rand = dice(state, i), [w, d] = FOOTPRINT[type], x0 = i % W, z0 = Math.floor(i / W);
+    const cx = x0 + w / 2, cz = z0 + d / 2, away = Math.hypot(cx - hit.x, cz - hit.z) || 1;
+    const spread = (n) => (rand() - 0.5) * n;
+    const logs = (list, send) => {
+      for (const [x, z] of list) {
+        const yaw = Math.abs(z - cz) > d / 2 - 0.21 ? 0 : Math.PI / 2; // front and back walls run east-west
+        for (let course = 0; course < 9; course++) send(x, 0.1 + course * COURSE, z, yaw);
+      }
+    };
+    logs(fresh, (x, y, z, yaw) => {
+      const speed = 1 + rand() * 2.2;
+      hurl(state, rand, x, y, z, yaw, ((cx - hit.x) / away) * speed + spread(1), 0.3 + rand() * 2.2,
+        ((cz - hit.z) / away) * speed + spread(1), [x0, z0, x0 + w, z0 + d]);
+    });
+    if (!toward) return;
+    const px = cx + (toward.x * w) / 2, pz = cz + (toward.z * d) / 2; // the edge it tips over
+    logs(rest, (x, y, z, yaw) => {
+      const out = (x - px) * toward.x + (z - pz) * toward.z;
+      const past = out * Math.cos(LEAN) + y * Math.sin(LEAN) - out;
+      const height = Math.max(0.1, y * Math.cos(LEAN) - out * Math.sin(LEAN));
+      const speed = 0.3 + height * (0.7 + rand() * 0.8);
+      hurl(state, rand, x + toward.x * past, height, z + toward.z * past, yaw, toward.x * speed + spread(1.6),
+        rand() * 2 - 0.4, toward.z * speed + spread(1.6), null, FALL_WAIT);
+    });
+  }
+
+  // One step of the logs in the air, which bounce once or twice before they rest.
+  function fly(state, dt) {
+    state.flying = state.flying.filter((p) => {
+      if (p.wait > 0) {
+        p.wait -= dt;
+        return true;
+      }
+      p.spin += p.rate * dt;
+      p.vy -= GRAVITY * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      if (p.y > 0.1 || p.vy > 0) return true;
+      p.y = 0.1;
+      if (p.vy <= -2.2) {
+        Object.assign(p, { vy: p.vy * -0.3, vx: p.vx * 0.5, vz: p.vz * 0.5, rate: p.rate * 0.5 });
+        return true;
+      }
+      const [west, north, east, south] = p.within || [0, 0, 0, 0];
+      if (p.x > west && p.z > north && p.x < east && p.z < south) return false;
+      if (wet(state, p.x, p.z)) state.events.push({ type: 'splash', x: p.x, z: p.z });
+      else dropLog(state, p.x, p.z, p.yaw);
+      return false;
+    });
   }
 
   // The bridge sections that men are on their way to lay.
@@ -513,7 +645,7 @@
   function generate(seed = 1 + Math.floor(Math.random() * 1e9), theme) {
     const rand = seeded(seed ^ 0x5f3759df);
     const state = createState({ seed, mapVersion: 2, theme, props: [], units: [] }, rand);
-    const { start, camp, picket, woodpile } = (theme === 'yard' ? root.Yard.furnish : openField)(state, rand);
+    const { start, camp, picket, woodpile } = settingOf(theme).furnish(state, rand);
 
     // Soldiers. The patrol forms up in two ranks behind its leader.
     const units = [];
@@ -538,21 +670,22 @@
     const [back, side] = rank(6);
     const rear = nearestWalkable(state, lx - back, lz - side, true);
     units.push(['green', 'mortar', rear.x, rear.z]);
-    for (const kind of ['rifle', 'rifle', 'rifle', 'rifle', 'rocket', 'grenade']) post('tan', kind, camp.x - 2, camp.z, 6);
+    for (const kind of CAMP) post('tan', kind, camp.x - 2, camp.z, 6);
     const guard = picket();
-    for (const kind of ['rifle', 'rifle', 'rifle']) post('tan', kind, guard.x, guard.z, 4);
+    for (const kind of PICKET) post('tan', kind, guard.x, guard.z, 4);
     // Their mortar is at the back of the camp. Posted last, so that a map's number
     // puts everyone else where it did before there was one.
     post('tan', 'mortar', camp.x + 2, camp.z, 4);
 
     // Everyone must be able to get at everyone on dry land; if not, try the next number.
     const land = reachable(state, lx, lz);
-    if (units.length < 18 || units.some(([, , x, z]) => !land.has(idx(x, z)))) return generate(seed + 1, theme);
+    const all = 8 + CAMP.length + PICKET.length + 1;
+    if (units.length < all || units.some(([, , x, z]) => !land.has(idx(x, z)))) return generate(seed + 1, theme);
 
     if (woodpile) pileLogs(state, start, units, land);
     if (root.Vehicles) root.Vehicles.muster(state, start, camp, units.map(([, , x, z]) => ({ x, z })));
     const { props, logs, vehicles } = serialize(state);
-    return { seed, mapVersion: 2, theme, props, logs, units, vehicles };
+    return { seed, mapVersion: 2, theme, props, logs, units, vehicles, initiative: true };
   }
 
   // A woodpile to start on, a few paces from the patrol: a bridge section or two.
@@ -656,24 +789,25 @@
     unit.path = findPath(state, unit, point);
   }
 
-  function moveLeader(state, point) {
+  // With `run` he does not stop for anyone on the way.
+  function moveLeader(state, point, run = false) {
     const leader = leaderOf(state);
     if (leader && leader.alive) {
       leader.focus = null;
       const ride = leader.aboard && root.Vehicles.rideOf(state, leader);
-      if (ride) root.Vehicles.order(state, ride, 'move', point);
+      if (ride) root.Vehicles.order(state, ride, 'move', point, run);
       else {
-        const advance = !fighting(state, leader);
+        const advance = !run && !fighting(state, leader);
         moveTo(state, leader, point);
         // His goal is as near as he can get, so that he does not try for ever.
-        Object.assign(leader, { order: 'move', goal: leader.path[leader.path.length - 1] || point, repath: 1, advance, halted: false });
+        Object.assign(leader, { order: 'move', goal: leader.path[leader.path.length - 1] || point, repath: 1, advance, halted: false, running: run });
       }
       for (const u of state.units) if (u.team === 'green' && u.order === 'follow') u.focus = null;
     }
   }
 
   // Grenades and mortar rounds go over walls.
-  const lobs = (unit) => unit.kind === 'grenade' || unit.kind === 'mortar';
+  const lobs = (unit) => !!STATS[unit.kind].lobs;
 
   // In weapon range, not inside a mortar's minimum, with a clear line of fire.
   // Something as big as a vehicle can be hit at its near side.
@@ -737,17 +871,19 @@
 
   // Orders the whole squad, or just the soldiers and vehicles in `ids`. 'move' and
   // 'attack' spread them round the point and stop them to fight on the way, though
-  // 'move' lets a man already fighting go. Returns how many were given the order.
-  function command(state, order, point, ids) {
+  // 'move' lets a man already fighting go, and with `run` nobody stops. Returns
+  // how many were given the order.
+  function command(state, order, point, ids, run = false) {
     const rides = state.vehicles.length ? root.Vehicles.ordered(state, ids) : [];
-    rides.forEach((v, i) => root.Vehicles.order(state, v, order, point && { x: point.x, z: point.z + i * 2.5 }));
+    rides.forEach((v, i) => root.Vehicles.order(state, v, order, point && { x: point.x, z: point.z + i * 2.5 }, run));
     const men = state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held' && !u.aboard && (ids
       ? ids.includes(u.id) && !(u.kind === 'leader' && order === 'follow')
       : u.kind !== 'leader'));
     men.forEach((u, i) => {
       if (order === 'move') {
-        u.advance = !fighting(state, u);
+        u.advance = !run && !fighting(state, u);
         u.halted = false;
+        u.running = run;
       }
       u.order = order;
       u.path = [];
@@ -779,8 +915,7 @@
       root.Vehicles.damage(state, target, amount, source, blast);
       return;
     }
-    // The player's side is outnumbered, so tan hits softer.
-    target.hp -= target.team === 'green' ? amount * 0.65 : amount;
+    target.hp -= amount;
     if (target.team === 'tan' && source) alert(state, target, source);
     if (target.hp <= 0) {
       target.hp = 0;
@@ -810,6 +945,9 @@
   // Who a helper is going after, or null once he is down, far off or quiet.
   function aidFoe(state, who) {
     if (!who.aid) return null;
+    // Nobody falls out to help while following a leader who is running.
+    const leader = leaderOf(state);
+    if (who.order === 'follow' && leader?.running && leader.order === 'move') return null;
     const foe = state.units.find((u) => u.id === who.aid.id) || state.vehicles.find((v) => v.id === who.aid.id);
     return foe && foe.alive && state.time < who.aid.until && dist(who, foe) < CHASE ? foe : null;
   }
@@ -832,7 +970,7 @@
     for (let n = 1; n <= steps; n++) {
       const x = from.x + ((to.x - from.x) * n) / steps, z = from.z + ((to.z - from.z) * n) / steps;
       const i = idx(x, z), prop = inside(x, z) && i !== start && state.props[i];
-      if (prop && PROPS[prop].sight) return { x, z };
+      if (prop && SCENERY[prop].sight) return { x, z };
     }
     return to;
   }
@@ -855,7 +993,7 @@
       return true;
     }
     const man = state.units.find((u) => u.id === id);
-    if (!man || !man.alive || man.aboard || !['rocket', 'grenade', 'mortar'].includes(man.kind)) return false;
+    if (!man || !man.alive || man.aboard || !STATS[man.kind].breaks) return false;
     man.order = 'blast';
     man.goal = { x: point.x, z: point.z };
     man.path = [];
@@ -897,21 +1035,22 @@
     // Through an old hole, it bursts against the nearest walls still standing.
     if (!fresh.length) fresh = standing.sort((a, b) => far(a) - far(b)).slice(0, 3);
     const blown = [...before, ...fresh];
-    // At least eight, so that no building falls to a single shot.
-    if (blown.length < Math.max(8, all.length * COLLAPSE)) {
+    // At least eight, and never on the first hit, so that no building falls to a
+    // single shot.
+    if (!before.length || blown.length < Math.max(8, all.length * COLLAPSE)) {
       state.damage[i] = blown;
+      wallLogs(state, type, i, hit, fresh);
       state.events.push({ type: 'breach', i, prop: type, blown, x: hit.x, z: hit.z });
       return;
     }
     const [w, d] = FOOTPRINT[type], cx = (i % W) + w / 2, cz = Math.floor(i / W) + d / 2;
     const mean = (k) => blown.reduce((sum, p) => sum + p[k], 0) / blown.length;
     const lean = { x: (mean(0) - cx) / w, z: (mean(1) - cz) / d };
+    const toward = Math.abs(lean.x) > Math.abs(lean.z) ? { x: Math.sign(lean.x), z: 0 } : { x: 0, z: Math.sign(lean.z) || 1 };
     delete state.damage[i];
     remove(state, i);
-    state.events.push({
-      type: 'collapse', i, prop: type, blown, x: hit.x, z: hit.z,
-      toward: Math.abs(lean.x) > Math.abs(lean.z) ? { x: Math.sign(lean.x), z: 0 } : { x: 0, z: Math.sign(lean.z) || 1 },
-    });
+    wallLogs(state, type, i, hit, fresh, standing.filter((p) => !fresh.includes(p)), toward);
+    state.events.push({ type: 'collapse', i, prop: type, blown, x: hit.x, z: hit.z, toward });
   }
 
   function explode(state, rocket) {
@@ -924,6 +1063,7 @@
       if (u.alive && !u.aboard && u.team !== rocket.team && d < splash) {
         damage(state, u, STATS[rocket.kind || 'rocket'].damage * (1 - (d / splash) * 0.5), shooter, centre);
       }
+      if (u.alive && u.team !== rocket.team && d < splash * 1.6) pressOn(state, u, BLAST_STRESS);
     }
     for (const v of state.vehicles) {
       const d = Math.max(0, dist(v, centre) - v.radius);
@@ -939,20 +1079,25 @@
         const i = z * W + x, prop = state.props[i];
         const house = buildingAt(state, i);
         if (house) houses.set(house.i, house.type);
-        else if (prop && Math.hypot(x + 0.5 - rocket.tx, z + 0.5 - rocket.tz) < reach) {
-          state.props[i] = null;
-          state.events.push({ type: 'shatter', i, prop, x: rocket.tx, z: rocket.tz });
-        }
-        // Bridge sections go into the stream; whoever was on one wades.
+        else if (prop && Math.hypot(x + 0.5 - rocket.tx, z + 0.5 - rocket.tz) < reach) shatter(state, i, prop, centre);
+        // Bridge sections go into the stream; whoever was on one wades, or over
+        // deep water, is washed ashore.
         if (state.terrain[i] === BRIDGE && Math.hypot(x + 0.5 - rocket.tx, z + 0.5 - rocket.tz) < reach - 0.1) {
           state.terrain[i] = WATER;
           state.logs = state.logs.filter((l) => idx(l.x, l.z) !== i); // and any logs lying on it
+          const rand = dice(state, i);
+          for (const dx of [-0.375, -0.125, 0.125, 0.375]) {
+            for (const dz of [-0.25, 0.25]) blow(state, rand, x + 0.5 + dx, 0.1, z + 0.5 + dz, Math.PI / 2, centre, 0.7);
+          }
           state.events.push({ type: 'sunk', i, x: rocket.tx, z: rocket.tz });
+          for (const u of state.deep.has(i) ? state.units : []) {
+            if (u.alive && !u.aboard && idx(u.x, u.z) === i) Object.assign(u, nearestWalkable(state, u.x, u.z, true), { path: [] });
+          }
         }
       }
     }
     for (const [i, type] of houses) {
-      if (HOUSES.includes(type)) breach(state, type, i, centre, grenade ? GRENADE_BREACH : BREACH);
+      if (SCENERY[type].house) breach(state, type, i, centre, grenade ? GRENADE_BREACH : BREACH);
       else state.events.push({ type: 'shatter', i, prop: type, cells: remove(state, i), x: rocket.tx, z: rocket.tz });
     }
   }
@@ -998,6 +1143,27 @@
     state.events.push({ type: mortar ? 'load' : 'windup', id: unit.id });
   }
 
+  // A shot at a man, or a blast by him, adds to how hard pressed he is; with
+  // enough of it he is pinned, and goes no further until it eases.
+  function pressOn(state, unit, amount) {
+    if (unit.vehicle || unit.aboard) return;
+    unit.stress = Math.min(STRESS_MOST, unit.stress + amount);
+    if (!unit.pinned && unit.stress >= PIN) {
+      unit.pinned = true;
+      if (unit.team === 'green') state.events.push({ type: 'pinned', id: unit.id });
+    }
+  }
+  const keepHeadDown = (state, target, shooter) => pressOn(state, target,
+    inCover(state, target, shooter) ? SHOT_STRESS.cover : SHOT_STRESS.open);
+
+  // A pinned man stays where he is, unless he is getting behind something,
+  // falling back, or running where he was sent or after a running leader.
+  function heldDown(state, unit) {
+    if (!unit.pinned || unit.order === 'retreat' || ducking(unit) || unit.ducking) return false;
+    const runner = unit.order === 'follow' ? leaderOf(state) : unit;
+    return !(runner?.running && runner.order === 'move');
+  }
+
   function fire(state, unit, target) {
     const s = STATS[unit.kind];
     unit.cooldown = s.delay * (0.85 + state.random() * 0.3);
@@ -1015,8 +1181,8 @@
     }
     let chance = inCover(state, target, unit) ? 0.3 : 0.75;
     if (unit.moving) chance *= 0.6;
-    if (unit.team === 'tan') chance *= 0.75;
     chance *= LOW[target.posture] || 1;
+    keepHeadDown(state, target, unit);
     const hit = state.random() < chance;
     state.events.push({
       type: 'shot', id: unit.id, x: unit.x, z: unit.z, hit,
@@ -1044,7 +1210,12 @@
       const step = Math.min(left, d);
       if (d > 0.001) {
         const x = unit.x + ((next.x - unit.x) / d) * step, z = unit.z + ((next.z - unit.z) / d) * step;
-        if (unit.team === 'green' && wet(state, x, z) && !wet(state, unit.x, unit.z) && bridgeFirst(state, unit, x, z)) return;
+        const drop = deepAt(state, x, z);
+        if (unit.team === 'green' && wet(state, x, z) && (drop || !wet(state, unit.x, unit.z)) && bridgeFirst(state, unit, x, z)) return;
+        if (drop) { // nothing to stand on, and no bridge to be had
+          unit.path = [];
+          return;
+        }
         if (!walkable(state, x, z)) {
           // Jostled off his line, he goes back to the middle of his own tile and
           // finds his way again from there.
@@ -1235,9 +1406,9 @@
   // Riflemen, and the leader, get down to fight or to hold a spot, and stay as
   // they are until they move off or have no more reason to.
   function getDown(state, unit, target, dt) {
-    if (unit.kind !== 'rifle' && unit.kind !== 'leader') return;
-    const holding = target || unit.order === 'defend' || unit.dug > state.time;
-    if (!holding || unit.moving || unit.path.length || wet(state, unit.x, unit.z)) {
+    if (!STATS[unit.kind].lies) return;
+    const holding = target || unit.order === 'defend' || unit.dug > state.time || unit.pinned;
+    if (!holding || unit.moving || (unit.path.length && !unit.pinned) || wet(state, unit.x, unit.z)) {
       unit.still = 0;
       unit.posture = null;
       return;
@@ -1276,6 +1447,8 @@
     // A captive takes no part until he is freed.
     if (unit.order === 'held' || unit.aboard) return; // a rider is worked by his vehicle
     unit.cooldown -= dt;
+    if (unit.stress) unit.stress = Math.max(0, unit.stress - CALM * dt);
+    if (unit.pinned && unit.stress <= EASE) unit.pinned = false;
     unit.repath -= dt;
     if (unit.order === 'board') {
       root.Vehicles.approach(state, unit, moveTo);
@@ -1376,7 +1549,9 @@
     if (wading && task && !unit.path.length) unit.path = [nearestWalkable(state, unit.x, unit.z, true)];
 
     // And he has to pick it up again before he can walk off with it.
-    if (mortar && unit.set > 0 && unit.path.length) {
+    if (heldDown(state, unit)) {
+      unit.moving = false;
+    } else if (mortar && unit.set > 0 && unit.path.length) {
       unit.set = Math.max(0, unit.set - (dt * SETUP) / PACK);
       unit.moving = false;
     } else walk(state, unit, dt);
@@ -1401,7 +1576,7 @@
       }
     }
     // Heavy weapons cannot be used on the move.
-    const heavy = unit.kind === 'rocket' || unit.kind === 'grenade' || mortar;
+    const heavy = !!STATS[unit.kind].heavy;
     const ready = !unit.moving && (!mortar || unit.set >= SETUP);
     if (unit.order === 'blast') {
       const d = dist(unit, unit.goal);
@@ -1466,9 +1641,36 @@
     state.events.push({ type: 'collect', n });
   }
 
+  // Once provoked, or when they have waited long enough, the tan soldiers come
+  // for the patrol: all but its mortar, raiders (who have their own aims) and
+  // those falling back.
+  function counterAttack(state) {
+    if (!state.initiative || state.time < state.nextPush) return;
+    if (state.provoked === null && state.units.some((u) => u.team === 'tan' && u.hp < u.maxHp)) state.provoked = state.time;
+    if (state.time < PATIENCE && (state.provoked === null || state.time < state.provoked + STIR)) return;
+    state.nextPush = state.time + PRESS_EVERY;
+    const patrol = state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
+    if (!patrol.length) return;
+    let marched = 0;
+    for (const u of state.units) {
+      if (!u.alive || u.team !== 'tan' || u.raider || u.kind === 'mortar') continue;
+      // He has had enough for now; one who fell back comes again once he has got over it.
+      if (u.order === 'retreat' || (u.dug > state.time && u.spooked > state.time)) continue;
+      const near = patrol.reduce((best, p) => (dist(u, p) < dist(u, best) ? p : best));
+      Object.assign(u, { order: 'hunt', goal: { x: near.x, z: near.z } });
+      marched++;
+    }
+    if (marched && !state.pushed) {
+      state.pushed = true;
+      state.events.push({ type: 'push' });
+    }
+  }
+
   function step(state, dt) {
+    if (state.flying.length) fly(state, dt); // they go on falling once the battle is decided
     if (state.over) return;
     state.time += dt;
+    counterAttack(state);
     let slot = 0;
     for (const u of state.units) {
       if (u.alive) think(state, u, u.team === 'green' && u.kind !== 'leader' && !u.aboard ? slot++ : 0, dt);
@@ -1495,14 +1697,16 @@
     state.rockets = state.rockets.filter((r) => r.t < r.total);
     const leader = leaderOf(state);
     if (!leader || !leader.alive) state.over = 'lose';
-    else if (state.mission) state.mission.step(state, dt);
+    else if (state.mission) root.Missions.step(state, dt);
     else if (state.hadEnemies && !state.units.some((u) => u.alive && u.team === 'tan')) state.over = 'win';
   }
+
+  Object.assign(SETTINGS.field, { terrain: fieldTerrain, furnish: openField });
 
   root.Sim = {
     W, H, GRASS, DIRT, WATER, BRIDGE, SAND, PATIO, FOOTPRINT, seeded, place, remove, idx, walkable, findPath, canSee, inCover, createState, serialize,
     generate, addUnit, leaderOf, moveLeader, canHit, engage, command, shootAt, step,
-    BRIDGE_COST, dropLog, bridgeSite, canBridge, layBridge, STATS, SETUP, DROP,
-    findTarget, damage, fire, launch, release, lobs, alert, aidFoe, nearestWalkable,
+    BRIDGE_COST, dropLog, shatter, bridgeSite, canBridge, layBridge, STATS, SETUP, DROP,
+    findTarget, damage, fire, launch, release, lobs, alert, aidFoe, nearestWalkable, within, keepHeadDown,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

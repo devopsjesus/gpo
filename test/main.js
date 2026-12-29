@@ -19,15 +19,12 @@
     ['foeMortar', 'Tan mortar', 'u'], ['vehicle', 'Jeep', 'v'],
   ];
   const toolKey = ([, , key], i) => key || String(i + 1);
-  // The backyard builds with its own things, on the same keys.
-  const YARD_SWAPS = {
-    tree: ['flower', 'Flower'], rock: ['marble', 'Crayons'], bag: ['brick', 'Brick'], log: ['fence', 'Fence'],
-    cabin: ['block', 'Toy block'], hut: ['pot', 'Flower pot'], barracks: ['doghouse', 'Doghouse'],
+  // Each place builds with its own things, on the same keys.
+  const settingOf = (theme) => Kinds.SETTINGS[theme || 'field'];
+  const toolsFor = (theme) => {
+    const { tools: swaps = {}, more = [] } = settingOf(theme);
+    return [...TOOLS.map((entry, i) => (swaps[entry[0]] ? [...swaps[entry[0]], toolKey(entry, i)] : entry)), ...more];
   };
-  const toolsFor = (theme) => (theme === 'yard'
-    ? [...TOOLS.map((entry, i) => (YARD_SWAPS[entry[0]] ? [...YARD_SWAPS[entry[0]], toolKey(entry, i)] : entry)),
-      ['ball', 'Ball', 'k'], ['can', 'Watering can', 'l']]
-    : TOOLS);
   let tools = TOOLS;
   const UNIT_TOOLS = {
     friend: ['green', 'rifle'], rocketeer: ['green', 'rocket'], grenadier: ['green', 'grenade'], mortar: ['green', 'mortar'],
@@ -35,12 +32,13 @@
   };
 
   // Where the battle is fought: the open field, or the backyard.
-  const PLACES = [['field', 'Open field'], ['yard', 'Backyard']];
+  const PLACES = Object.entries(Kinds.SETTINGS).map(([id, setting]) => [id, setting.name]);
   let place = 'field';
   try {
-    if (localStorage.getItem(PLACE_KEY) === 'yard') place = 'yard';
+    const saved = localStorage.getItem(PLACE_KEY);
+    if (Kinds.SETTINGS[saved]) place = saved;
   } catch (e) { /* storage may be unavailable for local files */ }
-  const newLevel = () => Sim.generate(undefined, place === 'yard' ? 'yard' : undefined);
+  const newLevel = () => Sim.generate(undefined, place === 'field' ? undefined : place);
 
   let level = newLevel(), state, mode = 'help', tool = 'friend', armed = false, follow = true;
   let painting = false, lastPainted = -1, muted = false, audio = null, turned = false;
@@ -60,16 +58,14 @@
   let loading = 0; // pieces of art a phone has to draw before going on
   let frozen = false; // paused to give orders
   let lastPick = { id: null, time: 0 }; // to tell a double click
+  let lastMove = null; // where the ground was last tapped, to tell a double tap
   const DRAG = 8; // pixels the pointer moves before a press is a box
   const WOBBLE = 12; // the same for a finger, which is less steady
   const SNAP = 16; // CSS pixels a finger may miss a man by and still mean him
   const SPREAD = 1.4; // how much two fingers part or close for one zoom step
   const DOUBLE = 400; // milliseconds between the clicks of a double click
   const HOLD = 350; // milliseconds a finger rests before dragging draws a box
-  const NAMES = {
-    leader: 'Leader', rifle: 'Rifleman', rocket: 'Bazooka man', grenade: 'Grenadier', mortar: 'Mortar man',
-    jeep: 'Jeep', halftrack: 'Half-track', tank: 'Tank',
-  };
+  const NAMES = Object.fromEntries(Object.entries(Kinds.UNITS).map(([kind, { name }]) => [kind, name]));
   const BOUNCES = 'Bullets bounce off armour. Use a bazooka, mortar, grenade or tank.';
   // What the build mode's vehicle tool puts down, in turn.
   const VEHICLE_CHOICES = [
@@ -78,7 +74,7 @@
   ];
   let choice = 0;
   // Those of the men who can blow up scenery.
-  const gunners = (men) => men.filter((u) => u.kind === 'rocket' || u.kind === 'grenade' || u.kind === 'mortar' || u.kind === 'tank');
+  const gunners = (men) => men.filter((u) => Kinds.UNITS[u.kind].breaks);
 
   // The battle last built by hand, if there is one.
   function savedLevel() {
@@ -169,7 +165,7 @@
     // Once for each battle, however often it is paused and taken up again.
     if (next === 'play' && !state.counted) {
       state.counted = true;
-      window.Stats?.started(mission.id, state.theme === 'yard' ? 'yard' : 'field');
+      window.Stats?.started(mission.id, state.theme || 'field');
     }
     view.showCursor(null);
     view.showFlag(null);
@@ -393,6 +389,11 @@
     const missed = finger && offTarget(at) ? anyone(view.unitNear(at.x, at.y, SNAP)) : null;
     const friend = missed?.team === 'green' ? missed : null;
     const target = friend ? { kind: 'move' } : aim(at, finger);
+    // Twice running on the ground is a double tap: they run there without stopping.
+    const last = lastMove;
+    lastMove = null;
+    if (target.kind === 'move' && last && e.timeStamp - last.time < DOUBLE
+      && Math.hypot(at.x - last.x, at.y - last.y) < 2 * SNAP) return move(last.p, e, true);
     // Near a picked man, or the leader who would move anyway, it is a short move,
     // unless it is the second tap of a double.
     const meant = friend && ((lastPick.id === friend.id && e.timeStamp - lastPick.time < DOUBLE)
@@ -401,7 +402,7 @@
     const soldier = own && state.units.find((u) => u.id === own);
     // A captive cannot be picked out: clicking him sends men to him.
     if (soldier) {
-      if (soldier.order === 'held') return move(p);
+      if (soldier.order === 'held') return move(p, e);
       const twice = lastPick.id === own && e.timeStamp - lastPick.time < DOUBLE;
       lastPick = { id: own, time: e.timeStamp };
       if (e.pointerType === 'touch' && !twice && picked.has(own)) return tapAgain();
@@ -418,7 +419,7 @@
       picked.add(ride.id);
       return announce();
     }
-    if (target.kind === 'move') return move(p);
+    if (target.kind === 'move') return move(p, e);
     const men = chosen(), ids = men.map((u) => u.id);
     if (target.kind === 'blast') {
       // Only the gunners picked out fire on scenery.
@@ -449,14 +450,17 @@
     return state.units.filter((u) => seen.includes(u.id) && u.kind === kind && u.order !== 'held').map((u) => u.id);
   }
 
-  // The picked men go to the spot, or else the leader.
-  function move(p) {
+  // The picked men go to the spot, or else the leader; with `run`, without
+  // stopping to fight on the way.
+  function move(p, e, run = false) {
+    if (!run) lastMove = { p, x: e.clientX, y: e.clientY, time: e.timeStamp };
     const ids = chosen().map((u) => u.id);
     // Nobody stirs while paused, so a flag shows where they will go.
     view.showFlag(frozen ? p : null);
-    if (ids.length) Sim.command(state, 'move', p, ids);
-    else Sim.moveLeader(state, p);
+    if (ids.length) Sim.command(state, 'move', p, ids, run);
+    else Sim.moveLeader(state, p, run);
     view.showOrder('move', p);
+    if (run) say('At the double!');
     return sound('order');
   }
 
@@ -558,7 +562,7 @@
       b.onclick = () => setTool(name);
       return b;
     }));
-    $('turn').hidden = theme === 'yard'; // nothing there goes side on
+    $('turn').hidden = !settingOf(theme).sideOn;
     setTool(tools.some(([name]) => name === tool) ? tool : 'friend');
   }
 
@@ -791,10 +795,20 @@
   const sideways = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 500px)');
   let scrub = null; // the pointer now on a map
   const aimingAttack = () => mode === 'play' && armed && !state.over;
+  // Where the map lies on a map canvas: a whole, even number of pixels to a tile,
+  // in the middle. It starts at tile (x0, z0) and is w by d.
+  function fit(canvas) {
+    const [x0, z0, w, d] = state.bounds || [0, 0, Sim.W, Sim.H];
+    const s = 2 * Math.floor(Math.min(canvas.width / w, canvas.height / d) / 2);
+    return { x0, z0, w, d, s, left: Math.floor((canvas.width - w * s) / 2), top: Math.floor((canvas.height - d * s) / 2) };
+  }
   function spotOn(map, e) {
-    const r = map.getBoundingClientRect();
-    const within = (part, size) => Math.min(size - 0.5, Math.max(0.5, part * size));
-    return { x: within((e.clientX - r.left) / r.width, Sim.W), z: within((e.clientY - r.top) / r.height, Sim.H) };
+    const r = map.getBoundingClientRect(), { x0, z0, w, d, s, left, top } = fit(map);
+    const within = (value, low, size) => Math.min(low + size - 0.5, Math.max(low + 0.5, value));
+    return {
+      x: within(x0 + (((e.clientX - r.left) / r.width) * map.width - left) / s, x0, w),
+      z: within(z0 + (((e.clientY - r.top) / r.height) * map.height - top) / s, z0, d),
+    };
   }
   function lookTo(p) {
     follow = false;
@@ -1035,33 +1049,34 @@
   const inks = (colours) => Object.fromEntries(Object.entries(colours).map(([name, hex]) => [name, View.css(hex)]));
   const INK = inks({
     out: 0x050503, white: 0xffffff, green: 0x9ccc50, idle: 0x668240, tan: 0xf0d4a0, lead: 0xffe040,
-    log: 0xe0a05a, house: 0xa05830, alarm: 0xff1c14, lawn: 0x34481c,
+    log: 0xe0a05a, house: 0xa05830, alarm: 0xff1c14,
   });
   const GROUND = [0x2c3820, 0x6c5238, 0x3c6896, 0x8a6c48, 0x7a6844, 0x585448].map(View.css);
   // Scenery is kept dim, so that the men stand out against it.
-  const PROPS = inks({
-    tree: 0x141e10, rock: 0x5c5a50, bag: 0x6c6244, log: 0x8a4a24, flower: 0x5c6444, brick: 0x743020,
-    fence: 0x5c5a48, block: 0x6c5424, marble: 0x3c5c50, sprinkler: 0x54686c,
-  });
+  const PROPS = inks(Object.fromEntries(Kinds.where((s) => s.ink !== undefined).map((type) => [type, Kinds.SCENERY[type].ink])));
 
-  // Draws the battlefield on `g`, `s` pixels to a tile; `s` is even.
-  function drawMap(g, s) {
+  // Draws the battlefield on `g`, as `fit` lays it.
+  function drawMap(g) {
+    const { x0, z0, w: wide, d: deep, s, left: inset, top: down } = fit(g.canvas);
     const box = (x, y, w, h, colour) => {
       g.fillStyle = colour;
       g.fillRect(x, y, w, h);
     };
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    box(0, 0, g.canvas.width, g.canvas.height, INK.out);
+    g.setTransform(1, 0, 0, 1, inset - x0 * s, down - z0 * s);
     const edged = (x, y, w, h, colour, ringed) => {
       if (ringed) box(x - 2, y - 2, w + 4, h + 4, INK.white);
       box(x - 1, y - 1, w + 2, h + 2, INK.out);
       box(x, y, w, h, colour);
     };
     const at = (thing) => [Math.round(thing.x * s), Math.round(thing.z * s)];
-    const yard = state.theme === 'yard';
-    for (let z = 0; z < Sim.H; z++) {
-      for (let x = 0; x < Sim.W; x++) {
+    const lawn = settingOf(state.theme).grass, grass = lawn !== undefined && View.css(lawn);
+    for (let z = z0; z < z0 + deep; z++) {
+      for (let x = x0; x < x0 + wide; x++) {
         const i = z * Sim.W + x, prop = state.props[i], ground = state.terrain[i];
         // Anything else standing is a building.
-        box(x * s, z * s, s, s, prop ? PROPS[prop] || INK.house : yard && !ground ? INK.lawn : GROUND[ground]);
+        box(x * s, z * s, s, s, prop ? PROPS[prop] || INK.house : grass && !ground ? grass : GROUND[ground]);
       }
     }
     for (const log of state.logs) {
@@ -1129,7 +1144,7 @@
     frame(2, 1, INK.out);
   }
 
-  const drawMinimap = () => drawMap(mini, mini.canvas.width / Sim.W);
+  const drawMinimap = () => drawMap(mini);
   const big = $('bigMapCanvas').getContext('2d');
 
   // Notes where green men and vehicles have just lost health.
@@ -1157,7 +1172,7 @@
     map.style.width = `${(map.width * k) / ratio}px`;
     map.style.height = `${(map.height * k) / ratio}px`;
     $('bigAttack').classList.toggle('on', armed);
-    drawMap(big, map.width / Sim.W);
+    drawMap(big);
   }
 
   function updateHud() {
@@ -1245,11 +1260,16 @@
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
         if (e.type === 'armour') view.addVehicle(e.vehicle);
-        // Once for a whole group stopping together, so the radio is not filled.
-        if (e.type === 'contact' && !(state.time < state.quietUntil)) {
-          state.quietUntil = state.time + 4;
-          say(`Contact! ${click()} the ground again to push on.`);
+        // Said once a battle: it is a lesson, and more would crowd out the radio.
+        if (e.type === 'contact' && !state.warned) {
+          state.warned = true;
+          say(`Contact! ${click()} the ground again to push on, twice to run.`);
         }
+        if (e.type === 'pinned' && !state.pinWarned) {
+          state.pinWarned = true;
+          say(`Pinned down! Wait for the fire to ease, or ${click().toLowerCase()} twice to run.`);
+        }
+        if (e.type === 'push') say('Here they come! The tan are on the move.');
         if (e.type === 'radio') {
           say(e.text);
           sound('order');
@@ -1289,11 +1309,10 @@
     }
     // Effects freeze while paused; unit placement still updates in build mode.
     view.sync(state, mode === 'play' && !frozen ? dt : 0);
-    for (const log of view.takeLogs()) Sim.dropLog(state, log.x, log.z, log.yaw);
     for (const noise of view.takeSounds()) sound(noise);
     view.showMarkers(Missions.markers(state), state.time);
     updateSight(); // enemies and the camera move under a still pointer
-    view.render();
+    view.render(mode === 'help'); // the start screen covers it, and nothing there moves
     view.prepare(mode === 'play' ? 3 : 14); // draw ahead more while nothing moves
     hudClock -= dt;
     if (hudClock <= 0) {
@@ -1307,16 +1326,13 @@
     requestAnimationFrame(frame);
   }
 
-  // The logo shows the time of day it is now.
+  // The logo shows the time of day it is now. The splash already has it, baked
+  // ahead for the wait for the map, so the start screen copies it.
   function showLogo() {
-    const drawn = document.createElement('canvas');
-    Logo.draw(drawn, Logo.DEFAULT, view);
-    // The start screen has it, and so does the wait for the map to be drawn.
-    for (const logo of [$('logo'), $('loadingLogo')]) {
-      logo.width = drawn.width;
-      logo.height = drawn.height;
-      logo.getContext('2d').drawImage(drawn, 0, 0);
-    }
+    const baked = $('loadingLogo'), logo = $('logo');
+    logo.width = baked.width;
+    logo.height = baked.height;
+    logo.getContext('2d').drawImage(baked, 0, 0);
   }
   showFirstIntro();
   showLogo();

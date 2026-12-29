@@ -343,5 +343,6 @@
     return mesh;
   }
 
+  window.Kinds.SETTINGS.yard.debris = [...Object.keys(DEBRIS), 'slat-dog', 'gable-dog'];
   window.YardModels = { PROPS, DEBRIS, shards, doghouse, kennel, lying };
 })();

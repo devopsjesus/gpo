@@ -221,5 +221,6 @@
     return { start, camp, picket, woodpile: !!map.pool };
   }
 
+  Object.assign(root.Kinds.SETTINGS.yard, { terrain, furnish, layout });
   root.Yard = { layout, terrain, furnish };
 })(typeof window !== 'undefined' ? window : globalThis);
