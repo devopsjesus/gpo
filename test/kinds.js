@@ -58,10 +58,26 @@
   // `grass` is the colour of its open ground on the minimap, if not the usual
   // one. `sideOn`: its buildings may stand side on. `tools` swaps the editor's
   // tools for its own things, and `more` adds to them: [tool, label, key].
+  // `ground` is what `ground.js` lays: three `shades` of grass and a `dark`
+  // patch on them, grass `tufts`, the `fringe` that spills over road edges,
+  // `stripes` from a mower, `mud` patches, a `stream`, wheel `ruts` on the
+  // roads, and `daisies` and fallen `leaves`.
   const SETTINGS = {
-    field: { name: 'Open field', sideOn: true },
+    field: {
+      name: 'Open field', sideOn: true,
+      ground: {
+        shades: [[46, 61, 36], [58, 70, 41], [70, 74, 45]], dark: [40, 57, 34],
+        tufts: [0x42562a, 0x54602f, 0x334522, 0x626238], fringe: [[62, 78, 40], [78, 86, 46], [48, 64, 34]],
+        mud: true, stream: true, ruts: true,
+      },
+    },
     yard: {
       name: 'Backyard', grass: 0x34481c,
+      ground: {
+        shades: [[42, 62, 38], [50, 68, 40], [60, 76, 45]], dark: [34, 56, 36],
+        tufts: [0x3c5628, 0x485e2e, 0x324a24, 0x4e5a30], fringe: [[52, 76, 36], [64, 84, 42], [44, 66, 34]],
+        stripes: true, daisies: true, leaves: true,
+      },
       tools: {
         tree: ['flower', 'Flower'], rock: ['marble', 'Crayons'], bag: ['brick', 'Brick'], log: ['fence', 'Fence'],
         cabin: ['block', 'Toy block'], hut: ['pot', 'Flower pot'], barracks: ['doghouse', 'Doghouse'],

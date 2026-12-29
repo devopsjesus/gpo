@@ -230,7 +230,7 @@
     }
 
     // Figures get a harder, lower light than the ground so their shapes read.
-    const SPRITE_SUN = [-15, 20, 13];
+    const SPRITE_SUN = window.Daylight.sun;
     const stage = studio(4, 0.95, 3.7, SPRITE_SUN);
     const key = stage.children.find((child) => child.isDirectionalLight);
     // Where the light on sprites comes from; with no argument, the game's own sun.
@@ -263,88 +263,62 @@
       return { body: crop(body, w, h, ax, ay), shadow: crop(tidy(shadow, w, h), w, h, ax, ay) };
     }
 
-    // The ground is one picture, drawn a square at a time as it is wanted, so that
-    // a new map does not keep the player waiting for parts he cannot see yet. It
-    // covers the map's `bounds` [x, z, width, depth], or else the whole field.
-    const CELL = 256, EDGE = 4; // the edge keeps shrinking and dithering seamless
-    function landscape(terrain, yard, bounds) {
-      let scene = studio(30);
-      let land = Models.ground(terrain.slice(), yard);
-      scene.add(land.group);
+    // Draws things that lie flat into the ground picture, with their shadows, a
+    // square at a time, so that no phone is asked for more than it can draw.
+    // `boxes` are [x0, z0, x1, z1] in tiles round each of them.
+    const CELL = 256;
+    function lay(picture, area, object, boxes) {
+      const scene = studio(30, undefined, undefined, window.Daylight.sun), whole = areaOf();
       const middle = new THREE.Vector3(W / 2, 0, H / 2);
-      // Where the picture lies among the field's pixels.
-      const area = areaOf(bounds), { w, h } = area;
-      const picture = new Uint8Array(w * h);
-      const across = Math.ceil(w / CELL), down = Math.ceil(h / CELL);
-      const drawn = new Uint8Array(across * down);
-      let left = across * down;
-
-      // Once nothing more is wanted of it, the whole scene goes.
-      function dispose() {
-        if (!scene) return;
-        release(scene);
-        scene.traverse((m) => {
-          m.material?.map?.dispose();
-          m.shadow?.dispose();
-        });
-        scene = land = null; // and the canvas its soil was painted on
-      }
-
-      function draw(col, row) {
-        if (drawn[row * across + col]) return;
-        drawn[row * across + col] = 1;
-        const x0 = Math.max(0, col * CELL - EDGE), x1 = Math.min(w, (col + 1) * CELL + EDGE);
-        const y0 = Math.max(0, row * CELL - EDGE), y1 = Math.min(h, (row + 1) * CELL + EDGE);
-        land.paint((x0 + area.x) / PPT, (y0 + area.y) / (PPT * SIN), (x1 + area.x) / PPT, (y1 + area.y) / (PPT * SIN));
-        const wide = x1 - x0, tall = y1 - y0, whole = areaOf();
-        const square = toIndices(shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle), wide, tall);
-        for (let y = row * CELL; y < Math.min(h, (row + 1) * CELL); y++) {
-          const from = (y - y0) * wide + col * CELL - x0;
-          picture.set(square.subarray(from, from + Math.min(CELL, w - col * CELL)), y * w + col * CELL);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShadowMaterial({ opacity: 0.45 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.copy(middle);
+      floor.receiveShadow = true;
+      scene.add(floor, object);
+      const squares = new Set();
+      for (const [x0, z0, x1, z1] of boxes) {
+        // A little over to the north, for what stands proud of the ground.
+        const left = Math.floor((x0 * PPT - area.x) / CELL), right = Math.floor((x1 * PPT - area.x) / CELL);
+        const top = Math.floor((z0 * PPT * SIN - area.y - 24) / CELL), bottom = Math.floor((z1 * PPT * SIN - area.y) / CELL);
+        for (let row = Math.max(0, top); row <= bottom && row * CELL < area.h; row++) {
+          for (let col = Math.max(0, left); col <= right && col * CELL < area.w; col++) squares.add(`${col},${row}`);
         }
-        if (!--left) dispose();
       }
-
-      return {
-        picture, area, dispose,
-        get done() { return !left; },
-        get left() { return left; },
-        // Draws whatever is still blank in a rectangle of the field.
-        need(x0, y0, x1, y1) {
-          [x0, y0, x1, y1] = [x0 - area.x, y0 - area.y, x1 - area.x, y1 - area.y];
-          for (let row = Math.max(0, Math.floor(y0 / CELL)); row < Math.min(down, Math.ceil(y1 / CELL)); row++) {
-            for (let col = Math.max(0, Math.floor(x0 / CELL)); col < Math.min(across, Math.ceil(x1 / CELL)); col++) draw(col, row);
+      for (const square of squares) {
+        const [col, row] = square.split(',').map(Number), x0 = col * CELL, y0 = row * CELL;
+        const wide = Math.min(CELL, area.w - x0), tall = Math.min(CELL, area.h - y0);
+        const d = shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle);
+        const body = toIndices(d, wide, tall);
+        for (let y = 0; y < tall; y++) {
+          for (let x = 0; x < wide; x++) {
+            const i = y * wide + x, at = (y0 + y) * area.w + x0 + x, a = d[i * 4 + 3];
+            if (a >= 128) picture[at] = body[i];
+            else if (a >= 45) picture[at] = DARKEN[picture[at]];
           }
-        },
-        // Draws one more square, the blank one nearest to (x, y).
-        next(x, y) {
-          let best = null, low = Infinity;
-          for (let i = 0; i < drawn.length; i++) {
-            const far = Math.hypot(((i % across) + 0.5) * CELL + area.x - x, (Math.floor(i / across) + 0.5) * CELL + area.y - y);
-            if (!drawn[i] && far < low) { low = far; best = i; }
-          }
-          if (best !== null) draw(best % across, Math.floor(best / across));
-        },
-      };
+        }
+      }
+      release(scene);
+      scene.traverse((m) => m.shadow?.dispose());
     }
 
-    // The whole picture at once.
+    // The ground of the whole field, for the study pages.
     function ground(terrain, yard) {
-      const land = landscape(terrain, yard);
-      land.need(0, 0, Infinity, Infinity);
-      return land.picture;
+      const picture = window.Ground.paint(terrain, { theme: yard ? 'yard' : 'field', yard, area: areaOf(), ink: nearest });
+      if (yard?.hose) lay(picture, areaOf(), window.YardModels.lying(yard), window.YardModels.lyingBoxes(yard));
+      return picture;
     }
 
-    return { sprite, ground, landscape, light };
+    return { sprite, ground, lay, light };
   }
 
   function create(canvas) {
     const ctx = canvas.getContext('2d', { alpha: false });
     const baker = createBaker();
+    const light = window.Daylight.create(SCREEN, ink); // the time of day
     const cache = new Map();
     const units = new Map(), props = new Map();
     const holes = new Map(); // wall sections blown out of each damaged building
-    let groundSeed = null, land = null, floor = null, layout = [];
+    let groundSeed = null, floor = null, layout = [];
     let terrain = null, logs = [], flying = [], sites = []; // from the game: the land, loose logs, planned bridge sections
     const splashes = [], noises = [];
     let litter = []; // helmets, weapons and bases lying about
@@ -606,18 +580,12 @@
     let unpacking = false;
     // Sprites are drawn ahead of need in spare moments, so that nothing stalls the
     // first time it is wanted. The game calls this with the time it can spare.
-    let turns = 0, undrawn = [], soilTurn = false; // scenery not yet looked at
-    // Draws one more piece of the map that is out of view, nearest first, ground
-    // and scenery by turns. False once there is none left.
+    let turns = 0, undrawn = []; // scenery not yet looked at
+    // Draws one more piece of scenery that is out of view, the nearest first.
+    // False once there is none left.
     function drawMap() {
+      if (!undrawn.length) return false;
       const x = cam.x + canvas.width / 2, y = cam.y + canvas.height / 2;
-      const soil = land && !land.done;
-      if (!soil && !undrawn.length) return false;
-      soilTurn = !soilTurn;
-      if (soil && (soilTurn || !undrawn.length)) {
-        land.next(x, y);
-        return true;
-      }
       const far = (i) => { const p = props.get(i); return p ? Math.hypot(p.x - x, p.y - y) : 0; };
       const next = undrawn.reduce((best, i, k) => (far(i) < far(undrawn[best]) ? k : best), 0);
       props.get(undrawn.splice(next, 1)[0])?.image;
@@ -640,7 +608,7 @@
     }
     // How much is still to be drawn ahead: art, the map, and the figures of
     // fallen men, which may still be on their way.
-    const waiting = () => unmade.length + (land ? land.left : 0) + undrawn.length + (window.CasualtyFrames ? 0 : 1);
+    const waiting = () => unmade.length + undrawn.length + (window.CasualtyFrames ? 0 : 1);
     // Every pose of the kinds of soldier on the map comes before anything else.
     function prepareSoldiers(men) {
       const walk = Array.from({ length: WALK }, (_, n) => `walk${n}`);
@@ -711,7 +679,6 @@
       const sprite = looseSprite(p.kind, yawOf(p.yaw), 0);
       if (!sprite) return;
       const left = toX(p.x) + sprite.x, top = toY(p.z) - Math.round((0.1 - LIFT) * PPT * COS) + sprite.y;
-      land.need(left, top, left + sprite.w + 2, top + sprite.h + 2);
       // Its shadow first, a little down and to the side.
       for (const [offset, shadow] of [[2, true], [0, false]]) {
         for (let j = 0; j < sprite.h; j++) {
@@ -962,13 +929,12 @@
         + (state.painted ? `/${state.bounds}/${state.terrain.join('')}` : '');
       if (map !== groundSeed) {
         groundSeed = map;
-        land?.dispose();
         // A hand-painted map is dressed with only what its ground says is there.
-        const { layout: dress } = window.Kinds.SETTINGS[state.theme || 'field'];
+        const theme = state.theme || 'field', { layout: dress } = window.Kinds.SETTINGS[theme];
         const dressing = dress ? (state.painted ? {} : dress(state.seed, state.mapVersion === 1)) : null;
-        land = baker.landscape(state.terrain, dressing, state.bounds);
-        floor = land.picture;
-        area = land.area;
+        area = areaOf(state.bounds);
+        floor = window.Ground.paint(state.terrain, { theme, yard: dressing, props: state.props, area, ink: nearest });
+        if (dressing?.hose) baker.lay(floor, area, window.YardModels.lying(dressing), window.YardModels.lyingBoxes(dressing));
         resize(); // a small map may want bigger pixels to fill the screen
         cache.clear();
         prepareSetting(state.theme);
@@ -1071,7 +1037,6 @@
 
     function scorch(x, z) {
       const px = toX(x), py = toY(z);
-      land.need(px - 23, py - 17, px + 23, py + 18);
       for (let dy = -17; dy <= 17; dy++) {
         const y = py + dy;
         const half = Math.floor(22 * Math.sqrt(1 - (dy / 17) ** 2) * (0.8 + Math.random() * 0.3));
@@ -1111,6 +1076,7 @@
     }
 
     function onEvent(e) {
+      light.hear(e);
       if (e.type === 'windup' || e.type === 'load') {
         const v = units.get(e.id);
         if (v) v.engaged = 2.5;
@@ -1313,18 +1279,25 @@
       }
     }
 
-    // Darkens as it goes, so only the shadowed pixels are visited. The mask, cleared
-    // before each lot, keeps overlapping shadows from darkening twice.
-    const castShadow = (at) => {
-      if (shaded[at]) return;
-      shaded[at] = 1;
-      screen[at] = DARKEN[screen[at]];
-    };
+    // Shadows are soft, and overlapping ones darken the ground only once: first
+    // each pixel's depth is found, from [sprite, x, y] spots, then it is darkened.
+    function castShadows(spots) {
+      for (const [layer, x, y] of spots) {
+        if (layer) each(light.soften(layer), x, y, (at, depth) => { if (depth > shaded[at]) shaded[at] = depth; });
+      }
+      for (const [layer, x, y] of spots) {
+        if (!layer) continue;
+        each(light.soften(layer), x, y, (at) => {
+          if (!shaded[at]) return;
+          screen[at] = light.shadows[shaded[at]][screen[at]];
+          shaded[at] = 0;
+        });
+      }
+    }
     const drawPixel = (at, color) => { screen[at] = color; };
 
     function drawGround() {
       screen.fill(0);
-      land.need(cx, cy, cx + canvas.width, cy + canvas.height);
       const x0 = Math.max(area.x, cx), x1 = Math.min(area.x + area.w, cx + canvas.width);
       for (let y = Math.max(area.y, cy); y < Math.min(area.y + area.h, cy + canvas.height) && x1 > x0; y++) {
         const from = floorAt(x0, y);
@@ -1348,8 +1321,7 @@
         }
       }
       if (!tiles.length) return;
-      shaded.fill(0);
-      for (const [sprite, x, y] of tiles) each(sprite.shadow, x, y, castShadow);
+      castShadows(tiles.map(([sprite, x, y]) => [sprite.shadow, x, y]));
       for (const [sprite, x, y] of tiles) each(sprite.body, x, y, drawPixel);
     }
 
@@ -1438,6 +1410,7 @@
       if (still && where === drawnAt) return;
       drawnAt = where;
       drawGround();
+      light.water(screen, canvas.width, canvas.height, cx, cy, terrain);
       drawBridges();
 
       const seen = (x, y) => x > cx - 140 && x < cx + canvas.width + 140 && y > cy - 80 && y < cy + canvas.height + 140;
@@ -1546,9 +1519,7 @@
         if (seen(x, y)) scene.push({ x, y: y + (bearer ? 1 : 0), draw: () => flag(x, y - (bearer ? 14 : 0), m.team, !bearer) });
       }
 
-      // Overlapping shadows darken the ground only once.
-      shaded.fill(0);
-      for (const s of scene) each(s.shadow, s.x, s.y, castShadow);
+      castShadows(scene.map((s) => [s.shadow, s.x, s.y]));
 
       // Rings go round a man's base, far enough out that it never covers them.
       const around = (v) => (v.vehicle ? Math.round(v.vehicle.radius * PPT) + 13 : troops[v.unit.team].half + 3);
@@ -1668,7 +1639,7 @@
         if (v) drawSight(v.x, v.y - 14, flash.kind);
       }
 
-      for (let i = 0; i < screen.length; i++) rgba[i] = SCREEN[screen[i]];
+      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader);
       ctx.putImageData(image, 0, 0);
     }
 
@@ -1719,8 +1690,9 @@
 
     // Sprites for use off the battlefield: pixels as [dx, dy, colour] from the
     // spot the thing stands on, and its shadow.
-    const spots = (layer) => [...layer.pix.keys()].filter((i) => layer.pix[i])
-      .map((i) => [(i % layer.w) + layer.x, Math.floor(i / layer.w) + layer.y, layer.pix[i]]);
+    // The noon sun can hide a shadow altogether.
+    const spots = (layer) => (layer ? [...layer.pix.keys()].filter((i) => layer.pix[i])
+      .map((i) => [(i % layer.w) + layer.x, Math.floor(i / layer.w) + layer.y, layer.pix[i]]) : []);
     const rgb = (index) => {
       const abgr = SCREEN[index];
       return ((abgr & 255) << 16) | (abgr & 0xff00) | ((abgr >> 16) & 255);

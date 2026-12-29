@@ -343,6 +343,20 @@
     return mesh;
   }
 
+  // ---------- where things lie flat ----------
+  // Boxes [x0, z0, x1, z1] round everything `lying` draws.
+  function lyingBoxes({ pool, sandbox, hose, tools }) {
+    const boxes = [];
+    if (pool) boxes.push([pool.x - pool.rx - 0.3, pool.z - pool.rz - 0.3, pool.x + pool.rx + 0.3, pool.z + pool.rz + 0.3]);
+    if (sandbox) boxes.push([sandbox.x - 0.4, sandbox.z - 0.4, sandbox.x + sandbox.w + 0.4, sandbox.z + sandbox.d + 0.4]);
+    for (let k = 1; k < hose.length; k++) {
+      const a = hose[k - 1], b = hose[k];
+      boxes.push([Math.min(a.x, b.x) - 1, Math.min(a.z, b.z) - 1, Math.max(a.x, b.x) + 1, Math.max(a.z, b.z) + 1]);
+    }
+    for (const t of tools) boxes.push([t.x - 2.5, t.z - 2.5, t.x + 2.5, t.z + 2.5]);
+    return boxes;
+  }
+
   window.Kinds.SETTINGS.yard.debris = [...Object.keys(DEBRIS), 'slat-dog', 'gable-dog'];
-  window.YardModels = { PROPS, DEBRIS, shards, doghouse, kennel, lying };
+  window.YardModels = { PROPS, DEBRIS, shards, doghouse, kennel, lying, lyingBoxes };
 })();

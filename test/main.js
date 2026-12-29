@@ -1180,7 +1180,8 @@
     const squad = state.units.filter((u) => u.alive && u.team === 'green' && u.kind !== 'leader' && u.order !== 'held');
     $('health').style.width = `${(100 * leader.hp) / leader.maxHp}%`;
     $('squad').textContent = squad.length;
-    $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length;
+    $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length
+      + state.vehicles.filter((v) => v.alive && v.team === 'tan').length;
     $('attack').classList.toggle('on', armed);
     // For phones: what there is to pick of each kind, whether there is anything
     // to get out of, and what is being aimed.

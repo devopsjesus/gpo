@@ -3,7 +3,7 @@
 // soldier.
 (function (root) {
   const LIST = [
-    { id: 'rout', name: 'Clear out', title: 'Clear the tabletop', brief: 'Lead the green patrol across the tabletop and knock over every tan soldier.' },
+    { id: 'rout', name: 'Clear out', title: 'Clear the tabletop', brief: 'Cross the tabletop and knock out every tan soldier and vehicle.' },
     { id: 'flag', name: 'Flag', title: 'Capture the flag', brief: 'Take the tan flag from their camp and carry it back to yours. If its carrier falls, send another man for it.' },
     { id: 'rescue', name: 'Rescue', title: 'Rescue', brief: 'One of your men is held in the tan camp. Reach him, then bring him home to your flag, still standing.' },
     { id: 'hold', name: 'Hold', title: 'Hold the fort', brief: 'Two more bazooka men join you. Hold three minutes or beat four raids. Lose if three of five buildings fall.' },
@@ -369,7 +369,7 @@
     // Every tan soldier and crewed vehicle down.
     clear: {
       step: (state) => !tans(state).length && !state.vehicles.some((v) => v.alive && v.team === 'tan'),
-      words: (state) => `Tan ${tans(state).length}`,
+      words: (state) => `Tan ${tans(state).length + state.vehicles.filter((v) => v.alive && v.team === 'tan').length}`,
     },
     // The men of `group` down, however many raids bring them.
     down: {

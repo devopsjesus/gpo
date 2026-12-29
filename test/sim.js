@@ -323,7 +323,7 @@
       // A generated camp's tank or half-track stays to guard it.
       if (state.initiative && team === 'tan') vehicle.guard = true;
     }
-    state.hadEnemies = state.units.some((u) => u.team === 'tan');
+    state.hadEnemies = state.units.some((u) => u.team === 'tan') || state.vehicles.some((v) => v.team === 'tan');
     return state;
   }
 
@@ -1698,7 +1698,25 @@
     const leader = leaderOf(state);
     if (!leader || !leader.alive) state.over = 'lose';
     else if (state.mission) root.Missions.step(state, dt);
-    else if (state.hadEnemies && !state.units.some((u) => u.alive && u.team === 'tan')) state.over = 'win';
+    else if (state.hadEnemies && !state.units.some((u) => u.alive && u.team === 'tan')) clearedOut(state);
+  }
+
+  // Every tan soldier is down. Their vehicles must be knocked out too, and the
+  // battle is lost once nothing of ours could do that.
+  function clearedOut(state) {
+    const left = state.vehicles.filter((v) => v.alive && v.team === 'tan');
+    if (!left.length) {
+      state.over = 'win';
+      return;
+    }
+    if (state.rockets.length) return; // one may yet find its mark
+    const men = state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
+    const rides = men.length ? state.vehicles.filter((v) => v.alive && v.team !== 'tan') : [];
+    const arms = [...men, ...rides].map((a) => a.kind);
+    const unbeaten = left.find((v) => !arms.some((kind) => root.Vehicles.hurts(kind, v.kind)));
+    if (!unbeaten) return;
+    state.over = 'lose';
+    state.verdict = `Their ${STATS[unbeaten.kind].name.toLowerCase()} still stands, and nothing you have left can stop it.`;
   }
 
   Object.assign(SETTINGS.field, { terrain: fieldTerrain, furnish: openField });
