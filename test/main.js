@@ -912,7 +912,7 @@
     keys.clear();
     introIsFirst = firstVisit;
     $('introOption').hidden = !firstVisit;
-    $('introClose').textContent = firstVisit ? 'Skip intro' : 'Back to pause menu';
+    $('introClose').textContent = firstVisit ? 'Skip intro' : mode === 'paused' ? 'Back to pause menu' : 'Close';
     $('introStatus').textContent = '';
     introVideo.preload = 'auto'; // so its first frame is there behind the button
     introVideo.currentTime = 0;
@@ -940,7 +940,7 @@
   introTap.onclick = () => playIntro(introAttempt);
   introChoice.onchange = () => { if (!introChoice.checked) introMovie.close(); };
   $('introClose').onclick = () => introMovie.close();
-  $('watchIntro').onclick = () => showIntro(false);
+  $('watchIntro').onclick = $('replayIntro').onclick = () => showIntro(false);
   $('start').onclick = () => { setMode('play'); say(`${mission.title}. Keep your leader standing.`); };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');

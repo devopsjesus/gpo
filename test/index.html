@@ -184,6 +184,9 @@
     /* Held upright: the panel stacks in rows, with the kinds of man at the very bottom. */
     @media (orientation: portrait) and (max-width: 599px) {
       #help:not(.all) { width: min(344px, 100% - 24px); padding: 10px 6px; }
+      #help #go { gap: 6px; }
+      #help #go button { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+      #help #start { padding-left: 18px; padding-right: 18px; }
       :root { --panel: 307px; }
       body[data-mode="build"] { --panel: 358px; } /* taller, for tools a finger can hit */
       #panel { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
@@ -335,7 +338,7 @@
     <fieldset><legend>Battlefield</legend><div id="battlefield"><div id="places"></div><button id="shuffle">New map</button></div></fieldset>
   </div>
   <p id="brief"></p>
-  <p id="go"><button id="start" class="on">Start</button> <button id="more">All instructions</button></p>
+  <p id="go"><button id="start" class="on">Start</button> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="more">All instructions</button></p>
   <div id="basics">
     <fieldset><legend>Select</legend>
       <ul>
@@ -376,7 +379,7 @@
     <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack armed, tap</span> the minimap to send them there.</li>
     <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders. The Missions button in the editor goes back to the start screen.</li>
     <li class="touch">Build makes your own battle; held sideways it is in Menu. There too one finger drags the map: tap to place, or hold until the ring shows and drag to paint. Missions, at the top, goes back to the start screen. Menu pauses, and also restarts, shows this help or turns the sound off.</li>
-    <li>Every visit gets a new battlefield. The pause menu can play the intro movie again.</li>
+    <li>Every visit gets a new battlefield. The start screen and the pause menu can play the intro movie again.</li>
     <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Everyone in a jeep shoots from it (heavy weapons only when it stands), the half-track has a machine gun and the tank a big gun, and it crushes what is low. A vehicle not told to hold goes after whoever hits your side nearby. Bullets bounce off armour.</li>
     <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
   </ul>
@@ -432,8 +435,8 @@
 <script src="soldiers.js?v=191b2a23"></script>
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
-<script src="main.js?v=ff49890a"></script>
+<script src="main.js?v=d748ccfe"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 0451d36</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST e92387a</div>
 </body>
 </html>
