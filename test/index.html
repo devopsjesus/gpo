@@ -95,7 +95,8 @@
   #introVideo { display: block; width: 100%; max-height: calc(100dvh - 92px); background: #000; image-rendering: pixelated; }
   /* Where the browser holds sound back, the whole screen is the button that starts the movie. */
   #introScreen { position: relative; }
-  #introTap { position: absolute; inset: 0; width: 100%; background: transparent; border: 0; }
+  #introTap { position: absolute; inset: 0; width: 100%; background: transparent; border: 0; outline: none; }
+  #introTap:focus-visible span { outline: 2px solid var(--radio); outline-offset: 2px; }
   #introTap[hidden] { display: none; }
   #introTap span { display: inline-block; padding: 12px 22px; font-size: 18px; background: #6b7034; color: #000;
     border: 2px solid; border-color: #5f6843 var(--shade) var(--shade) #5f6843; }
@@ -433,6 +434,6 @@
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="main.js?v=e9c01eda"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 7e189a1</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 4f74b80</div>
 </body>
 </html>
