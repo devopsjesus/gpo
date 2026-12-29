@@ -4,7 +4,9 @@
   const PI = Math.PI;
   // Muted paints, so the figures still stand out against them.
   const LEAF = 0x46662e, STEM = 0x3c5828, PETAL = 0xb4b0a0, GOLD = 0xc08c20, RED = 0x9c2e1c, BLUE = 0x3a5a80;
-  const CREAM = 0xbcae8c, CLAY = 0xa45832, SOIL = 0x3a2a1c, TIN = 0x78867e, PICKET = 0xb0ac9a, WOOD = 0xa4885c;
+  const CREAM = 0xbcae8c, CLAY = 0x8a5a40, SOIL = 0x3a2a1c, TIN = 0x78867e, WOOD = 0xa4885c;
+  const STAKES = [0x6e5438, 0x5e462e, 0x7a6040], SAWN = 0x9c7c50, WIRE = 0x50585a;
+  const CRAYONS = [0x8c2e22, 0x3c5a80, 0xa8781e], WRAPPER = 0x22201a; // the palette has no purple
   const BRICKS = [0x8a3e28, 0x944830, 0x7c3826], BOARDS = [0x466a96, 0x3e5e86], ROOF = [0x8a2c1c, 0x74241a];
 
   const kit = () => window.Models.kit;
@@ -89,7 +91,7 @@
   }
 
   function block(rnd) {
-    const parts = cube(0.82, 0, 0.41, (rnd() - 0.5) * 0.5, rnd);
+    const parts = cube(0.82, 0, 0.41, (rnd() - 0.5) * 1.3, rnd);
     if (rnd() < 0.25) parts.push(...cube(0.6, 0.05, 1.12, (rnd() - 0.5) * 1.2, rnd));
     return parts;
   }
@@ -100,15 +102,20 @@
     return [shape(painted(0.88, 36, paint), [0, 0.88, 0], [0.2, 0, 1.05], [1, 1, 1], 1)];
   }
 
-  function marble(rnd) {
-    const parts = [];
-    const spots = [[-0.17, -0.08], [0.22, 0.02], [-0.02, 0.26]].slice(0, rnd() < 0.5 ? 2 : 3);
-    for (const [x, z] of spots) {
-      const r = 0.19 + rnd() * 0.06, turn = rnd() * 6;
-      const [base, swirl] = [[0x24503c, 0x8cc0a0], [0x24406a, 0x90b4d0], [0x7a4a12, 0xe0b050], [0x6a1c14, 0xd8c8b0]][Math.floor(rnd() * 4)];
-      parts.push(shape(painted(r, 18, (u, v, w) => (Math.sin(v * 7 + Math.atan2(w, u) * 2 + turn) > 0.45 ? swirl : base)),
-        [x, r, z], [0, 0, 0], [1, 1, 1], 1));
-      parts.push(round(r * 0.2, [x - r * 0.4, r * 1.75, z + r * 0.45], [0, 0, 0], [1, 1, 1], 0xeeeee4));
+  // Wax crayons dropped across one another, each in its paper wrapper. Low enough
+  // to shoot over.
+  function crayons(rnd) {
+    const { rod } = kit(), parts = [];
+    const spin = rnd() * PI, first = Math.floor(rnd() * CRAYONS.length);
+    for (let k = 0; k < 3; k++) {
+      const a = spin + k * 1.05 + rnd() * 0.5, c = Math.cos(a), s = Math.sin(a), y = 0.09 + k * 0.05;
+      const x = (rnd() - 0.5) * 0.2, z = (k - 1) * 0.2, colour = CRAYONS[(first + k) % CRAYONS.length];
+      const at = (along) => [x + c * along, y, z + s * along];
+      const band = (from, to, r, paint) => parts.push(...rod(at(from), at(to), r, r, paint, true));
+      band(-0.42, 0.24, 0.095, colour);
+      band(-0.3, -0.24, 0.1, WRAPPER);
+      band(0.1, 0.16, 0.1, WRAPPER);
+      parts.push(...rod(at(0.24), at(0.44), 0.08, 0.015, colour, true));
     }
     return parts;
   }
@@ -126,27 +133,23 @@
     ];
   }
 
-  // Pickets reaching from the middle of the tile toward each side it joins.
+  // Log-roll lawn edging: stubby stakes side by side, bound with wire, reaching
+  // from the middle of the tile toward each side it joins. They are round, so it
+  // reads whichever way it runs.
   function fence(rnd, [west, east, north, south]) {
     const none = !(west || east || north || south);
     const arms = [[west || none, -1, 0], [east || none, 1, 0], [north, 0, -1], [south, 0, 1]].filter(([on]) => on);
     const parts = [];
-    // Pickets face us whichever way the fence runs, or a run down the map would
-    // look like one bare pole.
-    const picket = (x, z) => {
-      const lean = (rnd() - 0.5) * 0.04, top = 1.08 + (rnd() - 0.5) * 0.08;
-      parts.push(slab(0.17, top, 0.07, [x, top / 2, z], [lean, 0, lean], PICKET));
-      parts.push(shape(new THREE.ConeGeometry(0.12, 0.2, 4), [x, top + 0.1, z], [0, PI / 4, 0], [1, 1, 0.45], PICKET));
+    const stake = (x, z) => {
+      const high = 0.72 + rnd() * 0.2, bark = STAKES[Math.floor(rnd() * STAKES.length)];
+      parts.push(shape(new THREE.CylinderGeometry(0.075, 0.075, high, 10), [x, high / 2, z], [0, 0, 0], [1, 1, 1], bark));
+      parts.push(shape(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), [x, high + 0.01, z], [0, 0, 0], [1, 1, 1], SAWN));
     };
+    stake(0, 0);
     for (const [, dx, dz] of arms) {
-      if (dx) for (const d of [0.125, 0.375]) picket(dx * d, 0);
-      else picket(dz * 0.17, dz * 0.25); // zigzag, so that each point shows
-      for (const y of [0.32, 0.82]) {
-        parts.push(slab(dx ? 0.52 : 0.08, 0.1, dz ? 0.52 : 0.06, [dx * 0.25, y, dz * 0.25 - (dx ? 0.07 : 0)], [0, 0, 0], 0x8c8876));
-      }
-    }
-    if (arms.length === 1 || (west || east) && (north || south)) {
-      parts.push(slab(0.17, 1.22, 0.17, [0, 0.61, 0], [0, 0, 0], PICKET));
+      // Down the map they step from side to side, or the run would be a thin rod.
+      [0.14, 0.28, 0.42].forEach((d, n) => stake(dx * d + (dz ? (n % 2 ? -0.09 : 0.09) : 0), dz * d));
+      parts.push(slab(dx ? 0.5 : 0.17, 0.04, dz ? 0.5 : 0.17, [dx * 0.25, 0.46, dz * 0.25], [0, 0, 0], WIRE));
     }
     return parts;
   }
@@ -178,7 +181,8 @@
     ];
   }
 
-  const PROPS = { flower, pot, block, ball, marble, brick, fence, sprinkler, can };
+  // 'marble' is the rules' name for the low scatter drawn here as crayons.
+  const PROPS = { flower, pot, block, ball, marble: crayons, brick, fence, sprinkler, can };
 
   // ---------- the doghouse ----------
   // Boarded walls, an arched door and a pitched roof, all in separate pieces so
@@ -264,9 +268,9 @@
     pot: [['clay', 16, 1.6, 1.1], ['soil', 6, 1.0, 1.2], ['leaves', 5, 0.8, 1.6]],
     block: [['wood', 6, 0.6, 0.6]],
     ball: [['rubber', 14, 1.4, 1.5]],
-    marble: [['glass', 6, 0.5, 0.3]],
+    marble: [['wax', 5, 0.6, 0.3]],
     brick: [['brick', 5, 0.7, 0.4]],
-    fence: [['picket', 7, 0.8, 1.0]],
+    fence: [['stake', 7, 0.8, 0.8]],
     sprinkler: [['tin', 4, 0.5, 0.3]],
     can: [['tin', 16, 2.0, 1.3]],
   };
@@ -287,10 +291,11 @@
     soil: () => [shape(new THREE.IcosahedronGeometry(0.14, 0), [0, 0, 0], [0.4, 0.8, 0], [1.2, 0.7, 1], SOIL)],
     wood: () => [slab(0.34, 0.26, 0.3, [0, 0, 0], [0, 0, 0], WOOD), slab(0.36, 0.08, 0.31, [0, 0.1, 0], [0, 0, 0], RED)],
     rubber: () => [slab(0.34, 0.06, 0.28, [-0.09, 0, 0], [0, 0, 0.45], RED), slab(0.24, 0.06, 0.28, [0.17, 0, 0], [0, 0, -0.35], CREAM)],
-    glass: () => [shape(new THREE.IcosahedronGeometry(0.11, 0), [0, 0, 0], [0.6, 0.3, 0], [1.3, 0.8, 1], 0x4c8870)],
+    wax: () => [...kit().rod([-0.16, 0, 0], [0.1, 0, 0], 0.09, 0.09, CRAYONS[0], true),
+      ...kit().rod([-0.08, 0, 0], [-0.02, 0, 0], 0.095, 0.095, WRAPPER), ...kit().rod([0.1, 0, 0], [0.24, 0, 0], 0.075, 0.015, CRAYONS[0])],
     brick: () => [slab(0.42, 0.22, 0.36, [0, 0, 0], [0, 0, 0], BRICKS[0])],
-    picket: () => [slab(0.8, 0.07, 0.16, [0, 0, 0], [0, 0, 0], PICKET),
-      shape(new THREE.ConeGeometry(0.113, 0.17, 4), [0.48, 0, 0], [0, 0, -PI / 2], [0.45, 1, 1], PICKET)],
+    stake: () => [...kit().rod([-0.27, 0, 0], [0.27, 0, 0], 0.075, 0.075, STAKES[0], true),
+      ...kit().rod([0.27, 0, 0], [0.29, 0, 0], 0.06, 0.06, SAWN, true)],
     tin: () => [slab(0.34, 0.05, 0.3, [0, 0, 0], [0, 0, 0.3], TIN), slab(0.2, 0.05, 0.3, [0.22, 0.04, 0], [0, 0, -0.5], 0x5e6c66)],
     plank: () => [slab(0.48, 0.1, 0.25, [0, 0, 0], [0, 0, 0], BOARDS[0]), slab(0.06, 0.11, 0.26, [0.17, 0, 0], [0, 0, 0], BOARDS[1])],
   };
@@ -320,8 +325,8 @@
       parts.push(...rod([x + 1.1, 0.09, z + 1.2], [x + 2.2, 0.09, z + 1.7], 0.08, 0.08, RED),
         slab(0.55, 0.07, 0.5, [x + 2.5, 0.06, z + 1.84], [0, -0.43, 0], RED), knob(0.16, [x + 1.05, 0.1, z + 1.18], RED));
     }
-    const curve = new THREE.CatmullRomCurve3(map.hose.map((p) => new THREE.Vector3(p.x, 0.11, p.z)));
-    parts.push(shape(new THREE.TubeGeometry(curve, 160, 0.13, 8), [0, 0, 0], [0, 0, 0], [1, 1, 1], 0x8a7426));
+    const curve = new THREE.CatmullRomCurve3(map.hose.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
+    parts.push(shape(new THREE.TubeGeometry(curve, 320, 0.13, 8), [0, 0, 0], [0, 0, 0], [1, 1, 1], 0x8a7426));
     for (const tool of map.tools) {
       const c = Math.cos(tool.yaw), s = Math.sin(tool.yaw);
       const at = (along, across, y = 0.1) => [tool.x + c * along - s * across, y, tool.z + s * along + c * across];

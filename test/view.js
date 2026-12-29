@@ -1999,13 +1999,20 @@
         if (type !== 'sprinkler') return;
         const x = (i % W) + 0.5, z = Math.floor(i / W) + 0.5;
         for (let jet = 0; jet < 2; jet++) {
-          for (let k = 0; k < 14; k++) {
-            const t = (k / 14 + markerClock * 1.4) % 1;
+          for (let k = 0; k < 36; k++) {
+            const t = (k / 36 + markerClock * 1.4) % 1, stray = ((k * 7) % 5) - 2; // of five ways across the fan
             // Each drop keeps the heading the nozzle had when it left.
-            const a = jet * Math.PI + (markerClock - t / 1.4) * 2.2;
-            const px = toX(x + Math.sin(a) * (0.35 + t * 2)), py = toY(z + Math.cos(a) * (0.35 + t * 2), 0.35 + Math.sin(t * Math.PI) * 0.8);
-            dot(px, py, k % 3 ? light : shade);
-            dot(px + 1, py, shade);
+            const a = jet * Math.PI + (markerClock - t / 1.4) * 2.2 + stray * 0.11 * t;
+            const reach = 0.35 + t * (2 + ((k * 3) % 4) * 0.08);
+            const px = toX(x + Math.sin(a) * reach);
+            const py = toY(z + Math.cos(a) * reach, 0.35 + Math.sin(t * Math.PI) * (0.8 + stray * 0.05));
+            dot(px, py, light);
+            dot(px + 1, py, k % 2 ? light : shade);
+            // Drops swell as they fall.
+            if (t > 0.4 && k % 2) {
+              dot(px, py + 1, shade);
+              dot(px + 1, py + 1, shade);
+            }
           }
         }
       });

@@ -344,18 +344,21 @@
     };
   }
 
+  // Dark slate: well below a tan man in brightness, and no moss to pass for a
+  // green one.
+  const SLATE = 0x4a505c;
+
   function rock(seed) {
     const rnd = seeded(seed * 97);
     const lump = (r, x, y, z) => {
-      const g = new THREE.IcosahedronGeometry(r, 3);
+      const g = new THREE.IcosahedronGeometry(r, 1);
       const p = g.attributes.position, v = V(), colors = [];
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i);
         const k = 0.72 + fbm(v.x * 4 + seed, v.y * 4 + v.z * 5) * 0.6;
         v.multiplyScalar(k);
         p.setXYZ(i, v.x, v.y, v.z);
-        const moss = v.y > r * 0.45 && noise(v.x * 9, v.z * 9) > 0.45;
-        const c = new THREE.Color(moss ? 0x67703c : 0x8a857b).multiplyScalar(0.8 + noise(v.x * 14, v.z * 14 + v.y * 9) * 0.35);
+        const c = new THREE.Color(SLATE).multiplyScalar(0.8 + noise(v.x * 14, v.z * 14 + v.y * 9) * 0.35);
         colors.push(c.r, c.g, c.b);
       }
       g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -365,29 +368,35 @@
     return merge([lump(0.43, 0, 0.2, 0), lump(0.22, 0.3, 0.08, 0.25), lump(0.16, -0.33, 0.05, -0.22)]);
   }
 
-  // Three courses of pinched burlap bags running along x.
-  function sandbags(seed) {
+  // Brown burlap, so that a tan man shows against it.
+  const BURLAP = [0x6a4c30, 0x5e442c, 0x745636], TIE = 0x32261a;
+  // Where the bags of one tile lie, each running along x: three courses of a
+  // wall that runs across, and laid crosswise down one that runs north-south, so
+  // that each bag shows.
+  const BAGS = {
+    across: [[-0.25, 0.08, 0], [0.25, 0.08, 0], [-0.19, 0.23, 0], [0.27, 0.23, 0], [0.02, 0.375, 0]],
+    down: [[-0.07, 0.08, -0.34], [0.07, 0.08, 0], [-0.07, 0.08, 0.34], [0.04, 0.23, -0.17], [-0.04, 0.23, 0.17]],
+  };
+
+  // One tile of pinched burlap bags.
+  function sandbags(seed, down) {
     const rnd = seeded(seed * 31);
-    const bag = (x, y, z) => {
-      const g = roundBox(0.49, 0.17, 0.31, 0.08);
+    const bag = ([x, y, z]) => {
+      const g = roundBox(0.43, 0.17, 0.31, 0.08);
       const p = g.attributes.position;
       for (let i = 0; i < p.count; i++) {
-        const end = Math.pow(Math.abs(p.getX(i)) / 0.245, 4);
+        const end = Math.pow(Math.abs(p.getX(i)) / 0.215, 4);
         p.setY(i, p.getY(i) * (1 - end * 0.45) - (p.getY(i) > 0 ? Math.cos(p.getX(i) * 9) * 0.008 : 0));
         p.setZ(i, p.getZ(i) * (1 - end * 0.3));
       }
       g.computeVertexNormals();
-      const c = new THREE.Color([0x968867, 0x877a5c, 0xa29472][Math.floor(rnd() * 3)]);
+      const c = BURLAP[Math.floor(rnd() * BURLAP.length)];
       return [
-        part(g, [x + (rnd() - 0.5) * 0.03, y, z + (rnd() - 0.5) * 0.04], [0, (rnd() - 0.5) * 0.14, 0], [1, 1, 1], c.getHex()),
-        box([0.018, 0.075, 0.2], 0.006, [x + 0.232, y, z], [0, 0, 0], 0x6f5f42),
+        part(g, [x + (rnd() - 0.5) * 0.03, y, z + (rnd() - 0.5) * 0.04], [0, (rnd() - 0.5) * 0.14, 0], [1, 1, 1], c),
+        box([0.018, 0.075, 0.2], 0.006, [x + 0.205, y, z], [0, 0, 0], TIE),
       ];
     };
-    return merge([
-      ...bag(-0.25, 0.08, 0), ...bag(0.25, 0.08, 0),
-      ...bag(-0.19, 0.23, 0), ...bag(0.27, 0.23, 0),
-      ...bag(0.02, 0.375, 0),
-    ]);
+    return merge(BAGS[down ? 'down' : 'across'].flatMap(bag));
   }
 
   // ---------- toy log buildings ----------
@@ -442,6 +451,16 @@
       if (alongZ && !alongX) {
         for (const [joined, z] of [[north, -0.48 + poke], [south, 0.48 - poke]]) {
           if (!joined) lay([-0.2, y, z], [0.2, y, z], [true, true]);
+        }
+      }
+    }
+    // Short logs notched across a straight run show it is stacked, even end on.
+    if (alongX !== alongZ) {
+      for (const at of [-0.25, 0.25]) {
+        for (const k of [1, 3]) {
+          const y = LOG + k * COURSE, high = y + COURSE / 2;
+          if (alongZ) lay([-0.24, y, at], [0.24, y, at], [true, true]);
+          else lay([at, high, -0.24], [at, high, 0.24], [true, true]);
         }
       }
     }
@@ -736,9 +755,8 @@
     const west = i % W > 0 && props[i - 1] === type, east = i % W < W - 1 && props[i + 1] === type;
     const north = props[i - W] === type, south = props[i + W] === type;
     if (type === 'bag') {
-      const upright = (north || south) && !(west || east);
-      return [[-0.25, 0.08], [0.25, 0.08], [-0.19, 0.23], [0.27, 0.23], [0.02, 0.38]].map(([along, y]) =>
-        piece('bag', upright ? 0 : along, y, upright ? along : 0, upright ? Math.PI / 2 : 0));
+      const down = (north || south) && !(west || east);
+      return BAGS[down ? 'down' : 'across'].map(([x, y, z]) => piece('bag', x, y, z, 0));
     }
     const alongZ = north || south, alongX = west || east || !alongZ, parts = [];
     for (let k = 0; k < WALL_COURSES; k += 1) {
@@ -776,11 +794,11 @@
         ...[-0.25, 0, 0.25].map((x) => box([0.06, 0.07, 0.46], 0.008, [x, 0, 0], [0, 0, 0], TRIM)),
         ...[-0.21, 0.21].map((z) => box([0.56, 0.07, 0.06], 0.008, [0, 0, z], [0, 0, 0], TRIM))];
     }
-    if (kind === 'bag') return [box([0.48, 0.18, 0.31], 0.085, [0, 0, 0], [0, 0, 0], 0x968867), box([0.02, 0.08, 0.2], 0.006, [0.23, 0, 0], [0, 0, 0], 0x6f5f42)];
+    if (kind === 'bag') return [box([0.42, 0.18, 0.31], 0.085, [0, 0, 0], [0, 0, 0], BURLAP[0]), box([0.02, 0.08, 0.2], 0.006, [0.2, 0, 0], [0, 0, 0], TIE)];
     if (kind === 'trunk') return [...rod([-0.2, 0, 0], [0.2, 0, 0], 0.08, 0.065, 0x49301f), ...rod([-0.21, 0, 0], [-0.2, 0, 0], 0.06, 0.06, 0xa87c4c)];
     const lumps = kind === 'rock' ? 1 : 7, parts = [];
     for (let n = 0; n < lumps; n++) {
-      const colour = kind === 'rock' ? 0x8a857b : (kind === 'needles' ? [0x1c3624, 0x29452a] : [0x3a5a2a, 0x4d6c32])[n % 2];
+      const colour = kind === 'rock' ? SLATE : (kind === 'needles' ? [0x1c3624, 0x29452a] : [0x3a5a2a, 0x4d6c32])[n % 2];
       const geo = new THREE.IcosahedronGeometry(kind === 'rock' ? 0.17 : 0.085, 0);
       const spot = kind === 'rock' ? [0, 0, 0] : [(rnd() - 0.5) * 0.32, (rnd() - 0.5) * 0.14, (rnd() - 0.5) * 0.3];
       parts.push(part(geo, spot, [rnd() * 3, rnd() * 3, rnd() * 3], [1.2, 0.8, 1], colour));
@@ -799,6 +817,11 @@
   const needles = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const rocky = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 
+  // Which of `count` models stands on tile i. Spaced by the golden ratio, so that
+  // neighbours never match: a die seeded from the tile begins nearly alike on
+  // the next one.
+  const spaced = (i, count) => Math.floor(((i * 0.6180339887) % 1) * count);
+
   function prop(type, i, props, slats, blown = []) {
     const rnd = seeded(i * 31 + 7), group = new THREE.Group();
     const add = (geo, material) => {
@@ -812,14 +835,17 @@
       props[i - W] === kind, props[i + W] === kind,
     ];
     if (type === 'tree') {
-      const variant = Math.floor(rnd() * 6);
+      // A wood keeps to one kind, broadleaf or pine, as this throw has it (and
+      // `shards`), with three of that kind taking turns.
+      const variant = (Math.floor(rnd() * 6) % 2) + 2 * spaced(i, 3);
       const tree = cached(`tree${variant}`, () => (variant % 2 ? pine(variant + 11) : broadleaf(variant + 3)));
       add(tree.trunk, solid);
       add(tree.crown, variant % 2 ? needles : leafy);
       group.rotation.y = rnd() * 6.3;
       group.scale.setScalar(0.82 + rnd() * 0.36);
     } else if (type === 'rock') {
-      const variant = Math.floor(rnd() * 4);
+      rnd(); // the first throw, too alike to turn it by
+      const variant = spaced(i, 4);
       add(cached(`rock${variant}`, () => rock(variant + 1)), rocky);
       group.rotation.y = rnd() * 6.3;
     } else if (type === 'log') {
@@ -833,8 +859,9 @@
       }), solid);
       group.rotation.y = (house.turn * Math.PI) / 2;
     } else if (window.YardModels && window.YardModels.PROPS[type]) {
-      const variant = Math.floor(rnd() * 6), sides = type === 'fence' ? joined('fence') : [];
-      add(cached(`${type}${variant}${sides}`, () => merge(window.YardModels.PROPS[type](seeded(variant * 13 + 2), sides))), solid);
+      // The variants' own seeds are far apart, since small ones begin alike.
+      const variant = spaced(i, 6), sides = type === 'fence' ? joined('fence') : [];
+      add(cached(`${type}${variant}${sides}`, () => merge(window.YardModels.PROPS[type](seeded((variant + 1) * 2654435761), sides))), solid);
       const [w, d] = window.Sim.FOOTPRINT[type] || [1, 1];
       if (type === 'brick') {
         const [west, east, north, south] = joined('brick');
@@ -843,10 +870,10 @@
       group.position.set(x + w / 2, 0, z + d / 2);
       return group;
     } else {
-      const variant = Math.floor(rnd() * 3);
-      add(cached(`bag${variant}`, () => sandbags(variant + 1)), solid);
+      const variant = spaced(i, 3);
       const [west, east, north, south] = joined('bag');
-      if ((north || south) && !(west || east)) group.rotation.y = Math.PI / 2;
+      const down = (north || south) && !(west || east);
+      add(cached(`bag${variant}${down}`, () => sandbags(variant + 1, down)), solid);
     }
     group.position.set(x + 0.5, 0, z + 0.5);
     return group;
@@ -911,7 +938,7 @@
             if (noise(px * 0.19, py * 0.19) > 0.72) dirt = mix(dirt, [50, 42, 32], 0.7);
             // Pale gravel washes.
             const gravel = step(0.56, 0.7, fbm(x * 0.6 + 3, z * 0.6 + 41)) * step(0.42, 0.6, noise(px * 0.3, py * 0.3));
-            dirt = mix(dirt, [138, 132, 116], yard ? gravel * 0.3 : gravel);
+            dirt = mix(dirt, [118, 110, 94], gravel * (yard ? 0.25 : 0.45));
             c = mix(c, dirt, bare);
           }
           const water = yard ? 0 : weight(x + (wx - x) * 0.6, z + (wz - z) * 0.6, WATER);
@@ -1032,7 +1059,7 @@
     if (yard) {
       return [
         scatter(tuft, grassy, 4200, GRASS, [0x3c5628, 0x485e2e, 0x324a24, 0x4e5a30], 0, 0.7),
-        scatter(pebble, stony, 110, GRASS, [0xc8c4b0, 0xc8c4b0, 0xc89a30], 0.05, 1.1), // daisies
+        scatter(pebble, stony, 110, GRASS, [0x8c8a78, 0x8c8a78, 0x94742c], 0.05, 1), // daisies
         scatter(pebble, stony, 500, DIRT, [0x6e6558, 0x4d463c, 0x7a6a52], 0.012, 1),
       ];
     }

@@ -21,7 +21,7 @@
   const toolKey = ([, , key], i) => key || String(i + 1);
   // The backyard builds with its own things, on the same keys.
   const YARD_SWAPS = {
-    tree: ['flower', 'Flower'], rock: ['marble', 'Marble'], bag: ['brick', 'Brick'], log: ['fence', 'Fence'],
+    tree: ['flower', 'Flower'], rock: ['marble', 'Crayons'], bag: ['brick', 'Brick'], log: ['fence', 'Fence'],
     cabin: ['block', 'Toy block'], hut: ['pot', 'Flower pot'], barracks: ['doghouse', 'Doghouse'],
   };
   const toolsFor = (theme) => (theme === 'yard'
