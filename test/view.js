@@ -328,7 +328,7 @@
     let mark = null; // where an order was just given, and what it was
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
-    let screen, shaded, image, rgba, cx = 0, cy = 0;
+    let screen, shaded, toys, image, rgba, cx = 0, cy = 0;
     let drawnAt = null; // where the camera was for the picture on screen
 
     // ---------- camera ----------
@@ -429,6 +429,8 @@
       canvas.style.height = `${(canvas.height * factor) / ratio}px`;
       screen = new Uint8Array(canvas.width * canvas.height);
       shaded = new Uint8Array(canvas.width * canvas.height);
+      // Which screen pixels show a toy, for the light to tell them from the rest.
+      toys = new Uint8Array(canvas.width * canvas.height);
       image = ctx.createImageData(canvas.width, canvas.height);
       rgba = new Uint32Array(image.data.buffer);
       drawnAt = null; // a resized canvas is blank
@@ -765,7 +767,7 @@
       // One of a half-track's men stands at the gun.
       const seated = v.kind === 'tank' ? 0 : v.kind === 'halftrack' ? Math.max(0, men - 1) : Math.min(3, men);
       const hull = motor(team, 'hull', v.kind, dir, seated);
-      const image = { x: r.x, y: r.y, ride: r, dir, shadow: hull.shadow, layers: [[hull.body, 0, 0]] };
+      const image = { x: r.x, y: r.y, ride: r, toy: true, dir, shadow: hull.shadow, layers: [[hull.body, 0, 0]] };
       const mount = window.VehicleModels.MOUNT[v.kind];
       if (mount) {
         image.dir = headingOf(v.turret);
@@ -1294,7 +1296,8 @@
         });
       }
     }
-    const drawPixel = (at, color) => { screen[at] = color; };
+    let toy = 0; // 1 while what is being drawn is a toy
+    const drawPixel = (at, color) => { screen[at] = color; toys[at] = toy; };
 
     function drawGround() {
       screen.fill(0);
@@ -1428,6 +1431,7 @@
           if (!seen(image.x, image.y)) continue;
           if (image.height !== undefined) disc(image.x, image.y, 6, ink(0x0a0805), 0.45);
           else if (wetAt(v.corpse.x, v.corpse.z)) Object.assign(image, { sink: 5, shadow: null });
+          image.toy = true;
           scene.push(image);
           continue;
         }
@@ -1451,7 +1455,7 @@
           const [mx, my] = image.mouth[image.mouth.length >> 1];
           v.muzzle = [v.x + mx, v.y + (image.sink || 0) + my];
         }
-        v.image = { x: v.x, y: v.y, view: v, ...image };
+        v.image = { x: v.x, y: v.y, view: v, toy: true, ...image };
         scene.push(v.image);
         if (v.unit.kind === 'leader') leader = v;
       }
@@ -1463,9 +1467,9 @@
 
       // Loose logs waiting to be collected, and gear that men have lost.
       const lift = Math.round((LIFT - 0.1) * PPT * COS);
-      const lying = (thing, sprite) => {
+      const lying = (thing, sprite, toy) => {
         const x = toX(thing.x), y = toY(thing.z);
-        if (sprite) scene.push({ x, y, shadow: { ...sprite, x: sprite.x + 2, y: sprite.y + lift + 2 }, layers: [[sprite, 0, lift]] });
+        if (sprite) scene.push({ x, y, toy, shadow: { ...sprite, x: sprite.x + 2, y: sprite.y + lift + 2 }, layers: [[sprite, 0, lift]] });
       };
       for (const log of logs) if (seen(toX(log.x), toY(log.z))) lying(log, looseSprite('log', yawOf(log.yaw), 0));
       for (const p of flying) {
@@ -1479,8 +1483,8 @@
       }
       for (const gear of litter) {
         if (!seen(toX(gear.x), toY(gear.z))) continue;
-        if (gear.stand) scene.push({ x: toX(gear.x), y: toY(gear.z), shadow: gear.stand.shadow, layers: [[gear.stand.body, 0, 0]] });
-        else lying(gear, gear.image);
+        if (gear.stand) scene.push({ x: toX(gear.x), y: toY(gear.z), toy: true, shadow: gear.stand.shadow, layers: [[gear.stand.body, 0, 0]] });
+        else lying(gear, gear.image, true);
       }
       // What is thrown up out of a mortar pointing away from the camera is behind
       // its man.
@@ -1503,7 +1507,7 @@
         } else if (p.type === 'shard' && seen(toX(p.x), toY(p.z))) {
           const spin = ((Math.floor(p.spin) % SPINS) + SPINS) % SPINS;
           scene.push({
-            x: toX(p.x), y: toY(p.z),
+            x: toX(p.x), y: toY(p.z), toy: !!p.sprite,
             layers: [[p.sprite ? p.sprite(yawOf(p.yaw), spin) : looseSprite(p.kind, yawOf(p.yaw), spin), 0,
               -Math.round((p.y - LIFT) * PPT * COS)]],
           });
@@ -1579,14 +1583,16 @@
       }
 
       scene.sort((a, b) => a.y - b.y);
+      toys.fill(0);
       for (const s of scene) {
         if (s.draw) {
           s.draw();
           continue;
         }
+        toy = s.toy ? 1 : 0;
         // A man in the water sinks a little and is cut off at the surface.
         const sink = s.sink || 0, surface = s.sink ? (s.y + 1 - cy) * canvas.width : Infinity;
-        const paint = s.sink ? (at, color) => { if (at < surface) screen[at] = color; } : drawPixel;
+        const paint = s.sink ? (at, color) => { if (at < surface) drawPixel(at, color); } : drawPixel;
         const flash = () => {
           const at = (mouth) => mouth.map(([x, y]) => [s.x + x, s.y + sink + y]);
           if (s.mouth) muzzleFlash(dot, at(s.mouth), s.dir, s.age);
@@ -1602,6 +1608,7 @@
         if (!behind) flash();
         if (s.sink) ripple(s.x, s.y, true);
       }
+      toy = 0;
 
       for (const s of scene) {
         const u = s.ride ? s.ride.vehicle : s.view && s.view.unit;
@@ -1639,7 +1646,7 @@
         if (v) drawSight(v.x, v.y - 14, flash.kind);
       }
 
-      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader);
+      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys);
       ctx.putImageData(image, 0, 0);
     }
 

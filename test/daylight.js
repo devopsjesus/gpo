@@ -21,12 +21,17 @@
   // the one wanted is loaded here, before anything after it runs.
   if (game) root.document.write(`<script src="${tag.dataset[`${time}Src`]}"></script>`);
 
-  // How each time tints the picture, and how deep its shadows go.
+  // How each time tints the picture, and how deep its shadows go. `toys` tints
+  // the plastic instead, so that men and vehicles stand out in the dark.
   const LIGHTS = {
     morning: { tint: ([r, g, b]) => [r * 0.92 + 22, g * 0.93 + 17, b * 0.98 + 22], depth: 3 },
     noon: { tint: ([r, g, b]) => [r * 1.1 + 5, g * 1.1 + 5, b * 1.04 + 2], depth: 3 },
     evening: { tint: ([r, g, b]) => [r * 1.12 + 10, g * 0.94 + 3, b * 0.74], depth: 3 },
-    night: { tint: ([r, g, b]) => [r * 0.48 + 4, g * 0.6 + 8, b * 0.86 + 24], depth: 2 },
+    night: {
+      tint: ([r, g, b]) => [r * 0.48 + 4, g * 0.6 + 8, b * 0.86 + 24],
+      toys: ([r, g, b]) => [r * 0.85 + 6, g * 0.88 + 8, b * 0.98 + 18], // pale moonlight
+      depth: 2,
+    },
   };
   const hash = (a, b) => {
     const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
@@ -69,9 +74,12 @@
       const [r, g, b] = change(c).map(clamp);
       return (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
     });
-    const { tint, depth } = LIGHTS[when], night = when === 'night', morning = when === 'morning';
+    const { tint, toys, depth } = LIGHTS[when], night = when === 'night', morning = when === 'morning';
     const lit = words(tint);
-    const lantern = night && words(([r, g, b]) => [r * 1.02 + 8, g * 0.96 + 5, b * 0.8]);
+    // By night, three lights side by side: the ground's, the toys' and the
+    // lantern's, which shows things' own colours.
+    const lights = night && Uint32Array.from([...lit, ...words(toys),
+      ...words(([r, g, b]) => [r * 1.02 + 8, g * 0.96 + 5, b * 0.8])]);
     const warm = !night && table(([r, g, b]) => [r * 1.25 + 22, g * 1.15 + 12, b * 1.02]);
     const shades = [null, ...[0.8, 0.66, 0.53].map((k) => table((c) => c.map((v) => v * k)))];
     const shadows = shades.map((_, k) => shades[Math.min(k, depth)]);
@@ -145,14 +153,16 @@
       }
     }
 
-    function fireflies(rgba, w, h, cx, cy, many) {
+    function fireflies(rgba, w, h, cx, cy) {
       const t = clock(), bright = 0xff90f8f0 >>> 0, glow = 0xff309a86 >>> 0;
+      // Night has more of them than evening, but they wander less.
+      const [many, pace, reach] = night ? [0.52, 0.7, 0.8] : [0.28, 1, 1];
       for (const [x, z] of tiles(w, h, cx, cy)) {
-        if (x % 3 || z % 3 || hash(x, z + 9) > many * 0.7) continue;
+        if (x % 3 || z % 3 || hash(x, z + 9) > many) continue;
         const phase = hash(x, z) * 40;
         if (Math.sin(t * 1.9 + phase) < 0.1) continue;
-        const px = Math.round((x + 1.5 + Math.sin(t * 0.5 + phase) * 1.4) * PPT) - cx;
-        const py = Math.round((z + 1.5 + Math.cos(t * 0.37 + phase * 2) * 1.1) * PPT * SIN) - cy;
+        const px = Math.round((x + 1.5 + Math.sin(t * 0.5 * pace + phase) * 1.4 * reach) * PPT) - cx;
+        const py = Math.round((z + 1.5 + Math.cos(t * 0.37 * pace + phase * 2) * 1.1 * reach) * PPT * SIN) - cy;
         if (px < 2 || py < 2 || px >= w - 2 || py >= h - 2) continue;
         const at = py * w + px;
         rgba[at] = rgba[at + 1] = bright;
@@ -161,9 +171,9 @@
     }
 
     // Puts the finished screen up in this time's light. `leader` is where he
-    // stands, in pixels of the field, for his lantern.
-    let glow = new Uint8Array(0);
-    function present(screen, rgba, w, h, cx, cy, leader) {
+    // stands, in pixels of the field, for his lantern. `which` holds 1 for each
+    // screen pixel that is a toy and 0 for the rest, and is used up.
+    function present(screen, rgba, w, h, cx, cy, leader, which) {
       const t = clock();
       blasts = blasts.filter((b) => t - b.t < 0.3);
       shots = shots.filter((s) => t - s.t < 0.1);
@@ -181,18 +191,16 @@
       if (warm) {
         for (const b of blasts) pool(w, h, ...spot(b), 85 * (1 - (t - b.t)), (i) => { screen[i] = warm[screen[i]]; });
       }
-      if (lantern) { // the lantern and flashes of fire show things' own colours
-        if (glow.length !== screen.length) glow = new Uint8Array(screen.length);
-        else glow.fill(0);
-        const light = (px, py, radius) => pool(w, h, px, py, radius, (i) => { glow[i] = 1; });
+      if (lights) { // the lantern and flashes of fire take over from the rest
+        const light = (px, py, radius) => pool(w, h, px, py, radius, (i) => { which[i] = 2; });
         if (leader) light(leader.x - cx, leader.y - cy - 10, 120);
         for (const s of shots) light(...spot(s), 55);
         for (const b of blasts) light(...spot(b), 150 * (1 - (t - b.t)));
-        for (let i = 0; i < screen.length; i++) rgba[i] = glow[i] ? lantern[screen[i]] : lit[screen[i]];
+        for (let i = 0; i < screen.length; i++) rgba[i] = lights[(which[i] << 8) | screen[i]];
       } else {
         for (let i = 0; i < screen.length; i++) rgba[i] = lit[screen[i]];
       }
-      if (night || when === 'evening') fireflies(rgba, w, h, cx, cy, night ? 1 : 0.4);
+      if (night || when === 'evening') fireflies(rgba, w, h, cx, cy);
     }
 
     return { time: when, shadows, soften, hear, water, present };

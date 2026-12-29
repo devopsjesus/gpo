@@ -212,6 +212,9 @@
 
     rescue: {
       setup(state, mission) {
+        // One man fewer stands over the captive, as their tank or half-track does.
+        const [guard] = tans(state).filter((u) => u.kind === 'rifle').sort((a, b) => dist(a, mission.camp) - dist(b, mission.camp));
+        if (guard) state.units.splice(state.units.indexOf(guard), 1);
         takeCaptive(state, mission, mission.camp);
       },
       step(state, mission) {

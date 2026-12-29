@@ -256,7 +256,11 @@
   function damage(state, v, amount, source, blast) {
     if (!v.alive) return;
     v.hp -= blast ? amount * EXPLOSIVE : amount;
-    if (v.team === 'tan' && source) Sim.alert(state, v, source);
+    if (v.team === 'tan' && source) {
+      Sim.alert(state, v, source);
+      // Guard or not, it goes after whoever hit it, far enough to shoot back.
+      if (source.team !== 'tan') Object.assign(v, { order: 'hunt', goal: { x: source.x, z: source.z }, repath: 0 });
+    }
     if (v.hp > 0) return;
     v.hp = 0;
     const men = crewOf(state, v);
@@ -314,8 +318,8 @@
   const inReach = (state, v, foe) => (gunned(v) ? [v] : crewOf(state, v))
     .some((w) => (!foe.vehicle || hurts(w.kind, foe.kind)) && Sim.canHit(state, w, foe));
 
-  // A tan crew beats about its post, goes for what it sees and comes home again.
-  // One guarding the camp only fires from where it is.
+  // A tan crew beats about its post, goes for what it sees or what hits it and
+  // comes home again. One guarding the camp does not go looking.
   function tanCrew(state, v, target, dt) {
     const seen = !v.guard && Sim.findTarget(state, v, SIGHT);
     if (seen) {
@@ -323,9 +327,10 @@
       v.order = 'hunt';
       v.goal = { x: seen.x, z: seen.z };
     }
-    if (v.order === 'hunt') {
-      if (target) v.path = [];
-      else if (v.repath <= 0) {
+    // A tank cannot fire on the move, so it stands while it has a target.
+    if (target && (v.kind === 'tank' || v.order === 'hunt')) v.path = [];
+    else if (v.order === 'hunt') {
+      if (v.repath <= 0) {
         v.repath = 1;
         if (dist(v, v.goal) > 2) driveTo(state, v, v.goal);
         if (!v.path.length || dist(v, v.goal) <= 2) {
