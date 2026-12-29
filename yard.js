@@ -4,6 +4,54 @@
   const Sim = root.Sim;
   const { W, H, GRASS, DIRT, WATER, SAND, PATIO, FOOTPRINT, seeded, idx } = Sim;
 
+  // The hose from beyond the edge of the lawn to the sprinkler, its slack lying in
+  // two loose loops on the way, `y` high so that each loop lies over the last. It
+  // is worked in (u, v) about the sprinkler: v runs from the edge to it, and the
+  // loops lie toward -u. Of the ways it could lie, this takes the first that keeps
+  // out of the pool, sandbox and patio, or else the one that strays into them least.
+  function hosepipe(sprinkler, edge, found, [along, size, side]) {
+    const toward = Math.sign(sprinkler.z - edge), reach = Math.abs(sprinkler.z - edge);
+    const R = 1.2 + size * 0.2; // of the loops
+    const { pool, sandbox, patio } = found;
+    const wide = pool && { ...pool, rx: pool.rx + 0.3, rz: pool.rz + 0.3 };
+    let best = null, least = Infinity;
+    for (const turn of side < 0 ? [-1, 1] : [1, -1]) {
+      // The loops may also lie further back from the sprinkler, where there is room.
+      for (const back of [0, 2.5, 5].filter((b) => !b || 2 * R + 1.4 + b < reach)) {
+        const path = [];
+        const add = (u, v, y = 0.11) => path.push({ x: sprinkler.x + turn * u, y, z: sprinkler.z + toward * v });
+        const curve = (a, b, c, d, steps, from, to) => {
+          for (let n = 1; n <= steps; n++) {
+            const t = n / steps, s = 1 - t;
+            const at = (k) => s * s * s * a[k] + 3 * s * s * t * b[k] + 3 * s * t * t * c[k] + t * t * t * d[k];
+            add(at(0), at(1), from + (to - from) * t);
+          }
+        };
+        const cv = -R - 1.4 - back, cu = -R - 1.6 - back / 2;
+        const room = reach + cv; // from the edge to where the loops begin
+        // No two loops are the same size or lie quite on top of each other.
+        const loop = (a) => {
+          const r = R * (1 + 0.18 * Math.sin(a * 0.6 + size * 4)), over = a / (Math.PI * 2);
+          return [cu - r * Math.cos(a) + 0.7 * over * Math.sin(size * 3 + 1),
+            cv + r * 0.82 * Math.sin(a) - 0.2 * over * over];
+        };
+        const [first] = loop(0);
+        // It wanders sideways only as far as there is room to do so gently.
+        const start = first + turn * (along / 2) * Math.min(1, (room / 10) ** 2);
+        add(start, -reach);
+        curve([start, -reach], [start, -reach + room / 2], [first, cv - room / 2], [first, cv], 24, 0.11, 0.11);
+        const turns = 2.25 * Math.PI * 2;
+        for (let n = 1; n <= 40; n++) add(...loop((n / 40) * turns), 0.11 + (0.16 * n) / 40);
+        const [u, v] = loop(turns);
+        curve([u, v], [u * 0.45, v], [0, v * 0.45], [0, 0], 12, 0.27, 0.11);
+        const strayed = path.reduce((sum, p) => sum + (inPool(wide, p.x, p.z) ? 100 : 0)
+          + (inRect(sandbox, p.x, p.z) || inRect(patio, p.x, p.z) ? 1 : 0), 0);
+        if (strayed < least) [best, least] = [path, strayed];
+      }
+    }
+    return best;
+  }
+
   // Where the big things lie. A map's number gives the same yard every time, for
   // the rules and for the picture of the ground alike.
   function layout(seed, legacy = false) {
@@ -41,12 +89,12 @@
     const sprinkler = { x: whole(legacy ? 12 : 28, legacy ? 30 : 63) + 0.5,
       z: (rand() < 0.5 ? whole(3, legacy ? 11 : 22) : whole(legacy ? 20 : 41, legacy ? 28 : 60)) + 0.5 };
     const edge = sprinkler.z < height / 2 ? -1 : height + 1;
-    const hose = [
-      { x: sprinkler.x + between(-12, 12), z: edge },
-      { x: sprinkler.x + between(-6, 6), z: (sprinkler.z + edge) / 2 + between(-2, 2) },
-      { x: sprinkler.x + between(-3, 3), z: sprinkler.z + (edge < 0 ? between(1, 3) : -between(1, 3)) },
-      sprinkler,
-    ];
+    // Five draws, as the first hose made, so that what comes after stays put.
+    const along = between(-12, 12);
+    between(-6, 6);
+    between(-2, 2);
+    const side = between(-3, 3), size = between(1, 3);
+    const hose = hosepipe(sprinkler, edge, found, [along, size, side]);
     // Garden tools left lying on the grass; men walk over them.
     const tools = ['trowel', 'rake'].filter(() => rand() < 0.65)
       .map((kind) => ({ kind, x: between(legacy ? 9 : 22, legacy ? 33 : 68), z: between(4, height - 4), yaw: between(0, Math.PI * 2) }));
@@ -86,6 +134,7 @@
     };
 
     // Tries spots round (cx, cz) until a big thing fits with a clear tile all round.
+    // Returns its cells, or nothing if it found no room.
     function raise(type, cx, cz, spread) {
       const [w, d] = FOOTPRINT[type];
       for (let n = 0; n < 60; n++) {
@@ -95,12 +144,14 @@
           for (let dx = -1; dx <= w; dx++) free = free && open(x + dx, z + dz);
         }
         if (!free) continue;
+        const cells = [];
         for (let dz = 0; dz < d; dz++) {
-          for (let dx = 0; dx < w; dx++) state.props[(z + dz) * W + x + dx] = dx || dz ? 'part' : type;
+          for (let dx = 0; dx < w; dx++) cells.push((z + dz) * W + x + dx);
         }
-        return true;
+        cells.forEach((i, k) => { state.props[i] = k ? 'part' : type; });
+        return cells;
       }
-      return false;
+      return null;
     }
     // A straight row of `type`, `across` the map or down it.
     const row = (x, z, length, across, type) => {
@@ -109,15 +160,19 @@
 
     state.props[idx(map.sprinkler.x, map.sprinkler.z)] = 'sprinkler';
 
-    // The tan camp: the doghouse, perhaps a toy log hut, pots and a picket fence.
+    // The tan camp: the doghouse, perhaps a toy log hut, pots and lawn edging.
     const cx = Math.floor(camp.x), cz = Math.floor(camp.z);
     raise('doghouse', cx + 3, cz, 4);
     if (coin()) raise(coin() ? 'hut' : 'hut_side', cx + 1, cz, 7);
     for (const dz of [-7, -1, 5]) row(cx - pick(5, 7), cz + dz + pick(-1, 1), pick(3, 4), false, 'fence');
     for (const dz of [-3, 4]) row(cx - pick(2, 3), cz + dz, pick(2, 3), coin(), 'brick');
 
-    // Big things strewn about.
-    for (let n = pick(7, 10); n > 0; n--) raise('pot', n < 3 ? cx - 1 : pick(28, 68), pick(4, H - 5), 4);
+    // Big things strewn about. Three are flower pots, two of them at the camp;
+    // where more big cover goes, toy blocks are stacked.
+    for (let n = pick(7, 10); n > 0; n--) {
+      const cells = raise('pot', n < 3 ? cx - 1 : pick(28, 68), pick(4, H - 5), 4);
+      if (n > 3 && cells) cells.forEach((i) => { state.props[i] = 'block'; });
+    }
     for (let n = pick(1, 4); n > 0; n--) raise('ball', pick(28, 68), pick(5, H - 6), 4);
     if (coin()) raise('can', pick(28, 68), pick(5, H - 6), 5);
     // Flower beds along the top and bottom of the lawn.
@@ -131,7 +186,7 @@
         }
       }
     }
-    // Cover along the way: bricks, toy blocks and marbles.
+    // Cover along the way: bricks, toy blocks and crayons ('marble').
     for (let n = 0; n < 14; n++) row(pick(27, 68), pick(3, H - 6), pick(2, 3), coin(), 'brick');
     for (let n = 0; n < 14; n++) {
       const x = pick(27, 68), z = pick(3, H - 5);
