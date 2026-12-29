@@ -89,10 +89,14 @@
   #start { padding-left: 28px; padding-right: 28px; }
   #introOption { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
   #introChoice { accent-color: var(--lit); }
-  #introMovie { box-sizing: border-box; width: min(660px, calc(100% - 12px)); padding: 6px;
+  /* The box is only as wide as the movie, which is 4:3: at most its own 640×480,
+     and on a short screen as small as leaves room for the buttons under it. */
+  #introMovie { --under: 72px; --video: min(640px, 100vw - 28px, (100dvh - var(--under)) * 4 / 3);
+    box-sizing: border-box; width: calc(var(--video) + 16px); max-width: calc(100% - 12px); max-height: calc(100% - 12px); padding: 6px;
     background: #1f2416; color: inherit; border: 2px solid var(--lit); text-align: center; }
+  #introMovie:has(#introStatus:not(:empty)) { --under: 92px; } /* a line more under it */
   #introMovie::backdrop { background: #000; }
-  #introVideo { display: block; width: 100%; max-height: calc(100dvh - 92px); background: #000; image-rendering: pixelated; }
+  #introVideo { display: block; width: 100%; aspect-ratio: 4 / 3; background: #000; image-rendering: pixelated; }
   /* Where the browser holds sound back, the whole screen is the button that starts the movie. */
   #introScreen { position: relative; }
   #introTap { position: absolute; inset: 0; width: 100%; background: transparent; border: 0; outline: none; }
@@ -100,6 +104,7 @@
   #introTap[hidden] { display: none; }
   #introTap span { display: inline-block; padding: 12px 22px; font-size: 18px; background: #6b7034; color: #000;
     border: 2px solid; border-color: #5f6843 var(--shade) var(--shade) #5f6843; }
+  #introStatus { margin: 4px 0 0; }
   #introStatus:empty { display: none; }
   #introActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; margin-top: 6px; }
   #introActions button { min-height: 36px; }
@@ -437,6 +442,6 @@
 <script src="sounds.js?v=85bbb3da"></script>
 <script src="main.js?v=31cae399"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 14ea6dc</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST dd9352c</div>
 </body>
 </html>
