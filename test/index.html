@@ -166,7 +166,7 @@
     /* Picking a whole kind: in a row along the bottom. The map shows between them. */
     #kinds { position: fixed; left: calc(var(--rail) + 4px); right: 4px; bottom: calc(var(--panel) + 4px);
       display: flex; justify-content: center; gap: 4px; pointer-events: none; }
-    #kinds button { width: 68px; min-height: 44px; padding: 2px 0; line-height: 1.15; pointer-events: auto; }
+    #kinds button { width: 68px; min-height: 44px; padding: 2px 0; line-height: 1.15; white-space: nowrap; pointer-events: auto; }
     #kinds b { display: block; }
     body:not([data-mode="play"]) #kinds, body.over #kinds { display: none; }
     #home { min-height: 44px; padding: 3px 8px; }
@@ -214,8 +214,10 @@
       #orders { display: flex; }
       #orders button { flex: 1; min-width: 0; }
       #builder { grid-template-columns: repeat(5, 1fr); }
-      #kinds { bottom: 4px; }
+      /* Up to eight kinds in the row, with the vehicles. */
+      #kinds { left: 2px; right: 2px; bottom: 4px; gap: 2px; }
       #kinds button { flex: 1; max-width: 96px; }
+      @media (max-width: 359px) { #kinds button { font-size: 10px; } }
       /* A narrow box: how the mission stands leaves room for the messages. */
       #radioBay #objective { padding-bottom: 3px; font-size: 10px; line-height: 1.2; }
       #radioBay #objective span { padding: 1px 4px; }
@@ -257,6 +259,13 @@
       #kinds b { display: inline; margin-left: 4px; }
       #kinds #objective { flex: 1; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
       #kinds #objective span { display: flex; align-items: center; text-align: center; line-height: 1.15; padding: 0 6px; }
+      /* Too narrow for that with the vehicles: the number goes under the name. */
+      @media (max-width: 799px) {
+        #kinds { gap: 2px; padding-left: 2px; padding-right: 2px; }
+        #kinds button { min-width: 36px; padding: 0 1px; }
+        #kinds b { display: block; margin-left: 0; }
+        #kinds #objective span { padding: 0 3px; }
+      }
       #menuBuild { display: inline-block; }
       /* Dialogs are centred on what is left beside the column. */
       #help, #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
@@ -322,6 +331,7 @@
 
 <div id="kinds" class="touch">
   <button data-kind="all">All<b></b></button><button data-kind="rifle">Rifle<b></b></button><button data-kind="rocket">Bazooka<b></b></button><button data-kind="grenade">Grenade<b></b></button><button data-kind="mortar">Mortar<b></b></button>
+  <button data-kind="jeep" hidden>Jeep<b></b></button><button data-kind="halftrack" hidden>H-track<b></b></button><button data-kind="tank" hidden>Tank<b></b></button>
 </div>
 
 <div id="banners">
@@ -369,7 +379,7 @@
   <ul id="manual" hidden>
     <li><b class="mouse">Click</b><b class="touch">Tap</b> the ground to move your leader (yellow ring).</li>
     <li class="mouse"><b>Click a soldier</b> to select him (white ring), or drag a box round several; then click the ground to send them on their own. Double-click a man to select all of his kind on screen. <kbd>Shift</kbd> adds to the selection: Shift-drag, or Shift-click to add or drop one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Right-click or <kbd>Esc</kbd> lets go.</li>
-    <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The buttons along the bottom pick all of a kind, wherever they are; double-tap a man for those on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
+    <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The buttons along the bottom pick all of a kind, wherever they are, and each kind of vehicle with a crew; All takes men and vehicles alike. Double-tap a man for those of his kind on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
     <li><b><span class="mouse">Click</span><span class="touch">Tap</span> an enemy</b> to attack him. Men who can already hit him (red sight) fire without leaving their spot; the rest (amber sight) move up only until they can.<span class="touch"> A near miss still counts.</span></li>
     <li><b>Men on the move stop to fight</b> the first enemy they can hit, and go on once he is down. <span class="mouse">Click</span><span class="touch">Tap</span> the ground again to push on or pull them back. A jeep does not stop. Your squad moves up to join your leader's fight, and followers go after whoever hits a friend nearby.</li>
     <li><b>Blow things up:</b> with a bazooka man, mortar man or grenadier selected, <span class="mouse">click</span><span class="touch">tap</span> a building, wall, tree or rock. Shoot out enough of a building's walls and it falls; grenades take smaller bites than rockets and mortar rounds. With him selected, <span class="mouse">press <kbd>2</kbd> and click</span><span class="touch">tap Attack and then</span> a bridge to blow it.</li>
@@ -440,8 +450,8 @@
 <script src="soldiers.js?v=191b2a23"></script>
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
-<script src="main.js?v=31cae399"></script>
+<script src="main.js?v=6614571c"></script>
 <script src="perf.js?v=a3f4e550"></script>
-<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST dd9352c</div>
+<div id="testTag" style="position:fixed;top:0;right:0;padding:0 3px;background:#000;color:#d4c868;font-size:9px;pointer-events:none">TEST 7dba9e9</div>
 </body>
 </html>

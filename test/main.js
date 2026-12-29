@@ -235,7 +235,7 @@
     return men.length === 1 && men[0].kind === 'leader' ? [] : men;
   }
 
-  const calling = (men) => (men.length === 1 ? NAMES[men[0].kind] : `${men.length} ${men.some((u) => u.vehicle) ? 'picked' : 'men'}`);
+  const calling = (men) => (men.length === 1 ? NAMES[men[0].kind] : `${men.length} ${men.some((u) => u.vehicle) ? 'units' : 'men'}`);
   const anyone = (id) => state.units.find((u) => u.id === id) || state.vehicles.find((v) => v.id === id);
   // The vehicle the leader is driving, if he is in one.
   const leaderRide = () => state.vehicles.find((v) => v.crew.includes(Sim.leaderOf(state).id));
@@ -283,10 +283,12 @@
     return true;
   }
 
-  // For the buttons down the side of a phone's map: the men of a kind who can be
-  // picked, wherever they are.
-  const ofKind = (kind) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held' && !u.aboard
-    && (kind === 'all' || u.kind === kind));
+  // For the buttons along the bottom of a phone: those of a kind who can be
+  // picked, wherever they are. A man who has climbed aboard is picked as his
+  // vehicle, so a crewed one of ours is a kind of its own.
+  const ofKind = (kind) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held' && !u.aboard)
+    .concat(state.vehicles.filter((v) => v.alive && v.team === 'green'))
+    .filter((u) => kind === 'all' || u.kind === kind);
   const allPicked = (men) => {
     const now = chosen();
     return now.length === men.length && men.every((u) => now.includes(u));
@@ -1165,8 +1167,8 @@
     $('squad').textContent = squad.length;
     $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length;
     $('attack').classList.toggle('on', armed);
-    // For phones: the kinds there are to pick, whether there is anything to get
-    // out of, and what is being aimed.
+    // For phones: what there is to pick of each kind, whether there is anything
+    // to get out of, and what is being aimed.
     for (const b of kindButtons) {
       const men = ofKind(b.dataset.kind), count = men.filter((u) => u.kind !== 'leader').length;
       b.hidden = !count;
