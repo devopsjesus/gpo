@@ -1,6 +1,22 @@
 // Developer tooling: notes how the game runs on this machine, for feedback
-// reports to carry, and shows the main figures on screen with ?perf.
+// reports to carry, and shows the main figures on screen with ?perf. On the test
+// copy, its tag steps through the times of day.
 (function () {
+  // The tag comes after the scripts in the page. Art is drawn for each time, so
+  // another one means loading the page again; the battlefield is kept.
+  document.addEventListener('DOMContentLoaded', () => {
+    const tag = document.getElementById('testTag');
+    if (!tag) return;
+    const times = Object.keys(window.Daylight.SUNS), now = window.Daylight.time;
+    tag.textContent += ` · ${now}`;
+    tag.onclick = () => {
+      const address = new URL(location.href);
+      address.searchParams.set('time', times[(times.indexOf(now) + 1) % times.length]);
+      address.searchParams.set('map', window.game.state.seed);
+      location.replace(address);
+    };
+  });
+
   const view = window.game.view, frames = [], taps = [], parts = {};
   const keep = (list, value) => {
     list.push(value);

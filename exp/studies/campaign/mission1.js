@@ -6,8 +6,18 @@
   const FENCE = 6; // the row the fence stands on; nothing goes north of TOP
   const TOP = 8;
   const box = { x: 4, z: 42, w: 22, d: 15 }, patio = { x: 4, z: 9, w: 20, d: 12 }, pool = { x: 33, z: 25, rx: 10, rz: 7 };
-  // The watering can's middle, and the first of the cells the lying fork is drawn over.
-  const CAN = { x: 13, z: 16 }, FORK = { x: 12, z: 22 };
+  // The watering can's middle, and the first of the cells the lying fork is drawn
+  // over: beyond the can from where the patrol sets out, so it is found after.
+  const CAN = { x: 13, z: 16 }, FORK = { x: 28, z: 13 };
+  // The tan army: by group, and the men who run out of the dog house once one of
+  // ours comes within `near` of its door.
+  const TAN = {
+    sandbox: [[23.6, 47], [23, 49.6]],
+    harass: [[7.5, 20.5], [13, 21.5], [19.5, 20.5]],
+    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
+    kite: [[68, 10.5], [68, 20], [67, 24]],
+  };
+  const AMBUSH = { door: { x: 52, z: 21 }, near: 10.5, men: [[51, 19.5], [53, 19.5]] };
   // The worn way from the sandbox to the kite.
   const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [57, 29], [64, 21], [69, 18], [88, 18]];
   const fromWay = (px, pz) => Math.min(...WAY.slice(1).map((b, k) => {
@@ -43,7 +53,9 @@
   function level() {
     const Sim = window.Sim;
     const rows = Array.from({ length: H }, (_, z) => Array.from({ length: W }, (_, x) => ground(x + 0.5, z + 0.5)).join(''));
-    const state = Sim.createState({ seed: 7, mapVersion: 2, theme: 'yard', props: [], units: [], ground: { rows }, bounds: [0, TOP, W, H - TOP] });
+    const state = Sim.createState({ seed: 7, mapVersion: 2, theme: 'yard', props: [], units: [], ground: { rows } });
+    // The fence, and nothing beyond it.
+    for (let i = 0; i < TOP * W; i++) state.props[i] = 'part';
     const shut = (x0, z0, x1, z1) => {
       for (let z = Math.max(TOP, Math.round(z0)); z < Math.round(z1); z++) {
         for (let x = Math.round(x0); x < Math.round(x1); x++) state.props[z * W + x] = 'part';
@@ -63,6 +75,7 @@
     for (const [kind, x, z] of [['leader', 9.6, 49.5], ['rifle', 10.6, 47.2], ['rifle', 10.8, 51.8], ['rifle', 12.2, 48.4], ['rifle', 12.4, 50.6]]) {
       Sim.addUnit(state, 'green', kind, x, z).facing = Math.PI / 2;
     }
+    for (const [x, z] of Object.values(TAN).flat()) Sim.addUnit(state, 'tan', 'rifle', x, z);
     return Sim.serialize(state);
   }
 
@@ -133,16 +146,30 @@
       group.position.set((i % W) + w / 2, 0, Math.floor(i / W) + d / 2);
       return group;
     };
+    const fence = () => Study.yardFence(W, FENCE);
+    const string = () => Study.stringLine([[25.5, 50.6], [31, 48], [36, 44], [41, 43], [45, 39.6], [50, 38.2], [54, 34], [58, 28.5], [62, 22], [66, 18.6], [71, 18.5]]);
+    if (window.Ground) {
+      // The latest ground is flat tiles. Big things are laid over it with the
+      // game's other flat things, the whole map over.
+      const yard = window.Kinds.SETTINGS.yard;
+      yard.ground.daisies = false;
+      yard.layout = () => ({ ...YARD, hose: [], tools: [] });
+      window.YardModels.lying = () => new THREE.Group().add(furniture(), fence(), string());
+      window.YardModels.lyingBoxes = () => [[0, 0, W, H]];
+      return;
+    }
     window.YardModels.lying = furniture;
     Models.ground = (terrain) => {
       const made = base.ground(terrain, YARD);
       made.group.remove(...made.group.children.filter(daisies));
-      made.group.add(Study.yardFence(W, FENCE),
-        Study.stringLine([[25.5, 50.6], [31, 48], [36, 44], [41, 43], [45, 39.6], [50, 38.2], [54, 34], [58, 28.5], [62, 22], [66, 18.6], [71, 18.5]]));
+      made.group.add(fence(), string());
       return made;
     };
     window.Yard.layout = () => YARD;
   }
 
-  window.Mission1 = { level, install, stuck, CAN, FORK };
+  // The things that stand up, as [x, z, wide, deep, high], for the fog.
+  const TALL = THINGS.filter(([kind]) => SOLID[kind]).map(([kind, x, z]) => [x, z, ...SOLID[kind]]);
+
+  window.Mission1 = { level, install, stuck, CAN, FORK, TAN, AMBUSH, TALL };
 })();

@@ -169,6 +169,12 @@
     return JSON.parse(maps, (key, v) => (v && v.$ ? block.subarray(v.$[0], v.$[0] + v.$[1]) : v));
   }
 
+  // The pixels of the field that `bounds` [x, z, width, depth] covers, or all.
+  const areaOf = (bounds) => {
+    const [x, z, w, d] = bounds || [0, 0, W, H];
+    return { x: x * PPT, y: Math.round(z * PPT * SIN), w: w * PPT, h: Math.round(d * PPT * SIN) };
+  };
+
   // ---------- baking ----------
   function createBaker() {
     const SS = 2; // supersampling before reducing to game resolution
@@ -224,7 +230,7 @@
     }
 
     // Figures get a harder, lower light than the ground so their shapes read.
-    const SPRITE_SUN = [-15, 20, 13];
+    const SPRITE_SUN = window.Daylight.sun;
     const stage = studio(4, 0.95, 3.7, SPRITE_SUN);
     const key = stage.children.find((child) => child.isDirectionalLight);
     // Where the light on sprites comes from; with no argument, the game's own sun.
@@ -257,86 +263,64 @@
       return { body: crop(body, w, h, ax, ay), shadow: crop(tidy(shadow, w, h), w, h, ax, ay) };
     }
 
-    // The ground is one picture, drawn a square at a time as it is wanted, so that
-    // a new map does not keep the player waiting for parts he cannot see yet.
-    const CELL = 256, EDGE = 4; // the edge keeps shrinking and dithering seamless
-    function landscape(terrain, yard) {
-      let scene = studio(30);
-      let land = Models.ground(terrain.slice(), yard);
-      scene.add(land.group);
-      const w = W * PPT, h = Math.round(H * PPT * SIN), middle = new THREE.Vector3(W / 2, 0, H / 2);
-      const picture = new Uint8Array(w * h);
-      const across = Math.ceil(w / CELL), down = Math.ceil(h / CELL);
-      const drawn = new Uint8Array(across * down);
-      let left = across * down;
-
-      // Once nothing more is wanted of it, the whole scene goes.
-      function dispose() {
-        if (!scene) return;
-        release(scene);
-        scene.traverse((m) => {
-          m.material?.map?.dispose();
-          m.shadow?.dispose();
-        });
-        scene = land = null; // and the canvas its soil was painted on
-      }
-
-      function draw(col, row) {
-        if (drawn[row * across + col]) return;
-        drawn[row * across + col] = 1;
-        const x0 = Math.max(0, col * CELL - EDGE), x1 = Math.min(w, (col + 1) * CELL + EDGE);
-        const y0 = Math.max(0, row * CELL - EDGE), y1 = Math.min(h, (row + 1) * CELL + EDGE);
-        land.paint(x0 / PPT, y0 / (PPT * SIN), x1 / PPT, y1 / (PPT * SIN));
-        const wide = x1 - x0, tall = y1 - y0;
-        const square = toIndices(shoot(scene, wide, tall, w / 2 - x0, h / 2 - y0, middle), wide, tall);
-        for (let y = row * CELL; y < Math.min(h, (row + 1) * CELL); y++) {
-          const from = (y - y0) * wide + col * CELL - x0;
-          picture.set(square.subarray(from, from + Math.min(CELL, w - col * CELL)), y * w + col * CELL);
+    // Draws things that lie flat into the ground picture, with their shadows, a
+    // square at a time, so that no phone is asked for more than it can draw.
+    // `boxes` are [x0, z0, x1, z1] in tiles round each of them.
+    const CELL = 256;
+    function lay(picture, area, object, boxes) {
+      const scene = studio(30, undefined, undefined, window.Daylight.sun), whole = areaOf();
+      const middle = new THREE.Vector3(W / 2, 0, H / 2);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShadowMaterial({ opacity: 0.45 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.copy(middle);
+      floor.receiveShadow = true;
+      scene.add(floor, object);
+      const squares = new Set();
+      for (const [x0, z0, x1, z1] of boxes) {
+        // A little over to the north, for what stands proud of the ground.
+        const left = Math.floor((x0 * PPT - area.x) / CELL), right = Math.floor((x1 * PPT - area.x) / CELL);
+        const top = Math.floor((z0 * PPT * SIN - area.y - 24) / CELL), bottom = Math.floor((z1 * PPT * SIN - area.y) / CELL);
+        for (let row = Math.max(0, top); row <= bottom && row * CELL < area.h; row++) {
+          for (let col = Math.max(0, left); col <= right && col * CELL < area.w; col++) squares.add(`${col},${row}`);
         }
-        if (!--left) dispose();
       }
-
-      return {
-        picture, dispose,
-        get done() { return !left; },
-        get left() { return left; },
-        // Draws whatever is still blank in a rectangle of the picture.
-        need(x0, y0, x1, y1) {
-          for (let row = Math.max(0, Math.floor(y0 / CELL)); row < Math.min(down, Math.ceil(y1 / CELL)); row++) {
-            for (let col = Math.max(0, Math.floor(x0 / CELL)); col < Math.min(across, Math.ceil(x1 / CELL)); col++) draw(col, row);
+      for (const square of squares) {
+        const [col, row] = square.split(',').map(Number), x0 = col * CELL, y0 = row * CELL;
+        const wide = Math.min(CELL, area.w - x0), tall = Math.min(CELL, area.h - y0);
+        const d = shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle);
+        const body = toIndices(d, wide, tall);
+        for (let y = 0; y < tall; y++) {
+          for (let x = 0; x < wide; x++) {
+            const i = y * wide + x, at = (y0 + y) * area.w + x0 + x, a = d[i * 4 + 3];
+            if (a >= 128) picture[at] = body[i];
+            else if (a >= 45) picture[at] = DARKEN[picture[at]];
           }
-        },
-        // Draws one more square, the blank one nearest to (x, y).
-        next(x, y) {
-          let best = null, low = Infinity;
-          for (let i = 0; i < drawn.length; i++) {
-            const far = Math.hypot(((i % across) + 0.5) * CELL - x, (Math.floor(i / across) + 0.5) * CELL - y);
-            if (!drawn[i] && far < low) { low = far; best = i; }
-          }
-          if (best !== null) draw(best % across, Math.floor(best / across));
-        },
-      };
+        }
+      }
+      release(scene);
+      scene.traverse((m) => m.shadow?.dispose());
     }
 
-    // The whole picture at once.
+    // The ground of the whole field, for the study pages.
     function ground(terrain, yard) {
-      const land = landscape(terrain, yard);
-      land.need(0, 0, Infinity, Infinity);
-      return land.picture;
+      const picture = window.Ground.paint(terrain, { theme: yard ? 'yard' : 'field', yard, area: areaOf(), ink: nearest });
+      if (yard?.hose) lay(picture, areaOf(), window.YardModels.lying(yard), window.YardModels.lyingBoxes(yard));
+      return picture;
     }
 
-    return { sprite, ground, landscape, light };
+    return { sprite, ground, lay, light };
   }
 
   function create(canvas) {
     const ctx = canvas.getContext('2d', { alpha: false });
     const baker = createBaker();
+    const light = window.Daylight.create(SCREEN, ink); // the time of day
     const cache = new Map();
     const units = new Map(), props = new Map();
     const holes = new Map(); // wall sections blown out of each damaged building
-    let groundSeed = null, land = null, floor = null, layout = [];
-    let terrain = null, logs = [], sites = []; // from the game: the land, loose logs, planned bridge sections
-    const landed = [], splashes = [], noises = [];
+    let groundSeed = null, floor = null, layout = [];
+    let terrain = null, logs = [], flying = [], sites = []; // from the game: the land, loose logs, planned bridge sections
+    const splashes = [], noises = [];
     let litter = []; // helmets, weapons and bases lying about
     const bridges = new Map(); // a sprite for each way a section can join its neighbours
     let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null, held = null;
@@ -344,7 +328,7 @@
     let mark = null; // where an order was just given, and what it was
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
-    let screen, shaded, image, rgba, cx = 0, cy = 0;
+    let screen, shaded, toys, image, rgba, cx = 0, cy = 0;
     let drawnAt = null; // where the camera was for the picture on screen
 
     // ---------- camera ----------
@@ -353,14 +337,17 @@
     let factor = 3, offset = 0;
     let wheel = 0, wheelAt = -Infinity, wheelLast = 0, steppedAt = 0, spent = false, pinching = false;
 
-    const mapW = W * PPT, mapH = Math.round(H * PPT * SIN);
+    let area = areaOf(); // the part of the field the map covers, in its pixels
     const toX = (x) => Math.round(x * PPT);
     const toY = (z, y = 0) => Math.round(z * PPT * SIN - y * PPT * COS);
+    // Where a pixel of the field lies in the ground picture, or -1 off the map.
+    const floorAt = (x, y) => (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h
+      ? (y - area.y) * area.w + x - area.x : -1);
 
     function clampCamera() {
       const within = (v, view, size) => (view >= size ? (size - view) / 2 : Math.min(size - view, Math.max(0, v)));
-      cam.x = within(cam.x, canvas.width, mapW);
-      cam.y = within(cam.y, canvas.height, mapH);
+      cam.x = area.x + within(cam.x - area.x, canvas.width, area.w);
+      cam.y = area.y + within(cam.y - area.y, canvas.height, area.h);
       focus.x = (cam.x + canvas.width / 2) / PPT;
       focus.z = (cam.y + canvas.height / 2) / (PPT * SIN);
     }
@@ -433,7 +420,7 @@
       const ratio = window.devicePixelRatio || 1;
       const space = room(), width = space.width * ratio, height = space.height * ratio;
       fitted = `${space.width}x${space.height}`;
-      const smallest = Math.max(1, Math.ceil(Math.max(width / mapW, height / mapH)));
+      const smallest = Math.max(1, Math.ceil(Math.max(width / area.w, height / area.h)));
       factor = Math.min(8, Math.max(smallest, usualSize(height, space.beside) + offset));
       const centre = { ...focus };
       canvas.width = Math.floor(width / factor);
@@ -442,6 +429,8 @@
       canvas.style.height = `${(canvas.height * factor) / ratio}px`;
       screen = new Uint8Array(canvas.width * canvas.height);
       shaded = new Uint8Array(canvas.width * canvas.height);
+      // Which screen pixels show a toy, for the light to tell them from the rest.
+      toys = new Uint8Array(canvas.width * canvas.height);
       image = ctx.createImageData(canvas.width, canvas.height);
       rgba = new Uint32Array(image.data.buffer);
       drawnAt = null; // a resized canvas is blank
@@ -492,7 +481,8 @@
       const r = canvas.getBoundingClientRect();
       const x = (((clientX - r.left) / r.width) * canvas.width + Math.round(cam.x)) / PPT;
       const z = (((clientY - r.top) / r.height) * canvas.height + Math.round(cam.y)) / (PPT * SIN);
-      return x >= 0 && z >= 0 && x < W && z < H ? { x, z } : null;
+      const inMap = toX(x) >= area.x && toX(x) < area.x + area.w && toY(z) >= area.y && toY(z) < area.y + area.h;
+      return inMap ? { x, z } : null;
     }
 
     // ---------- sprites ----------
@@ -512,7 +502,7 @@
       const type = layout[i];
       const x = i % W;
       // Walls and sandbags change shape to suit their neighbours.
-      const joins = ['log', 'bag', 'brick', 'fence'].includes(type)
+      const joins = window.Kinds.SCENERY[type]?.joins
         ? [x > 0 && layout[i - 1], x < W - 1 && layout[i + 1], layout[i - W], layout[i + W]].map((n) => +(n === type)).join('')
         : '';
       const footprint = window.Sim.FOOTPRINT[type];
@@ -592,18 +582,12 @@
     let unpacking = false;
     // Sprites are drawn ahead of need in spare moments, so that nothing stalls the
     // first time it is wanted. The game calls this with the time it can spare.
-    let turns = 0, undrawn = [], soilTurn = false; // scenery not yet looked at
-    // Draws one more piece of the map that is out of view, nearest first, ground
-    // and scenery by turns. False once there is none left.
+    let turns = 0, undrawn = []; // scenery not yet looked at
+    // Draws one more piece of scenery that is out of view, the nearest first.
+    // False once there is none left.
     function drawMap() {
+      if (!undrawn.length) return false;
       const x = cam.x + canvas.width / 2, y = cam.y + canvas.height / 2;
-      const soil = land && !land.done;
-      if (!soil && !undrawn.length) return false;
-      soilTurn = !soilTurn;
-      if (soil && (soilTurn || !undrawn.length)) {
-        land.next(x, y);
-        return true;
-      }
       const far = (i) => { const p = props.get(i); return p ? Math.hypot(p.x - x, p.y - y) : 0; };
       const next = undrawn.reduce((best, i, k) => (far(i) < far(undrawn[best]) ? k : best), 0);
       props.get(undrawn.splice(next, 1)[0])?.image;
@@ -626,7 +610,7 @@
     }
     // How much is still to be drawn ahead: art, the map, and the figures of
     // fallen men, which may still be on their way.
-    const waiting = () => unmade.length + (land ? land.left : 0) + undrawn.length + (window.CasualtyFrames ? 0 : 1);
+    const waiting = () => unmade.length + undrawn.length + (window.CasualtyFrames ? 0 : 1);
     // Every pose of the kinds of soldier on the map comes before anything else.
     function prepareSoldiers(men) {
       const walk = Array.from({ length: WALK }, (_, n) => `walk${n}`);
@@ -647,12 +631,13 @@
       unmade.unshift(...tasks);
     }
     // The backyard's pieces are only made once a yard is played.
-    let yardReady = false;
-    function prepareYard() {
-      if (yardReady) return;
-      yardReady = true;
-      unmade.push(...[...Object.keys(window.YardModels.DEBRIS), 'slat-dog', 'gable-dog']
-        .flatMap((kind) => Array.from({ length: YAWS * SPINS }, (_, n) => () => looseSprite(kind, n % YAWS, Math.floor(n / YAWS)))));
+    // A place's own pieces are only made once it is played.
+    const readied = new Set();
+    function prepareSetting(theme) {
+      const { debris } = window.Kinds.SETTINGS[theme || 'field'];
+      if (!debris || readied.has(theme)) return;
+      readied.add(theme);
+      unmade.push(...debris.flatMap((kind) => Array.from({ length: YAWS * SPINS }, (_, n) => () => looseSprite(kind, n % YAWS, Math.floor(n / YAWS)))));
     }
 
     // Sends a piece flying. One landing within `inside` (west, north, east, south)
@@ -680,17 +665,13 @@
       floor[at] = color;
     }
 
-    // A landed piece becomes part of the ground. Logs stay loose, to be collected,
-    // and whatever lands in the water is gone with a splash.
+    // A landed piece becomes part of the ground, and whatever lands in the water is
+    // gone with a splash. (Logs are the rules' own, as they can be collected.)
     function settle(p) {
       const box = p.inside;
       if (box && p.x > box[0] && p.z > box[1] && p.x < box[2] && p.z < box[3]) return;
       if (wetAt(p.x, p.z)) {
         splashes.push([p.x, p.z]);
-        return;
-      }
-      if (p.kind === 'log') {
-        landed.push({ x: p.x, z: p.z, yaw: p.yaw });
         return;
       }
       if (p.sprite) { // gear stays lying where it fell, even on a bridge
@@ -700,20 +681,17 @@
       const sprite = looseSprite(p.kind, yawOf(p.yaw), 0);
       if (!sprite) return;
       const left = toX(p.x) + sprite.x, top = toY(p.z) - Math.round((0.1 - LIFT) * PPT * COS) + sprite.y;
-      land.need(left, top, left + sprite.w + 2, top + sprite.h + 2);
       // Its shadow first, a little down and to the side.
       for (const [offset, shadow] of [[2, true], [0, false]]) {
         for (let j = 0; j < sprite.h; j++) {
           for (let i = 0; i < sprite.w; i++) {
-            const c = sprite.pix[j * sprite.w + i], x = left + offset + i, y = top + offset + j;
-            if (c && x >= 0 && y >= 0 && x < mapW && y < mapH) stain(y * mapW + x, shadow ? DARKEN[floor[y * mapW + x]] : c);
+            const c = sprite.pix[j * sprite.w + i], at = c ? floorAt(left + offset + i, top + offset + j) : -1;
+            if (at >= 0) stain(at, shadow ? DARKEN[floor[at]] : c);
           }
         }
       }
     }
 
-    // Logs that have come to rest since this was last asked.
-    const takeLogs = () => landed.splice(0);
     const takeSounds = () => noises.splice(0);
 
     const wetAt = (x, z) => x >= 0 && z >= 0 && x < W && z < H && terrain[Math.floor(z) * W + Math.floor(x)] === WATER;
@@ -789,7 +767,7 @@
       // One of a half-track's men stands at the gun.
       const seated = v.kind === 'tank' ? 0 : v.kind === 'halftrack' ? Math.max(0, men - 1) : Math.min(3, men);
       const hull = motor(team, 'hull', v.kind, dir, seated);
-      const image = { x: r.x, y: r.y, ride: r, dir, shadow: hull.shadow, layers: [[hull.body, 0, 0]] };
+      const image = { x: r.x, y: r.y, ride: r, toy: true, dir, shadow: hull.shadow, layers: [[hull.body, 0, 0]] };
       const mount = window.VehicleModels.MOUNT[v.kind];
       if (mount) {
         image.dir = headingOf(v.turret);
@@ -856,6 +834,7 @@
       const d = Math.hypot(cx - e.x, cz - e.z) || 1, ix = (cx - e.x) / d, iz = (cz - e.z) / d;
       const standing = [];
       for (const piece of Models.wreck(e.prop, e.i, holes.get(e.i))) {
+        if (piece.kind === 'log') continue; // the rules throw those
         if (left.has(piece.id)) standing.push(piece);
         else if (piece.kind.startsWith('slat') || piece.kind.startsWith('gable')) {
           fling(piece, spread(3.5) - ix, 3 + Math.random() * 3.5, spread(3.5) - iz);
@@ -946,15 +925,21 @@
     }
 
     function reset(state) {
-      // The ground is painted once for each map, and building sprites with it.
-      const map = `${state.theme || 'field'}/${state.mapVersion}/${state.seed}`;
+      // The ground is painted once for each map, and building sprites with it. A
+      // map painted by hand has no number, so it goes by its ground.
+      const map = `${state.theme || 'field'}/${state.mapVersion}/${state.seed}`
+        + (state.painted ? `/${state.bounds}/${state.terrain.join('')}` : '');
       if (map !== groundSeed) {
         groundSeed = map;
-        land?.dispose();
-        land = baker.landscape(state.terrain, state.theme === 'yard' ? window.Yard.layout(state.seed, state.mapVersion === 1) : null);
-        floor = land.picture;
+        // A hand-painted map is dressed with only what its ground says is there.
+        const theme = state.theme || 'field', { layout: dress } = window.Kinds.SETTINGS[theme];
+        const dressing = dress ? (state.painted ? {} : dress(state.seed, state.mapVersion === 1)) : null;
+        area = areaOf(state.bounds);
+        floor = window.Ground.paint(state.terrain, { theme, yard: dressing, props: state.props, area, ink: nearest });
+        if (dressing?.hose) baker.lay(floor, area, window.YardModels.lying(dressing), window.YardModels.lyingBoxes(dressing));
+        resize(); // a small map may want bigger pixels to fill the screen
         cache.clear();
-        if (state.theme === 'yard') prepareYard();
+        prepareSetting(state.theme);
       } else {
         for (const [run, was] of spoiled) floor.set(was, run * RUN);
       }
@@ -970,8 +955,8 @@
       markers = [];
       terrain = state.terrain;
       logs = state.logs;
+      flying = state.flying;
       sites = [];
-      landed.length = 0;
       noises.length = 0;
       litter = [];
       holes.clear();
@@ -1054,13 +1039,12 @@
 
     function scorch(x, z) {
       const px = toX(x), py = toY(z);
-      land.need(px - 23, py - 17, px + 23, py + 18);
       for (let dy = -17; dy <= 17; dy++) {
         const y = py + dy;
-        if (y < 0 || y >= mapH) continue;
         const half = Math.floor(22 * Math.sqrt(1 - (dy / 17) ** 2) * (0.8 + Math.random() * 0.3));
-        for (let i = Math.max(0, px - half); i < Math.min(mapW, px + half); i++) {
-          if (!wetAt(i / PPT, y / (PPT * SIN))) stain(y * mapW + i, DARKEN[floor[y * mapW + i]]); // water does not scorch
+        for (let x = px - half; x < px + half; x++) {
+          const at = floorAt(x, y);
+          if (at >= 0 && !wetAt(x / PPT, y / (PPT * SIN))) stain(at, DARKEN[floor[at]]); // water does not scorch
         }
       }
     }
@@ -1094,6 +1078,7 @@
     }
 
     function onEvent(e) {
+      light.hear(e);
       if (e.type === 'windup' || e.type === 'load') {
         const v = units.get(e.id);
         if (v) v.engaged = 2.5;
@@ -1153,8 +1138,10 @@
         v.corpse = casualties.down(v.unit, facingOf(v.unit), e.blast, e.from);
         if (e.blast) debris(v.unit.x, v.unit.z, COLORS[e.team], 6, 4);
       } else if (e.type === 'shatter') {
-        for (const piece of Models.shards(e.prop, e.i, layout)) burst(piece, e, 1.3);
+        for (const piece of Models.shards(e.prop, e.i, layout)) if (piece.kind !== 'log') burst(piece, e, 1.3);
         for (const i of e.cells || [e.i]) setProp(i, null); // a big thing covers several
+      } else if (e.type === 'scenery') { // put down or taken away by a mission
+        for (const [i, type] of e.cells) setProp(i, type);
       } else if (e.type === 'wrecked') {
         // It flies apart into its own pieces.
         const team = e.team === 'tan' ? 'tan' : 'green';
@@ -1169,8 +1156,9 @@
         rides.delete(e.id);
       } else if (e.type === 'sunk') {
         litter = litter.filter((g) => Math.floor(g.z) * W + Math.floor(g.x) !== e.i);
-        for (const piece of Models.shards('bridge', e.i, layout)) burst(piece, e, 0.7);
         for (let k = 0; k < 6; k++) splash((e.i % W) + Math.random(), Math.floor(e.i / W) + Math.random());
+      } else if (e.type === 'splash') {
+        splash(e.x, e.z);
       } else if (e.type === 'breach') {
         breach(e);
         holes.set(e.i, e.blown);
@@ -1215,6 +1203,7 @@
       }
       rockets = state.rockets;
       logs = state.logs;
+      flying = state.flying;
       sites = state.units.filter((u) => u.alive && u.order === 'build').flatMap((u) => u.sites);
       const after = []; // things to add once the list has been gone through
       particles = particles.filter((p) => {
@@ -1292,21 +1281,30 @@
       }
     }
 
-    // Darkens as it goes, so only the shadowed pixels are visited. The mask, cleared
-    // before each lot, keeps overlapping shadows from darkening twice.
-    const castShadow = (at) => {
-      if (shaded[at]) return;
-      shaded[at] = 1;
-      screen[at] = DARKEN[screen[at]];
-    };
-    const drawPixel = (at, color) => { screen[at] = color; };
+    // Shadows are soft, and overlapping ones darken the ground only once: first
+    // each pixel's depth is found, from [sprite, x, y] spots, then it is darkened.
+    function castShadows(spots) {
+      for (const [layer, x, y] of spots) {
+        if (layer) each(light.soften(layer), x, y, (at, depth) => { if (depth > shaded[at]) shaded[at] = depth; });
+      }
+      for (const [layer, x, y] of spots) {
+        if (!layer) continue;
+        each(light.soften(layer), x, y, (at) => {
+          if (!shaded[at]) return;
+          screen[at] = light.shadows[shaded[at]][screen[at]];
+          shaded[at] = 0;
+        });
+      }
+    }
+    let toy = 0; // 1 while what is being drawn is a toy
+    const drawPixel = (at, color) => { screen[at] = color; toys[at] = toy; };
 
     function drawGround() {
       screen.fill(0);
-      land.need(cx, cy, cx + canvas.width, cy + canvas.height);
-      const x0 = Math.max(0, cx), x1 = Math.min(mapW, cx + canvas.width);
-      for (let y = Math.max(0, cy); y < Math.min(mapH, cy + canvas.height); y++) {
-        screen.set(floor.subarray(y * mapW + x0, y * mapW + x1), (y - cy) * canvas.width + x0 - cx);
+      const x0 = Math.max(area.x, cx), x1 = Math.min(area.x + area.w, cx + canvas.width);
+      for (let y = Math.max(area.y, cy); y < Math.min(area.y + area.h, cy + canvas.height) && x1 > x0; y++) {
+        const from = floorAt(x0, y);
+        screen.set(floor.subarray(from, from + x1 - x0), (y - cy) * canvas.width + x0 - cx);
       }
     }
 
@@ -1326,8 +1324,7 @@
         }
       }
       if (!tiles.length) return;
-      shaded.fill(0);
-      for (const [sprite, x, y] of tiles) each(sprite.shadow, x, y, castShadow);
+      castShadows(tiles.map(([sprite, x, y]) => [sprite.shadow, x, y]));
       for (const [sprite, x, y] of tiles) each(sprite.body, x, y, drawPixel);
     }
 
@@ -1416,6 +1413,7 @@
       if (still && where === drawnAt) return;
       drawnAt = where;
       drawGround();
+      light.water(screen, canvas.width, canvas.height, cx, cy, terrain);
       drawBridges();
 
       const seen = (x, y) => x > cx - 140 && x < cx + canvas.width + 140 && y > cy - 80 && y < cy + canvas.height + 140;
@@ -1433,6 +1431,7 @@
           if (!seen(image.x, image.y)) continue;
           if (image.height !== undefined) disc(image.x, image.y, 6, ink(0x0a0805), 0.45);
           else if (wetAt(v.corpse.x, v.corpse.z)) Object.assign(image, { sink: 5, shadow: null });
+          image.toy = true;
           scene.push(image);
           continue;
         }
@@ -1456,7 +1455,7 @@
           const [mx, my] = image.mouth[image.mouth.length >> 1];
           v.muzzle = [v.x + mx, v.y + (image.sink || 0) + my];
         }
-        v.image = { x: v.x, y: v.y, view: v, ...image };
+        v.image = { x: v.x, y: v.y, view: v, toy: true, ...image };
         scene.push(v.image);
         if (v.unit.kind === 'leader') leader = v;
       }
@@ -1468,15 +1467,24 @@
 
       // Loose logs waiting to be collected, and gear that men have lost.
       const lift = Math.round((LIFT - 0.1) * PPT * COS);
-      const lying = (thing, sprite) => {
+      const lying = (thing, sprite, toy) => {
         const x = toX(thing.x), y = toY(thing.z);
-        if (sprite) scene.push({ x, y, shadow: { ...sprite, x: sprite.x + 2, y: sprite.y + lift + 2 }, layers: [[sprite, 0, lift]] });
+        if (sprite) scene.push({ x, y, toy, shadow: { ...sprite, x: sprite.x + 2, y: sprite.y + lift + 2 }, layers: [[sprite, 0, lift]] });
       };
       for (const log of logs) if (seen(toX(log.x), toY(log.z))) lying(log, looseSprite('log', yawOf(log.yaw), 0));
+      for (const p of flying) {
+        if (p.wait > 0 || !seen(toX(p.x), toY(p.z))) continue;
+        const spin = ((Math.floor(p.spin) % SPINS) + SPINS) % SPINS;
+        scene.push({
+          x: toX(p.x), y: toY(p.z),
+          layers: [[looseSprite('log', yawOf(p.yaw), spin), 0, -Math.round((p.y - LIFT) * PPT * COS)]],
+        });
+        if (p.y > 0.3) disc(toX(p.x), toY(p.z), 3, ink(0x0a0805), 0.45);
+      }
       for (const gear of litter) {
         if (!seen(toX(gear.x), toY(gear.z))) continue;
-        if (gear.stand) scene.push({ x: toX(gear.x), y: toY(gear.z), shadow: gear.stand.shadow, layers: [[gear.stand.body, 0, 0]] });
-        else lying(gear, gear.image);
+        if (gear.stand) scene.push({ x: toX(gear.x), y: toY(gear.z), toy: true, shadow: gear.stand.shadow, layers: [[gear.stand.body, 0, 0]] });
+        else lying(gear, gear.image, true);
       }
       // What is thrown up out of a mortar pointing away from the camera is behind
       // its man.
@@ -1499,7 +1507,7 @@
         } else if (p.type === 'shard' && seen(toX(p.x), toY(p.z))) {
           const spin = ((Math.floor(p.spin) % SPINS) + SPINS) % SPINS;
           scene.push({
-            x: toX(p.x), y: toY(p.z),
+            x: toX(p.x), y: toY(p.z), toy: !!p.sprite,
             layers: [[p.sprite ? p.sprite(yawOf(p.yaw), spin) : looseSprite(p.kind, yawOf(p.yaw), spin), 0,
               -Math.round((p.y - LIFT) * PPT * COS)]],
           });
@@ -1515,9 +1523,7 @@
         if (seen(x, y)) scene.push({ x, y: y + (bearer ? 1 : 0), draw: () => flag(x, y - (bearer ? 14 : 0), m.team, !bearer) });
       }
 
-      // Overlapping shadows darken the ground only once.
-      shaded.fill(0);
-      for (const s of scene) each(s.shadow, s.x, s.y, castShadow);
+      castShadows(scene.map((s) => [s.shadow, s.x, s.y]));
 
       // Rings go round a man's base, far enough out that it never covers them.
       const around = (v) => (v.vehicle ? Math.round(v.vehicle.radius * PPT) + 13 : troops[v.unit.team].half + 3);
@@ -1577,14 +1583,16 @@
       }
 
       scene.sort((a, b) => a.y - b.y);
+      toys.fill(0);
       for (const s of scene) {
         if (s.draw) {
           s.draw();
           continue;
         }
+        toy = s.toy ? 1 : 0;
         // A man in the water sinks a little and is cut off at the surface.
         const sink = s.sink || 0, surface = s.sink ? (s.y + 1 - cy) * canvas.width : Infinity;
-        const paint = s.sink ? (at, color) => { if (at < surface) screen[at] = color; } : drawPixel;
+        const paint = s.sink ? (at, color) => { if (at < surface) drawPixel(at, color); } : drawPixel;
         const flash = () => {
           const at = (mouth) => mouth.map(([x, y]) => [s.x + x, s.y + sink + y]);
           if (s.mouth) muzzleFlash(dot, at(s.mouth), s.dir, s.age);
@@ -1600,6 +1608,7 @@
         if (!behind) flash();
         if (s.sink) ripple(s.x, s.y, true);
       }
+      toy = 0;
 
       for (const s of scene) {
         const u = s.ride ? s.ride.vehicle : s.view && s.view.unit;
@@ -1637,7 +1646,7 @@
         if (v) drawSight(v.x, v.y - 14, flash.kind);
       }
 
-      for (let i = 0; i < screen.length; i++) rgba[i] = SCREEN[screen[i]];
+      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys);
       ctx.putImageData(image, 0, 0);
     }
 
@@ -1688,8 +1697,9 @@
 
     // Sprites for use off the battlefield: pixels as [dx, dy, colour] from the
     // spot the thing stands on, and its shadow.
-    const spots = (layer) => [...layer.pix.keys()].filter((i) => layer.pix[i])
-      .map((i) => [(i % layer.w) + layer.x, Math.floor(i / layer.w) + layer.y, layer.pix[i]]);
+    // The noon sun can hide a shadow altogether.
+    const spots = (layer) => (layer ? [...layer.pix.keys()].filter((i) => layer.pix[i])
+      .map((i) => [(i % layer.w) + layer.x, Math.floor(i / layer.w) + layer.y, layer.pix[i]]) : []);
     const rgb = (index) => {
       const abgr = SCREEN[index];
       return ((abgr & 255) << 16) | (abgr & 0xff00) | ((abgr >> 16) & 255);
@@ -2050,7 +2060,7 @@
     function drawAll() {
       const teams = Object.keys(troops);
       prepareSoldiers(teams.flatMap((team) => ['rifle', 'rocket', 'grenade', 'mortar'].map((kind) => ({ team, kind }))));
-      prepareYard();
+      Object.keys(window.Kinds.SETTINGS).forEach(prepareSetting);
       prepareVehicles(teams.flatMap((team) => Object.keys(window.Vehicles.TYPES).map((kind) => ({ kind, team: team === 'tan' ? team : null }))));
       for (const set of Object.values(troops)) for (let dir = 0; dir < DIRS; dir++) set.planted(dir);
       for (let n = 0; n < 16; n++) {
@@ -2063,7 +2073,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   // Model rotation for each of 8 facings. The tilted camera flattens ground

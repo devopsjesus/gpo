@@ -1,13 +1,18 @@
 // Study only: the /exp/ copy of the game (tools/publish.py --exp) loads this
-// before main.js, to walk about mission 1's yard with no tan army and try the
-// rescue from the watering can. The game's own code is as it is; this changes
-// what it is handed, and gives orders as a player would.
+// before main.js, to play campaign mission 1 as it stands: fog of war, the tan
+// army, the rescue from the watering can and the ambush from the dog house. The
+// game's own code is as it is; this changes what it is handed, and gives orders
+// as a player would.
 (function () {
   window.Mission1.install();
   const level = window.Mission1.level();
-  window.Sim.generate = () => structuredClone(level);
+  const { Sim, Fog } = window;
+  Sim.generate = () => structuredClone(level);
+  // The study's things are dressing on the yard, which a painted map goes without.
+  const create = Sim.createState;
+  Sim.createState = (...args) => Object.assign(create(...args), { painted: false });
   window.Missions.setup = () => {};
-  window.Missions.LIST[0].title = 'Drag to look around';
+  window.Missions.LIST[0].title = 'Get your kite back';
   // The minimap shades whatever is in the way as a house, which for things this
   // big would be great bright blocks.
   const css = window.View.css;
@@ -16,15 +21,17 @@
     localStorage.setItem('go-play-outside-exp-intro-2-started', '1');
   } catch (e) { /* storage may be blocked: the intro then shows */ }
 
-  const { CAN, FORK } = window.Mission1;
-  const W = window.Sim.W;
+  const { CAN, FORK, TAN, AMBUSH } = window.Mission1;
+  const W = Sim.W;
   const forkCell = FORK.z * W + FORK.x, leanCell = CAN.z * W + CAN.x + 5;
   const fork = { x: FORK.x + 5.5, z: FORK.z + 1 }, can = CAN;
   const byFork = { x: fork.x, z: fork.z + 2.5 }, byCan = { x: CAN.x + 9.5, z: CAN.z + 3 };
   const near = (a, b, far) => Math.hypot(a.x - b.x, a.z - b.z) < far;
+  const green = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
 
   // What has happened: 'stuck', 'fetching' the fork, 'carrying' it, or 'out'.
   let battle = null, step = 'stuck', heard = false, held = null, climbed = 0, next = 0, trapped = [];
+  let pests = [], ambushed = false;
 
   function say(text) {
     const log = document.getElementById('log'), line = document.createElement('div');
@@ -66,16 +73,10 @@
     return true;
   }
 
-  // The first call waits for a touch, before which a phone plays no sound.
-  let touched = false, opened = false;
-  function open() {
-    if (!opened && touched && window.game.mode === 'play') opened = call('stuck', 'lean');
-  }
-
   function march(state, to) {
-    const men = state.units.filter((u) => u.alive && u.team === 'green' && u.kind !== 'leader' && u.order !== 'held');
-    window.Sim.moveLeader(state, to);
-    window.Sim.command(state, 'follow', null, men.map((u) => u.id));
+    const men = green(state).filter((u) => u.kind !== 'leader');
+    Sim.moveLeader(state, to);
+    Sim.command(state, 'follow', null, men.map((u) => u.id));
   }
 
   // Puts scenery up, or with no type puts back what the level has there.
@@ -90,30 +91,73 @@
     show(state, view, held, 'forkheld');
   }
 
+  // The tan men round the can shoot at it, which hurts nobody inside, until they
+  // have somebody else to think about.
+  function pester(state, leader) {
+    for (const pest of pests) {
+      const u = pest.unit;
+      if (!u.alive || u.moving || state.time < pest.next || green(state).some((g) => near(g, u, 10.5))) continue;
+      pest.next = state.time + 1 + Math.random() * 2;
+      const tx = can.x + (Math.random() - 0.5) * 4, tz = can.z + 2;
+      u.facing = Math.atan2(tx - u.x, tz - u.z);
+      if (near(leader, u, 18)) state.events.push({ type: 'shot', id: u.id, x: u.x, z: u.z, hit: true, tx, tz });
+    }
+  }
+
+  function ambush(state, view) {
+    if (ambushed || !green(state).some((g) => near(g, AMBUSH.door, AMBUSH.near))) return;
+    ambushed = true;
+    for (const [x, z] of AMBUSH.men) {
+      const unit = Sim.addUnit(state, 'tan', 'rifle', x, z);
+      Object.assign(unit, { order: 'hunt', raider: true, facing: 0, goal: { x: AMBUSH.door.x, z: AMBUSH.door.z + 6 } });
+      view.addUnit(unit);
+    }
+    say('"Look out! Tan in the dog house!"');
+  }
+
+  function reset(state, view) {
+    battle = state;
+    step = 'stuck';
+    heard = false;
+    ambushed = false;
+    held = null;
+    climbed = 0;
+    Fog.reset();
+    Fog.stands(window.Mission1.TALL);
+    const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
+    // The sandbox guards and the men at the can walk no beat: they stay where
+    // they are until they see one of ours.
+    for (const unit of posted([...TAN.sandbox, ...TAN.harass])) unit.rest = 1e9;
+    pests = posted(TAN.harass).map((unit) => ({ unit, next: 0 }));
+    show(state, view, forkCell, 'forkdown');
+    trapped = window.Mission1.stuck().map(({ x, z }) => {
+      const unit = Sim.addUnit(state, 'green', 'rifle', x, z);
+      unit.order = 'held';
+      view.addUnit(unit);
+      return unit;
+    });
+    talking.splice(0).forEach((source) => source.stop());
+    quiet = 0;
+  }
+
+  function fog(state, view) {
+    Fog.look(state);
+    Fog.hide(state, view);
+    Fog.cover(view);
+    Fog.coverMap(document.getElementById('minimap'), state, view);
+    if (!document.getElementById('bigMap').hidden) Fog.coverMap(document.getElementById('bigMapCanvas'), state, view);
+  }
+
   function tick() {
     requestAnimationFrame(tick);
     const { state, view } = window.game;
-    if (state !== battle) { // a new battle, or a restart
-      battle = state;
-      step = 'stuck';
-      heard = false;
-      held = null;
-      climbed = 0;
-      show(state, view, forkCell, 'forkdown');
-      trapped = window.Mission1.stuck().map(({ x, z }) => {
-        const unit = window.Sim.addUnit(state, 'green', 'rifle', x, z);
-        unit.order = 'held';
-        view.addUnit(unit);
-        return unit;
-      });
-      talking.splice(0).forEach((source) => source.stop());
-      quiet = 0;
-      opened = false;
-    }
-    if (window.game.mode !== 'play') return;
-    open();
-    const leader = window.Sim.leaderOf(state);
-    if (step === 'stuck' && !heard && near(leader, byCan, 9)) {
+    if (state !== battle) reset(state, view); // a new battle, or a restart
+    fog(state, view);
+    if (window.game.mode !== 'play' || state.over) return;
+    const leader = Sim.leaderOf(state);
+    pester(state, leader);
+    ambush(state, view);
+    if (step === 'stuck' && !heard && near(leader, can, 14)) {
       heard = call('stuck', 'lean');
     } else if (step === 'fetching' && near(leader, byFork, 3)) {
       step = 'carrying';
@@ -134,7 +178,7 @@
       const unit = trapped[climbed++];
       next = state.time + 0.9;
       Object.assign(unit, { x: byCan.x + 0.6, z: CAN.z - 1 + climbed * 1.4, order: 'follow', path: [] });
-      window.Sim.command(state, 'follow', null, [unit.id]);
+      Sim.command(state, 'follow', null, [unit.id]);
       if (climbed === trapped.length) say('"We\'re out! Thanks!" Three riflemen join you.');
     }
   }
@@ -143,7 +187,7 @@
   // handlers, so that the order given here is the one that stands.
   function tapped(x, y) {
     const { state, view } = window.game, spot = view.pick(x, y);
-    if (!spot || window.game.mode !== 'play') return;
+    if (!spot || window.game.mode !== 'play' || !Fog.seen(spot.x, spot.z)) return;
     if ((step === 'stuck' || step === 'fetching') && Math.abs(spot.x - fork.x) < 5.5 && Math.abs(spot.z - fork.z) < 2.5) {
       step = 'fetching';
       say('Grab that garden fork!');
@@ -156,11 +200,8 @@
 
   window.addEventListener('load', () => {
     let down = null;
-    const wake = () => {
-      radio?.resume();
-      touched = true;
-      open();
-    };
+    // A phone plays no sound until it is touched.
+    const wake = () => radio?.resume();
     window.addEventListener('pointerup', wake);
     window.addEventListener('touchend', wake);
     window.addEventListener('pointerdown', (e) => {

@@ -3,10 +3,10 @@
 // soldier.
 (function (root) {
   const LIST = [
-    { id: 'rout', name: 'Clear out', title: 'Clear the tabletop', brief: 'Lead the green patrol across the tabletop and knock over every tan soldier.' },
+    { id: 'rout', name: 'Clear out', title: 'Clear the tabletop', brief: 'Cross the tabletop and knock out every tan soldier and vehicle.' },
     { id: 'flag', name: 'Flag', title: 'Capture the flag', brief: 'Take the tan flag from their camp and carry it back to yours. If its carrier falls, send another man for it.' },
     { id: 'rescue', name: 'Rescue', title: 'Rescue', brief: 'One of your men is held in the tan camp. Reach him, then bring him home to your flag, still standing.' },
-    { id: 'hold', name: 'Hold', title: 'Hold the fort', brief: 'Hold three minutes or beat four raids, from any side. Lose if three of five buildings fall.' },
+    { id: 'hold', name: 'Hold', title: 'Hold the fort', brief: 'Two more bazooka men join you. Hold three minutes or beat four raids. Lose if three of five buildings fall.' },
   ];
   const TOUCH = 1.2, HOME = 1.8;
   // Holding the fort: how long to last, how near the fort a man guards it, and
@@ -18,10 +18,10 @@
   // Raiding parties: when each sets out, from where, who is in it and what
   // armour comes too. The bazooka men are after the buildings.
   const WAVES = [
-    [10, 'camp', ['rifle', 'rifle', 'rocket']],
-    [45, 'flank', ['rifle', 'rifle', 'rifle', 'rocket']],
-    [85, 'other', ['rifle', 'rifle', 'rifle', 'grenade', 'rifle', 'rifle'], 'halftrack'],
-    [125, 'rear', ['rifle', 'rifle', 'rifle', 'rocket', 'rifle', 'grenade'], 'tank'],
+    [10, 'camp', ['rifle', 'rocket']],
+    [45, 'flank', ['rifle', 'rifle', 'rocket']],
+    [85, 'other', ['rifle', 'rifle', 'grenade', 'rifle'], 'halftrack'],
+    [125, 'rear', ['rifle', 'rifle', 'rocket', 'grenade'], 'tank'],
   ];
   const ARMOUR = { halftrack: 'A half-track', tank: 'A tank' };
 
@@ -131,46 +131,47 @@
     return true;
   }
 
-  // Takes the tan flag to home. True once it is there.
-  function carryFlag(state, mission, dt) {
-    if (!mission.carrier) {
+  // Takes the tan flag to `home`. `holder` keeps where the flag is and who has
+  // it. True once it is there.
+  function carryFlag(state, holder, home, dt) {
+    if (!holder.carrier) {
       // A vehicle standing on it keeps men off, so reaching its side will do.
-      const over = state.vehicles.find((v) => dist(v, mission.flag) < v.radius + 0.2);
-      const taker = green(state).find((u) => dist(u, mission.flag) < TOUCH + (over ? over.radius : 0));
+      const over = state.vehicles.find((v) => dist(v, holder.flag) < v.radius + 0.2);
+      const taker = green(state).find((u) => dist(u, holder.flag) < TOUCH + (over ? over.radius : 0));
       if (!taker) return false;
-      mission.carrier = taker.id;
-      mission.alarm = 0;
+      holder.carrier = taker.id;
+      holder.alarm = 0;
       radio(state, 'You have their flag! Get it home.');
     }
-    const man = state.units.find((u) => u.id === mission.carrier);
-    mission.flag = { x: man.x, z: man.z };
+    const man = state.units.find((u) => u.id === holder.carrier);
+    holder.flag = { x: man.x, z: man.z };
     if (!man.alive) {
-      mission.carrier = null;
+      holder.carrier = null;
       radio(state, 'The flag is down. Send a man for it.');
       return false;
     }
-    mission.alarm -= dt;
-    if (mission.alarm <= 0) {
-      mission.alarm = 1;
+    holder.alarm -= dt;
+    if (holder.alarm <= 0) {
+      holder.alarm = 1;
       chase(state, man, 18);
     }
-    return dist(man, mission.home) < HOME;
+    return dist(man, home) < HOME;
   }
 
-  const flagWords = (mission) => (mission.carrier ? 'Carry it home'
-    : dist(mission.flag, mission.flagAt) < 0.1 ? 'Take their flag' : 'Pick up their flag');
+  const flagWords = (holder) => (holder.carrier ? 'Carry it home'
+    : dist(holder.flag, holder.flagAt) < 0.1 ? 'Take their flag' : 'Pick up their flag');
 
-  // Holds a green man captive at `spot`.
-  function takeCaptive(state, mission, spot) {
+  // Holds a green man captive at `spot`; `holder` keeps which.
+  function takeCaptive(state, holder, spot) {
     const man = root.Sim.addUnit(state, 'green', 'rifle', spot.x, spot.z);
     man.order = 'held';
-    mission.captive = man.id;
+    holder.captive = man.id;
   }
 
-  // Frees the captive and brings him home. True once he is; if he falls, the
-  // battle is lost.
-  function bringHome(state, mission) {
-    const man = state.units.find((u) => u.id === mission.captive);
+  // Frees the captive and brings him to `home`. True once he is there; if he
+  // falls, the battle is lost.
+  function bringHome(state, holder, home) {
+    const man = state.units.find((u) => u.id === holder.captive);
     if (man.order === 'held') {
       if (!green(state).some((u) => dist(u, man) < TOUCH + 0.3)) return false;
       man.order = 'follow';
@@ -185,11 +186,11 @@
     }
     // A man following in ranks stops short of the flag, so arriving with him
     // counts too.
-    const together = man.order === 'follow' && dist(root.Sim.leaderOf(state), mission.home) < HOME && dist(man, mission.home) < 7;
-    return together || dist(man, mission.home) < HOME;
+    const together = man.order === 'follow' && dist(root.Sim.leaderOf(state), home) < HOME && dist(man, home) < 7;
+    return together || dist(man, home) < HOME;
   }
 
-  const captiveWords = (state, mission) => (state.units.find((u) => u.id === mission.captive).order === 'held'
+  const captiveWords = (state, holder) => (state.units.find((u) => u.id === holder.captive).order === 'held'
     ? 'Find your man' : 'Bring him home');
 
   const KINDS = {
@@ -201,7 +202,7 @@
         mission.alarm = 0;
       },
       step(state, mission, dt) {
-        if (carryFlag(state, mission, dt)) finish(state, 'win', 'Flag captured!');
+        if (carryFlag(state, mission, mission.home, dt)) finish(state, 'win', 'Flag captured!');
       },
       markers: (state, mission) => [{ type: 'flag', team: 'tan', carrier: mission.carrier, ...mission.flag }],
       // How the mission stands, a box to each thing: a few words, and how worried
@@ -211,10 +212,13 @@
 
     rescue: {
       setup(state, mission) {
+        // One man fewer stands over the captive, as their tank or half-track does.
+        const [guard] = tans(state).filter((u) => u.kind === 'rifle').sort((a, b) => dist(a, mission.camp) - dist(b, mission.camp));
+        if (guard) state.units.splice(state.units.indexOf(guard), 1);
         takeCaptive(state, mission, mission.camp);
       },
       step(state, mission) {
-        if (bringHome(state, mission)) finish(state, 'win', 'Rescued, all the way home!');
+        if (bringHome(state, mission, mission.home)) finish(state, 'win', 'Rescued, all the way home!');
       },
       markers: (state, mission) => [{ type: 'arrow', unit: mission.captive }],
       status: (state, mission) => [{ text: captiveWords(state, mission) }],
@@ -226,6 +230,11 @@
         state.units = state.units.filter((u) => u.team !== 'tan');
         state.vehicles = state.vehicles.filter((v) => v.team !== 'tan');
         state.hadEnemies = false;
+        // Two more bazooka men join the patrol, against the armour to come.
+        for (const dz of [-1, 1]) {
+          const spot = Sim.nearestWalkable(state, home.x, home.z + dz, true);
+          Sim.addUnit(state, 'green', 'rocket', spot.x, spot.z);
+        }
         const side = mission.camp.x >= home.x ? 1 : -1;
         // The patrol starts posted toward the raiders, with the leader at the back.
         const posts = [[-1, 0], [3, -2], [3, 2], [3, 0], [2, -3], [2, 3], [1, 1]];
@@ -347,23 +356,79 @@
   };
 
   // ---------- campaign missions, as data (levels.js) ----------
+  const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const cellOf = ([x, z]) => root.Sim.idx(x, z);
+
+  // Every man of a group is down, and no raid has any of it still to send.
+  const groupDown = (state, mission, group) => {
+    const coming = mission.triggers.some((t) => t.fired < (t.times || 1)
+      && t.do.some((action) => action.raid?.some((man) => man[3] === group)));
+    const men = state.units.filter((u) => u.group === group);
+    return !coming && men.length > 0 && men.every((u) => !u.alive);
+  };
+
   // What must be done: each goal judges itself every step, after its setup.
   const GOALS = {
     // Every tan soldier and crewed vehicle down.
     clear: {
       step: (state) => !tans(state).length && !state.vehicles.some((v) => v.alive && v.team === 'tan'),
-      words: (state) => `Tan ${tans(state).length}`,
+      words: (state) => `Tan ${tans(state).length + state.vehicles.filter((v) => v.alive && v.team === 'tan').length}`,
     },
-    // The thing at `at`, the corner holding its name, blown away.
+    // The men of `group` down, however many raids bring them.
+    down: {
+      step: (state, mission, goal) => groupDown(state, mission, goal.group),
+      words: (state, mission, goal) => goal.say || 'Beat the raids',
+    },
+    // The thing at `at`, the corner holding its name, blown away; or with
+    // `vehicle`, the tan one of that kind knocked out.
     destroy: {
       setup(state, mission, goal) {
-        goal.cell = root.Sim.idx(goal.at[0], goal.at[1]);
+        if (goal.vehicle) {
+          if (!state.vehicles.some((v) => v.team === 'tan' && v.kind === goal.vehicle)) throw new Error(`no tan ${goal.vehicle}`);
+          return;
+        }
+        goal.cell = cellOf(goal.at);
         goal.thing = state.props[goal.cell];
         if (!goal.thing || goal.thing === 'part') throw new Error(`nothing to destroy at ${goal.at}`);
       },
-      step: (state, mission, goal) => state.props[goal.cell] !== goal.thing,
-      words: (state, mission, goal) => `Blow up the ${goal.what || goal.thing}`,
-      marker: (goal) => ({ type: 'zone', team: 'tan', zone: HOME, x: goal.at[0] + 0.5, z: goal.at[1] + 0.5 }),
+      step: (state, mission, goal) => (goal.vehicle
+        ? !state.vehicles.some((v) => v.alive && v.team === 'tan' && v.kind === goal.vehicle)
+        : state.props[goal.cell] !== goal.thing),
+      words: (state, mission, goal) => `${goal.vehicle ? 'Knock out' : 'Blow up'} the ${goal.what || goal.vehicle || goal.thing}`,
+      marker: (goal) => (goal.vehicle ? null
+        : { type: 'zone', team: 'tan', zone: HOME, x: goal.at[0] + 0.5, z: goal.at[1] + 0.5 }),
+    },
+    // Lasting `seconds` from when this stage began.
+    survive: {
+      step(state, mission, goal) {
+        if (goal.until === undefined) goal.until = mission.clock + goal.seconds;
+        return mission.clock >= goal.until;
+      },
+      words: (state, mission, goal) => clock(Math.max(0, Math.ceil((goal.until ?? mission.clock + goal.seconds) - mission.clock))),
+    },
+    // Never met or unmet by itself, it goes beside another goal: lost once more
+    // than `most` of the `things` are destroyed, or the tan stand unopposed for
+    // `hold` seconds within `ground` [x, z, r].
+    protect: {
+      setup(state, mission, goal) {
+        goal.cells = (goal.things || []).map(cellOf);
+        goal.was = goal.cells.map((i) => state.props[i]);
+        if (goal.was.some((type) => !type || type === 'part')) throw new Error('nothing to protect there');
+        goal.taken = 0;
+      },
+      step(state, mission, goal, dt) {
+        const lost = goal.cells.filter((i, n) => state.props[i] !== goal.was[n]).length;
+        goal.standing = goal.cells.length - lost;
+        if (lost > (goal.most || 0)) finish(state, 'lose', goal.say || 'You lost what you were guarding.');
+        if (goal.ground) {
+          const [x, z, r] = goal.ground, inside = (u) => dist(u, { x, z }) < r;
+          goal.taken = tans(state).some(inside) && !green(state).some(inside) ? goal.taken + dt : 0;
+          if (goal.taken >= (goal.hold || CAPTURE)) finish(state, 'lose', goal.say || 'They overran you.');
+        }
+        return true;
+      },
+      words: (state, mission, goal) => (goal.cells.length ? `Base ${goal.standing ?? goal.cells.length}/${goal.cells.length}` : 'Hold your ground'),
+      marker: (goal) => (goal.ground ? { type: 'zone', team: 'green', zone: goal.ground[2], x: goal.ground[0], z: goal.ground[1] } : null),
     },
     // A green man within `r` of `at`, or with `leader` the leader, or with `all`
     // every man still standing.
@@ -379,50 +444,83 @@
     },
     flag: {
       setup(state, mission, goal) {
-        mission.flag = { x: goal.at[0], z: goal.at[1] };
-        Object.assign(mission, { flagAt: mission.flag, carrier: null, alarm: 0 });
+        goal.flag = { x: goal.at[0], z: goal.at[1] };
+        Object.assign(goal, { flagAt: goal.flag, carrier: null, alarm: 0 });
       },
       step(state, mission, goal, dt) {
-        goal.done = goal.done || carryFlag(state, mission, dt);
+        goal.done = goal.done || carryFlag(state, goal, mission.home, dt);
         return goal.done;
       },
-      words: (state, mission) => flagWords(mission),
-      marker: (goal, mission) => ({ type: 'flag', team: 'tan', carrier: mission.carrier, ...mission.flag }),
+      words: (state, mission, goal) => flagWords(goal),
+      marker: (goal) => ({ type: 'flag', team: 'tan', carrier: goal.carrier, ...goal.flag }),
     },
     // With `free`, met once he has been reached; else once he is home.
     rescue: {
-      setup: (state, mission, goal) => takeCaptive(state, mission, { x: goal.at[0], z: goal.at[1] }),
+      setup: (state, mission, goal) => takeCaptive(state, goal, { x: goal.at[0], z: goal.at[1] }),
       step(state, mission, goal) {
-        const home = bringHome(state, mission);
-        goal.done = goal.done || (goal.free ? state.units.find((u) => u.id === mission.captive).order !== 'held' : home);
+        const home = bringHome(state, goal, mission.home);
+        goal.done = goal.done || (goal.free ? state.units.find((u) => u.id === goal.captive).order !== 'held' : home);
         return goal.done;
       },
-      words: (state, mission) => captiveWords(state, mission),
-      marker: (goal, mission) => ({ type: 'arrow', unit: mission.captive }),
+      words: (state, mission, goal) => captiveWords(state, goal),
+      marker: (goal) => ({ type: 'arrow', unit: goal.captive }),
     },
   };
 
-  // When something happens along the way.
+  // When something happens along the way. A trigger's `when` needs all it names;
+  // `any` needs one of several.
+  const met = (state, mission, when) => Object.entries(when).every(([k, v]) => WHEN[k](state, mission, v));
   const WHEN = {
     time: (state, mission, seconds) => mission.clock >= seconds,
+    any: (state, mission, list) => list.some((when) => met(state, mission, when)),
+    // So long after the trigger of that name first fired.
+    after: (state, mission, [name, seconds]) => {
+      const first = mission.triggers.find((t) => t.name === name)?.at;
+      return first !== undefined && mission.clock >= first + seconds;
+    },
     near: (state, mission, [x, z, r]) => green(state).some((u) => dist(u, { x, z }) < r),
     seen: (state) => green(state).some((g) => tans(state).some((t) => dist(g, t) <= SEEN && root.Sim.canSee(state, g, t))),
     lost: (state, mission, n) => state.units.filter((u) => u.team === 'green' && !u.alive).length >= n,
+    down: (state, mission, group) => groupDown(state, mission, group),
+    gone: (state, mission, at) => !state.props[cellOf(at)],
     stage: (state, mission, n) => mission.stage >= n,
   };
-  const SEEN = 8;
+  const SEEN = 8, UNSEEN_REACH = 14;
+
+  const watched = (state, p) => green(state).some((g) => dist(g, p) <= SEEN && root.Sim.canSee(state, g, p));
+
+  // Where a raider comes on: at (x, z), or if a green man is looking there, the
+  // nearest ground he is not, from which there is a way to the leader.
+  function entrance(state, x, z) {
+    const Sim = root.Sim, at = Sim.nearestWalkable(state, x, z, true);
+    if (!watched(state, at)) return at;
+    const leader = Sim.leaderOf(state), spots = [];
+    for (let dz = -UNSEEN_REACH; dz <= UNSEEN_REACH; dz++) {
+      for (let dx = -UNSEEN_REACH; dx <= UNSEEN_REACH; dx++) spots.push({ x: Math.floor(x) + dx + 0.5, z: Math.floor(z) + dz + 0.5 });
+    }
+    spots.sort((a, b) => dist(a, at) - dist(b, at));
+    return spots.find((p) => {
+      if (!Sim.walkable(state, p.x, p.z) || state.terrain[Sim.idx(p.x, p.z)] === Sim.WATER || watched(state, p)) return false;
+      const path = Sim.findPath(state, leader, p);
+      return path.length > 0 && dist(path[path.length - 1], p) < 0.6;
+    }) || at;
+  }
 
   // And what then. `teach` is a tutorial step for the screen to show.
   const DO = {
     radio: (state, mission, text) => radio(state, text),
     // `point` is what to show: a spot, or a name the screen knows.
-    teach: (state, mission, { text, point }) => state.events.push({ type: 'teach', text,
-      point: Array.isArray(point) ? { x: point[0], z: point[1] } : point }),
+    teach(state, mission, { text, point }) {
+      if (!mission.tutorial) return;
+      state.events.push({ type: 'teach', text, point: Array.isArray(point) ? { x: point[0], z: point[1] } : point });
+    },
+    // Tan men, each [kind, x, z] and perhaps a group they belong to.
     raid(state, mission, men) {
-      for (const [kind, x, z] of men) {
-        const spot = root.Sim.nearestWalkable(state, x, z, true);
+      for (const [kind, x, z, group] of men) {
+        const spot = entrance(state, x, z);
         const unit = root.Sim.addUnit(state, 'tan', kind, spot.x, spot.z);
         unit.raider = true; // no beat to walk, and no falling back
+        if (group) unit.group = group;
         state.events.push({ type: 'arrive', unit });
       }
     },
@@ -433,12 +531,32 @@
         if (dist(u, { x, z }) <= r) Object.assign(u, { order: 'hunt', goal: { x: leader.x, z: leader.z }, repath: 0, dug: 0 });
       }
     },
+    // A green man of this `kind`, or an empty vehicle, at `at`.
+    give(state, mission, { kind, at: [x, z] }) {
+      if (root.Kinds.UNITS[kind].vehicle) {
+        const spot = root.Vehicles.room(state, kind, x, z, state.units.filter((u) => u.alive));
+        if (spot) state.events.push({ type: 'armour', vehicle: root.Vehicles.add(state, null, kind, spot.x, spot.z) });
+        return;
+      }
+      const spot = root.Sim.nearestWalkable(state, x, z, true);
+      const unit = root.Sim.addUnit(state, 'green', kind, spot.x, spot.z);
+      unit.recalled = true;
+      state.events.push({ type: 'arrive', unit });
+    },
+    // Scenery put down, `place` [type, x, z], or taken away, `clear` [x, z].
+    scenery(state, mission, { place, clear }) {
+      const Sim = root.Sim;
+      const cells = place ? Sim.place(state, cellOf([place[1], place[2]]), place[0]) || [] : Sim.remove(state, cellOf(clear));
+      state.events.push({ type: 'scenery', cells: cells.map((i) => [i, state.props[i]]) });
+    },
+    lose: (state, mission, text) => finish(state, 'lose', text),
   };
 
   function fire(state, mission, trigger) {
-    if (trigger.fired >= (trigger.times || 1)) return;
-    if (trigger.fired ? mission.clock < trigger.next : !Object.entries(trigger.when).every(([k, v]) => WHEN[k](state, mission, v))) return;
+    if (trigger.fired >= (trigger.times || 1) || (trigger.tutorial && !mission.tutorial)) return;
+    if (trigger.fired ? mission.clock < trigger.next : !met(state, mission, trigger.when)) return;
     trigger.fired++;
+    if (trigger.at === undefined) trigger.at = mission.clock;
     trigger.next = mission.clock + (trigger.every || 0);
     for (const action of trigger.do) for (const [k, v] of Object.entries(action)) DO[k](state, mission, v);
   }
@@ -470,16 +588,16 @@
 
   // Sets a battle up for a campaign mission, given as data: `goals` is a list of
   // steps, each a list of goals to be met together before the next; `triggers`
-  // fire along the way. Positions are in tiles.
-  function play(state, spec) {
+  // fire along the way. Positions are in tiles. Without `tutorial`, nothing is
+  // taught.
+  function play(state, spec, { tutorial = true } = {}) {
     const leader = root.Sim.leaderOf(state);
     const [x, z] = spec.home || [leader.x, leader.z];
     const mission = {
-      id: spec.id, kind: 'campaign', home: { x, z }, clock: 0, march: 0, stage: 0, verdict: spec.verdict,
+      id: spec.id, kind: 'campaign', home: { x, z }, clock: 0, march: 0, stage: 0, verdict: spec.verdict, tutorial,
       steps: spec.goals.map((step) => step.map((goal) => ({ ...goal }))),
       triggers: (spec.triggers || []).map((t) => ({ ...t, fired: 0, next: 0 })),
     };
-    mission.step = (s, dt) => KINDS.campaign.step(s, mission, dt);
     state.mission = mission;
     for (const goal of mission.steps.flat()) GOALS[goal.type].setup?.(state, mission, goal);
   }
@@ -490,21 +608,24 @@
     if (!kind) return;
     const leader = root.Sim.leaderOf(state);
     const home = clearing(state, leader.x + 1.5, leader.z);
-    const mission = { id, home, camp: campOf(state, home), clock: 0 };
-    mission.step = (s, dt) => kind.step(s, mission, dt);
+    const mission = { id, kind: id, home, camp: campOf(state, home), clock: 0 };
     state.mission = mission;
     kind.setup(state, mission);
   }
+
+  // Judges the battle after a step. The mission itself is plain data, and `kind`
+  // says which rules it goes by.
+  const step = (state, dt) => KINDS[state.mission.kind].step(state, state.mission, dt);
 
   // What to show on the board: mission objectives, flags, and arrows over men.
   function markers(state) {
     const { mission } = state;
     if (!mission) return [];
     if (mission.id === 'hold') return [{ type: 'zone', team: 'green', zone: HOME, ...mission.home }];
-    return [{ type: 'flag', team: 'green', zone: HOME, ...mission.home }, ...KINDS[mission.kind || mission.id].markers(state, mission)];
+    return [{ type: 'flag', team: 'green', zone: HOME, ...mission.home }, ...KINDS[mission.kind].markers(state, mission)];
   }
 
-  const status = (state) => (state.mission ? KINDS[state.mission.kind || state.mission.id].status(state, state.mission) : []);
+  const status = (state) => (state.mission ? KINDS[state.mission.kind].status(state, state.mission) : []);
 
-  root.Missions = { LIST, setup, play, markers, status };
+  root.Missions = { LIST, setup, play, step, markers, status };
 })(typeof window !== 'undefined' ? window : globalThis);
