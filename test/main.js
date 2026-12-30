@@ -196,7 +196,6 @@
     }
     campaign = null;
     load();
-    showManual(false);
     setMode('help');
   }
 
@@ -849,15 +848,15 @@
   }
   showPlace();
   $('choose').onclick = $('home').onclick = $('mainMenu').onclick = home;
-  $('helpButton').onclick = $('menuHelp').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
-  // The start screen keeps to the basics; Help shows everything.
-  function showManual(all) {
-    $('manual').hidden = !all;
-    $('basics').hidden = all;
-    $('help').classList.toggle('all', all);
-    $('more').textContent = all ? 'Basics' : 'All instructions';
-  }
-  $('more').onclick = () => showManual($('manual').hidden);
+  // Help opens over whatever is on screen, and holds the battle until shut.
+  const help = $('helpDialog');
+  help.addEventListener('keydown', (e) => e.stopPropagation()); // typing there does not drive the game
+  $('startHelp').onclick = $('helpButton').onclick = $('menuHelp').onclick = () => {
+    keys.clear();
+    help.showModal();
+    $('helpBody').scrollTop = 0;
+  };
+  $('helpClose').onclick = () => help.close();
   const kindButtons = [...$('kinds').querySelectorAll('button')];
   for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
@@ -973,7 +972,7 @@
       follow = false;
       view.pan(right * dt, up * dt);
     }
-    const held = frozen || story.reading;
+    const held = frozen || story.reading || $('helpDialog').open;
     if (mode === 'play') {
       pending = held ? 0 : pending + dt;
       while (pending >= 1 / 30) {

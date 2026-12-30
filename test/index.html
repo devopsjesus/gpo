@@ -60,21 +60,14 @@
   #result { width: min(490px, 86vw); } /* room for its buttons in one row */
   #result p { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   #help { width: min(990px, 96vw); padding: 12px 20px; }
-  #help ul { columns: 2 320px; column-gap: 30px; margin: 12px 0 2px; }
-  #help li { break-inside: avoid; margin-bottom: 4px; }
-  /* Titled boxes group the start screen: what to play, then how. */
+  /* Titled boxes group the start screen's choices. */
   #help fieldset { margin: 0; min-width: 0; padding: 2px 8px 6px; border: 2px groove var(--lit); text-align: left; }
   #help legend { padding: 0 4px; color: #bdb77c; text-transform: uppercase; }
-  #basics { display: flex; justify-content: center; gap: 12px; }
-  #basics ul { columns: 1; margin: 0; padding-left: 14px; }
-  #basics li { margin: 0; }
-  #basics li.more { list-style: none; }
   #title { width: fit-content; max-width: 100%; margin: 0 auto; }
   #logo { display: block; width: 944px; max-width: 100%; height: auto; image-rendering: pixelated; }
-  /* Whole-number sizes only; the full instructions need the room too. */
-  #help.all #logo { width: 472px; }
+  /* Whole-number sizes only. */
   @media (max-width: 1031px), (max-height: 699px) { #logo { width: 472px; } }
-  /* In short windows the start screen closes up, so the basics show without scrolling. */
+  /* In short windows the start screen closes up, so that it shows without scrolling. */
   @media (max-height: 599px) {
     #help { padding: 2px 12px; font-size: 11px; line-height: 1.15; }
     #help fieldset { padding: 0 6px 2px; }
@@ -132,7 +125,17 @@
   #objective .good { color: #9ccc50; }
   #objective .warn { color: #ffc83c; }
   #objective .danger { color: #ff3018; }
-  .overlay ul { text-align: left; padding-left: 18px; }
+  /* How to play, over most of the screen, with its X always in reach. */
+  #helpDialog { box-sizing: border-box; width: min(990px, 94vw); height: 92dvh; max-width: none; max-height: none; padding: 0;
+    flex-direction: column; background: #1f2416; color: inherit; border: 3px solid var(--lit); }
+  #helpDialog[open] { display: flex; }
+  #helpDialog::backdrop { background: rgb(0 0 0 / 70%); }
+  #helpHead { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 14px; border-bottom: 2px groove var(--lit); }
+  #helpClose { min-width: 44px; min-height: 44px; font-size: 20px; }
+  #helpBody { flex: 1; overflow-y: auto; outline: 0; }
+  #helpBody ul { margin: 0; padding: 8px 12px 0; list-style: none; columns: 2 250px; column-gap: 24px; font-size: 14px; line-height: 1.3; }
+  #helpBody li { break-inside: avoid; margin-bottom: 8px; }
+  #helpBody h2 { margin: 0 0 2px; font-size: 14px; color: #d4c868; text-transform: uppercase; }
   [hidden] { display: none !important; }
   body.reporting .overlay:not(#feedback) { display: none; }
   #feedback textarea { box-sizing: border-box; width: 100%; resize: none; padding: 6px; font: inherit; color: #e0dcae;
@@ -193,16 +196,13 @@
     #help, #feedback { top: 50%; max-height: calc(100% - 8px); }
 
     @media (max-width: 599px), (max-height: 500px) {
-      #logo, #help.all #logo, #loadingLogo { width: 314.67px; } /* twice size on a 3x screen */
-      @media (resolution: 2dppx) { #logo, #help.all #logo, #loadingLogo { width: 236px; } }
+      #logo, #loadingLogo { width: 314.67px; } /* twice size on a 3x screen */
+      @media (resolution: 2dppx) { #logo, #loadingLogo { width: 236px; } }
     }
-
-    /* The start screen is a box on the battlefield, not the width of the screen. */
-    #help.all { width: min(990px, 96vw); }
 
     /* Held upright: the panel stacks in rows, with the kinds of man at the very bottom. */
     @media (orientation: portrait) and (max-width: 599px) {
-      #help:not(.all) { width: min(344px, 100% - 24px); padding: 10px 6px; }
+      #help { width: min(344px, 100% - 24px); padding: 10px 6px; }
       #help #go { gap: 6px; }
       #help #go button { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
       #help #start { padding-left: 18px; padding-right: 18px; }
@@ -293,7 +293,7 @@
         #help #battlefield { gap: 8px; }
       }
       /* The logo a size up: three times on a 3x screen, twice on a 2x one with the height. */
-      #help:not(.all) { width: min(530px, 96vw); padding: 1px 8px; }
+      #help { width: min(530px, 96vw); padding: 1px 8px; }
       #logo, #loadingLogo { width: 472px; }
       @media (resolution: 2dppx) and (max-height: 349px) { #logo, #loadingLogo { width: 236px; } }
     }
@@ -366,50 +366,7 @@
     <fieldset><legend>Battlefield</legend><div id="battlefield"><div id="places"></div><button id="shuffle">New map</button></div></fieldset>
   </div>
   <p id="brief"></p>
-  <p id="go"><button id="start" class="on">Start</button> <button id="campaignButton" title="Day 1: get my kite back">Campaign</button> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="more">All instructions</button></p>
-  <div id="basics">
-    <fieldset><legend>Select</legend>
-      <ul>
-        <li><kbd class="mouse">Click</kbd><kbd class="touch">Tap</kbd> soldiers</li>
-        <li><kbd>Hold, then drag</kbd> several</li>
-        <li><kbd>Bottom buttons</kbd> all of a kind</li>
-        <li><kbd class="mouse">Click again</kbd><kbd class="touch">Tap again</kbd> let go</li>
-        <li class="touch install"><kbd>Full screen:</kbd> Add to Home Screen</li>
-      </ul>
-    </fieldset>
-    <fieldset><legend>Orders</legend>
-      <ul>
-        <li><kbd class="mouse">Click</kbd><kbd class="touch">Tap</kbd> move or attack<span class="mouse"> · <kbd>Drag</kbd> look</span></li>
-        <li class="mouse"><kbd>1</kbd> follow · <kbd>2</kbd> attack · <kbd>3</kbd> hold</li>
-        <li class="touch"><kbd>Drag</kbd> look around</li>
-        <li class="touch"><kbd>Pinch</kbd> zoom</li>
-        <li><kbd>Bazooka, mortar, grenade:</kbd></li>
-        <li class="more"><span class="mouse">click</span><span class="touch">tap</span> scenery to blow it up</li>
-      </ul>
-    </fieldset>
-  </div>
-  <ul id="manual" hidden>
-    <li><b class="mouse">Click</b><b class="touch">Tap</b> the ground to move your leader (yellow ring).</li>
-    <li class="mouse"><b>Click a soldier</b> to select him (white ring); then click the ground to send him on his own. To box several, hold the button still until a ring shows, then drag (or <kbd>Shift</kbd>-drag, which adds). Double-click a man to select all of his kind on screen. The buttons along the bottom pick all of a kind, wherever they are, and each kind of vehicle with a crew; All takes men and vehicles alike. <kbd>Shift</kbd>-click adds or drops one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Click a picked man or lit button again, right-click or <kbd>Esc</kbd> to let go.</li>
-    <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The buttons along the bottom pick all of a kind, wherever they are, and each kind of vehicle with a crew; All takes men and vehicles alike. Double-tap a man for those of his kind on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
-    <li><b><span class="mouse">Click</span><span class="touch">Tap</span> an enemy</b> to attack him. Men who can already hit him (red sight) fire without leaving their spot; the rest (amber sight) move up only until they can.<span class="touch"> A near miss still counts.</span></li>
-    <li><b>Men on the move stop to fight</b> the first enemy they can hit, and go on once he is down. <span class="mouse">Click</span><span class="touch">Tap</span> the ground again to push on or pull them back. <span class="mouse">Double-click</span><span class="touch">Double-tap</span> it and they run there without stopping. A jeep never stops. Your squad moves up to join your leader's fight, and followers go after whoever hits a friend nearby.</li>
-    <li><b>Blow things up:</b> with a bazooka man, mortar man or grenadier selected, <span class="mouse">click</span><span class="touch">tap</span> a building, wall, tree or rock. Shoot out enough of a building's walls and it falls; grenades take smaller bites than rockets and mortar rounds. With him selected, <span class="mouse">press <kbd>2</kbd> and click</span><span class="touch">tap Attack and then</span> a bridge to blow it.</li>
-    <li><b>Mortar man:</b> he lobs rounds a long way, high over walls, but reloads slowly and cannot hit anything close. He must stop and plant the mortar before he fires, takes a moment to pick it up again, and cannot fire on the move. Ordered onto an enemy who is too close, he backs off first.</li>
-    <li><b>Bridges:</b> water can be waded, slowly. Walk over loose logs to collect them. With enough to span the stream (16), men sent across lay a bridge and wait for it, unless there is one close enough to use.<span class="mouse"> To lay one section by hand, press <kbd>4</kbd> and click water beside a bank (8 logs).</span></li>
-    <li class="mouse"><kbd>1</kbd> follow, <kbd>2</kbd> then click to attack, <kbd>3</kbd> hold. With nobody selected, <kbd>2</kbd> sends the whole squad.</li>
-    <li class="touch">Follow, Attack and then a tap, or Hold. With nobody selected, Attack sends the whole squad. Tap the button again to call the order off.</li>
-    <li>Soldiers fire on their own. Sandbags, rocks and log walls give cover; rockets, mortar rounds and grenades blow scenery apart. Grenadiers lob over walls.</li>
-    <li>Riflemen who stay put get down, kneeling behind cover or lying flat in the open, and are harder to hit.</li>
-    <li class="mouse">Drag the battlefield, or use <kbd>WASD</kbd>, arrows or the minimap, to look around, and the view stays there. <kbd>C</kbd> goes back to following your leader. To zoom, pinch, swipe with two fingers or roll the wheel.</li>
-    <li class="touch">Drag the battlefield with one finger, or tap or drag on the minimap, to look around, and the view stays there. Held sideways, a tap on the minimap opens a big one, with a way back to the leader. Pinch to zoom.</li>
-    <li>On the minimap the leader is a yellow diamond and picked men are ringed in white. Red corners show where your men are being hit. With <span class="mouse">an attack armed (<kbd>2</kbd>), click</span><span class="touch">Attack armed, tap</span> the minimap to send them there.</li>
-    <li class="mouse"><kbd>B</kbd> build your own battle, <kbd>Space</kbd> pause, <kbd>R</kbd> restart, <kbd>M</kbd> mute. <kbd>P</kbd> stops the battle while you give orders. Menu pauses too. Main menu, there and in the editor, goes back to the start screen. In the editor dragging moves the map: click to place, or hold until the ring shows and drag to paint (<kbd>Shift</kbd>-drag paints at once).</li>
-    <li class="touch">Build, in Menu, makes your own battle. There too one finger drags the map: tap to place, or hold until the ring shows and drag to paint. Main menu, at the top, goes back to the start screen. Menu pauses, and also restarts, goes back to the main menu, shows this help or turns the sound off.</li>
-    <li>Every visit gets a new battlefield. The start screen and the pause menu can play the intro movie again.</li>
-    <li><b>Vehicles:</b> <span class="mouse">click</span><span class="touch">tap</span> an empty one and your picked men climb in; with nobody picked, the leader and those nearest. <span class="mouse">Click</span><span class="touch">Tap</span> the ground to drive, an enemy to attack, <span class="mouse"><kbd>5</kbd></span><span class="touch">Get out</span> to get out. Everyone in a jeep shoots from it (heavy weapons only when it stands), the half-track has a machine gun and the tank a big gun, and it crushes what is low. A vehicle not told to hold goes after whoever hits your side nearby. Bullets bounce off armour.</li>
-    <li>Fight in the open field or the backyard, where the flower pots are bigger than your men. Pick one on the start screen.</li>
-  </ul>
+  <p id="go"><button id="start" class="on">Start</button> <button id="campaignButton" title="Day 1: get my kite back">Campaign</button> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="startHelp">Help</button></p>
 </div>
 <div class="overlay" id="paused">
   <h1>PAUSED</h1>
@@ -425,6 +382,33 @@
   <h1 id="resultText"></h1>
   <p><button id="again" class="on">Play again</button> <button id="fresh">New map</button> <button id="choose">Main menu</button> <button id="rebuild">Edit battlefield</button></p>
 </div>
+
+<dialog id="helpDialog" aria-labelledby="helpTitle">
+  <div id="helpHead"><h1 id="helpTitle">HOW TO PLAY</h1><button id="helpClose" aria-label="Close">&#10005;</button></div>
+  <div id="helpBody" tabindex="-1" autofocus><ul>
+    <li><h2>Move</h2>
+      <span class="mouse">Click</span><span class="touch">Tap</span> the ground: the squad follows your leader (yellow ring). Twice to run.</li>
+    <li><h2>Pick men</h2>
+      <span class="mouse">Click</span><span class="touch">Tap</span> a man; again to let go.<br>
+      Hold, then drag: several.<br>
+      Bottom buttons: all of a kind.</li>
+    <li><h2>Fight</h2>
+      <span class="mouse">Click</span><span class="touch">Tap</span> an enemy to attack.<br>
+      Follow, Attack, Hold: picked men, or all.<br>
+      Under fire, men get pinned: use cover.<br>
+      Bazooka, grenade, mortar: <span class="mouse">click</span><span class="touch">tap</span> scenery to blow it up.</li>
+    <li><h2>Look</h2>
+      Drag, or <span class="mouse">click</span><span class="touch">tap</span> the small map. <span class="mouse">Wheel</span><span class="touch">Pinch</span> to zoom.</li>
+    <li><h2>Vehicles and water</h2>
+      <span class="mouse">Click</span><span class="touch">Tap</span> a vehicle to get in; Get out to leave.<br>
+      Walk over logs: 16 bridge a stream.</li>
+    <li class="mouse"><h2>Keys</h2>
+      <kbd>1</kbd> follow <kbd>2</kbd> attack <kbd>3</kbd> hold <kbd>4</kbd> bridge <kbd>5</kbd> get out<br>
+      <kbd>WASD</kbd> look <kbd>C</kbd> back to leader <kbd>Esc</kbd> let go<br>
+      <kbd>P</kbd> give orders <kbd>Space</kbd> menu <kbd>R</kbd> restart <kbd>B</kbd> build <kbd>M</kbd> mute</li>
+    <li class="touch install"><h2>Full screen</h2>Add the game to your Home Screen.</li>
+  </ul></div>
+</dialog>
 
 <dialog id="introMovie" aria-label="Go Play Outside! intro movie">
   <div id="introScreen">
@@ -486,9 +470,9 @@
 <script src="builder.js?v=4a063d6a"></script>
 <script src="maps.js?v=966c5028"></script>
 <script src="intro.js?v=ab56a340"></script>
-<script src="main.js?v=dafe5aac"></script>
+<script src="main.js?v=59fb0c42"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=f1670522"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 1bf7dfb</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 82dc6ac</button>
 </body>
 </html>
