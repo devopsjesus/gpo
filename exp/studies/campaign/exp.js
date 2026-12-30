@@ -129,6 +129,8 @@
     // they are until they see one of ours.
     for (const unit of posted([...TAN.sandbox, ...TAN.harass])) unit.rest = 1e9;
     pests = posted(TAN.harass).map((unit) => ({ unit, next: 0 }));
+    // Tried at the owner's asking: no tan man falls back.
+    for (const unit of state.units) if (unit.team === 'tan') unit.spooked = 1e9;
     show(state, view, forkCell, 'forkdown');
     trapped = window.Mission1.stuck().map(({ x, z }) => {
       const unit = Sim.addUnit(state, 'green', 'rifle', x, z);
@@ -138,6 +140,21 @@
     });
     talking.splice(0).forEach((source) => source.stop());
     quiet = 0;
+  }
+
+  // Also tried: a shot at one of ours, hit or miss, sends every follower nearby
+  // after whoever fired it. The game itself only answers a hit.
+  function answer(state, e) {
+    if (e.type !== 'shot') return;
+    const shooter = state.units.find((u) => u.id === e.id);
+    if (shooter?.team !== 'tan') return;
+    const aimed = green(state).find((u) => Math.hypot(u.x - e.tx, u.z - e.tz) < 1.5);
+    if (!aimed) return; // at the can, say
+    for (const u of green(state)) {
+      if (u.kind === 'leader' || u.order !== 'follow' || !near(u, aimed, 12)) continue;
+      const already = u.aid && u.aid.until > state.time && state.units.some((f) => f.id === u.aid.id && f.alive);
+      u.aid = { id: already ? u.aid.id : shooter.id, until: state.time + 8, back: u.aid?.back || { x: u.x, z: u.z } };
+    }
   }
 
   function fog(state, view) {
@@ -200,6 +217,11 @@
 
   window.addEventListener('load', () => {
     let down = null;
+    const { view } = window.game, hear = view.onEvent;
+    view.onEvent = (e) => {
+      answer(window.game.state, e);
+      hear(e);
+    };
     // A phone plays no sound until it is touched.
     const wake = () => radio?.resume();
     window.addEventListener('pointerup', wake);

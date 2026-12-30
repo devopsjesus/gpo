@@ -13,11 +13,11 @@
   // ours comes within `near` of its door.
   const TAN = {
     sandbox: [[23.6, 47], [23, 49.6]],
-    harass: [[7.5, 20.5], [13, 21.5], [19.5, 20.5]],
-    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
+    harass: [[7.5, 20.5], [13, 21.5]],
+    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6]],
     kite: [[68, 10.5], [68, 20], [67, 24]],
   };
-  const AMBUSH = { door: { x: 52, z: 21 }, near: 10.5, men: [[51, 19.5], [53, 19.5]] };
+  const AMBUSH = { door: { x: 52, z: 21 }, near: 10.5, men: [[51, 19.5]] };
   // The worn way from the sandbox to the kite.
   const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [57, 29], [64, 21], [69, 18], [88, 18]];
   const fromWay = (px, pz) => Math.min(...WAY.slice(1).map((b, k) => {
