@@ -16,16 +16,19 @@
   // The tan army, by where it is posted.
   const TAN = {
     sandbox: [[24.8, 47], [24.8, 52]],
-    harass: [[7.5, 20.5], [13, 21.5]], // shooting at the men in the can
-    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
+    harass: [[7.5, 20.5], [13, 21.5], [6, 16]], // shooting at the men in the can
+    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46], [44, 43.5]],
     den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5]],
   };
   // Three run out of the dog house once one of ours comes this near its door.
   const AMBUSH = { near: 12, men: [[72.5, 19], [75.5, 19], [74, 19]] };
-  const PATROL = [['leader', 9.6, 49.5], ['rifle', 10.6, 47.2], ['rifle', 10.8, 51.8], ['rifle', 12.2, 48.4], ['rifle', 12.4, 50.6]];
   // The squad's wedge: each man's place as [behind, to the side] of the leader.
   // Most go ahead of him, so that he is not the first the tan see.
   const WEDGE = [[-1.2, -0.8], [-1.2, 0.8], [-0.2, -1.6], [-0.2, 1.6], [-2.2, 0], [0.9, -0.9], [0.9, 0.9]];
+  // The patrol sets out already in its wedge, facing east, so that nobody
+  // shuffles about as it moves off.
+  const START = { x: 9.6, z: 49.5 };
+  const PATROL = [['leader', START.x, START.z], ...WEDGE.slice(0, 4).map(([back, side]) => ['rifle', START.x - back, START.z - side])];
   // While some carry the fork, the rest keep clear of it on either side.
   const GUARDS = [[0.5, -2.2], [0.5, 2.2], [2.5, -2.2], [2.5, 2.2], [4.5, -2.2], [4.5, 2.2], [6, 0]];
 

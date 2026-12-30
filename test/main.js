@@ -23,6 +23,12 @@
   let level = newLevel(askedMap), state, mode = 'help', armed = false, follow = true;
   let campaign = null; // the campaign level being played, or null for Quick Play
   let muted = false, audio = null;
+  // The blips of taps and orders, which the player may turn off and it is kept.
+  const CLICKS_KEY = 'go-play-outside-test-clicks';
+  let clicks = true;
+  try {
+    clicks = localStorage.getItem(CLICKS_KEY) !== 'off';
+  } catch (e) { /* storage may be unavailable for local files */ }
   let laying = false; // choosing where to lay a bridge section
   let mission = Missions.LIST[0];
   try {
@@ -78,17 +84,19 @@
 
   function sound(kind) {
     if (muted || !audio) return;
+    const click = kind === 'order' || kind === 'clack';
+    if (click && !clicks) return;
     const now = audio.currentTime;
     // Plastic on plastic: 'drop' is a round rattling down a mortar tube.
     if (kind === 'thump' || kind === 'whistle' || kind === 'knock' || kind === 'fall' || kind === 'drop') return ToySounds.play(audio, kind);
     const gain = audio.createGain();
     gain.connect(audio.destination);
-    if (kind === 'order' || kind === 'clack') {
+    if (click) {
       const o = audio.createOscillator();
       o.type = 'square';
       o.frequency.setValueAtTime(kind === 'order' ? 420 : 190, now);
       o.frequency.setValueAtTime(kind === 'order' ? 630 : 110, now + 0.06);
-      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.setValueAtTime(0.03, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       o.connect(gain);
       o.start(now);
@@ -963,6 +971,14 @@
   $('restartButton').onclick = restart;
   $('mute').onclick = () => { muted = !muted; showMute(); };
   showMute();
+  const showClicks = () => { $('clicks').textContent = clicks ? 'Clicks on' : 'Clicks off'; };
+  $('clicks').onclick = () => {
+    clicks = !clicks;
+    try { localStorage.setItem(CLICKS_KEY, clicks ? 'on' : 'off'); } catch (e) { /* ignore */ }
+    showClicks();
+    sound('order'); // heard at once, when turned on
+  };
+  showClicks();
   $('buildButton').onclick = $('menuBuild').onclick = build;
   $('play').onclick = play;
   $('again').onclick = restart;
