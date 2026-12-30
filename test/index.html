@@ -141,6 +141,12 @@
   #menu { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   #menuBuild { display: none; }
   #perf { position: fixed; top: 0; left: 0; padding: 1px 4px; background: #000; color: var(--radio); pointer-events: none; }
+  /* Picking a whole kind: in a row along the bottom. The map shows between them. */
+  #kinds { position: fixed; left: calc(var(--rail) + 4px); right: 4px; bottom: calc(var(--panel) + 4px);
+    display: flex; justify-content: center; gap: 4px; pointer-events: none; }
+  #kinds button { width: 68px; padding: 2px 0; line-height: 1.15; white-space: nowrap; pointer-events: auto; }
+  #kinds b { display: block; }
+  body:not([data-mode="play"]) #kinds, body.over #kinds { display: none; }
 
   /* Phones and tablets. None of this applies with a mouse. */
   @media not all and (pointer: coarse) { .touch { display: none !important; } }
@@ -167,12 +173,7 @@
     #banners { max-width: calc(100% - 8px); }
     #aim, #thaw { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
     #aim, #thaw { min-height: 44px; }
-    /* Picking a whole kind: in a row along the bottom. The map shows between them. */
-    #kinds { position: fixed; left: calc(var(--rail) + 4px); right: 4px; bottom: calc(var(--panel) + 4px);
-      display: flex; justify-content: center; gap: 4px; pointer-events: none; }
-    #kinds button { width: 68px; min-height: 44px; padding: 2px 0; line-height: 1.15; white-space: nowrap; pointer-events: auto; }
-    #kinds b { display: block; }
-    body:not([data-mode="play"]) #kinds, body.over #kinds { display: none; }
+    #kinds button { min-height: 44px; }
     #home { min-height: 44px; padding: 3px 8px; }
     #bigMap { position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 8px; background: #000; }
     #bigMapCanvas { image-rendering: pixelated; touch-action: none; border: 2px solid var(--lit); }
@@ -332,7 +333,7 @@
   </div>
 </div>
 
-<div id="kinds" class="touch">
+<div id="kinds">
   <button data-kind="all">All<b></b></button><button data-kind="rifle">Rifle<b></b></button><button data-kind="rocket">Bazooka<b></b></button><button data-kind="grenade">Grenade<b></b></button><button data-kind="mortar">Mortar<b></b></button>
   <button data-kind="jeep" hidden>Jeep<b></b></button><button data-kind="halftrack" hidden>H-track<b></b></button><button data-kind="tank" hidden>Tank<b></b></button>
 </div>
@@ -362,7 +363,7 @@
       <ul>
         <li><kbd class="mouse">Click</kbd><kbd class="touch">Tap</kbd> soldiers</li>
         <li><kbd>Hold, then drag</kbd> several</li>
-        <li><kbd class="mouse">Double-click</kbd><kbd class="touch">Bottom buttons</kbd> all of a kind</li>
+        <li><kbd>Bottom buttons</kbd> all of a kind</li>
         <li><kbd class="mouse">Click again</kbd><kbd class="touch">Tap again</kbd> let go</li>
         <li class="touch install"><kbd>Full screen:</kbd> Add to Home Screen</li>
       </ul>
@@ -380,7 +381,7 @@
   </div>
   <ul id="manual" hidden>
     <li><b class="mouse">Click</b><b class="touch">Tap</b> the ground to move your leader (yellow ring).</li>
-    <li class="mouse"><b>Click a soldier</b> to select him (white ring); then click the ground to send him on his own. To box several, hold the button still until a ring shows, then drag (or <kbd>Shift</kbd>-drag, which adds). Double-click a man to select all of his kind on screen. <kbd>Shift</kbd>-click adds or drops one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Click a picked man again, right-click or <kbd>Esc</kbd> to let go.</li>
+    <li class="mouse"><b>Click a soldier</b> to select him (white ring); then click the ground to send him on his own. To box several, hold the button still until a ring shows, then drag (or <kbd>Shift</kbd>-drag, which adds). Double-click a man to select all of his kind on screen. The buttons along the bottom pick all of a kind, wherever they are, and each kind of vehicle with a crew; All takes men and vehicles alike. <kbd>Shift</kbd>-click adds or drops one. <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> then order just those. Click a picked man or lit button again, right-click or <kbd>Esc</kbd> to let go.</li>
     <li class="touch"><b>Tap a soldier</b> to select him (white ring); then tap the ground to send him on his own. A near miss still counts; beside a man already picked it sends him there instead. To box several, hold a finger still until a ring shows round it, then drag. The buttons along the bottom pick all of a kind, wherever they are, and each kind of vehicle with a crew; All takes men and vehicles alike. Double-tap a man for those of his kind on screen. The order buttons then order just those. Tap a picked man or lit button again to let go.</li>
     <li><b><span class="mouse">Click</span><span class="touch">Tap</span> an enemy</b> to attack him. Men who can already hit him (red sight) fire without leaving their spot; the rest (amber sight) move up only until they can.<span class="touch"> A near miss still counts.</span></li>
     <li><b>Men on the move stop to fight</b> the first enemy they can hit, and go on once he is down. <span class="mouse">Click</span><span class="touch">Tap</span> the ground again to push on or pull them back. <span class="mouse">Double-click</span><span class="touch">Double-tap</span> it and they run there without stopping. A jeep never stops. Your squad moves up to join your leader's fight, and followers go after whoever hits a friend nearby.</li>
@@ -455,8 +456,8 @@
 <script src="soldiers.js?v=191b2a23"></script>
 <script src="casualties.js?v=0e5a4a58"></script>
 <script src="sounds.js?v=85bbb3da"></script>
-<script src="main.js?v=9351172f"></script>
+<script src="main.js?v=c3c38b8b"></script>
 <script src="perf.js?v=f1670522"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 9072f01</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 5dada85</button>
 </body>
 </html>

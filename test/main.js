@@ -281,9 +281,9 @@
     return true;
   }
 
-  // For the buttons along the bottom of a phone: those of a kind who can be
-  // picked, wherever they are. A man who has climbed aboard is picked as his
-  // vehicle, so a crewed one of ours is a kind of its own.
+  // For the buttons along the bottom: those of a kind who can be picked,
+  // wherever they are. A man who has climbed aboard is picked as his vehicle, so
+  // a crewed one of ours is a kind of its own.
   const ofKind = (kind) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held' && !u.aboard)
     .concat(state.vehicles.filter((v) => v.alive && v.team === 'green'))
     .filter((u) => kind === 'all' || u.kind === kind);
@@ -1181,8 +1181,8 @@
     $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length
       + state.vehicles.filter((v) => v.alive && v.team === 'tan').length;
     $('attack').classList.toggle('on', armed);
-    // For phones: what there is to pick of each kind, whether there is anything
-    // to get out of, and what is being aimed.
+    // What there is to pick of each kind; and for phones, whether there is
+    // anything to get out of, and what is being aimed.
     for (const b of kindButtons) {
       const men = ofKind(b.dataset.kind), count = men.filter((u) => u.kind !== 'leader').length;
       b.hidden = !count;
