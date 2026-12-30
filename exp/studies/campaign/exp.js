@@ -36,6 +36,9 @@
   // What has happened: 'stuck', 'fetching' the fork, 'carrying' it, or 'out'.
   let battle = null, step = 'stuck', heard = false, held = null, climbed = 0, next = 0, trapped = [];
   let pests = [], ambushed = false;
+  // The squad's wedge: each man's place as [behind, to the side] of the leader.
+  // Most go ahead of him, so that he is not the first the tan see.
+  const WEDGE = [[-1.2, -0.8], [-1.2, 0.8], [-0.2, -1.6], [-0.2, 1.6], [-2.2, 0], [0.9, -0.9], [0.9, 0.9]];
 
   function say(text) {
     const log = document.getElementById('log'), line = document.createElement('div');
@@ -149,7 +152,7 @@
     held = null;
     climbed = 0;
     Fog.reset();
-    const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
+    state.ranks = WEDGE;    const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
     // The sandbox guards and the men at the can walk no beat: they stay where
     // they are until they see one of ours.
     for (const unit of posted([...TAN.sandbox, ...TAN.harass])) unit.rest = 1e9;

@@ -1435,12 +1435,12 @@
     if (unit.closing) Object.assign(unit, { closing: false, path: [], repath: 0 });
     if (unit.repath > 0) return;
     unit.repath = 0.35;
-    const [back, side] = rank(slot), way = state.heading;
+    const [back, side] = state.ranks?.[slot] || rank(slot), way = state.heading;
     const goal = nearestWalkable(state,
       leader.x - Math.sin(way) * back + Math.cos(way) * side,
       leader.z - Math.cos(way) * back - Math.sin(way) * side,
       !wet(state, leader.x, leader.z));
-    if (goal && dist(unit, goal) > 1.2) moveTo(state, unit, goal);
+    if (goal && dist(unit, goal) > (state.ranks ? 0.5 : 1.2)) moveTo(state, unit, goal);
   }
 
   function think(state, unit, slot, dt) {
