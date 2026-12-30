@@ -221,12 +221,16 @@
       document.body.append(page);
     }
     // The briefing takes the whole screen; the end of the day is a page laid
-    // over the battle, on whichever side of the men cheering has room.
-    const small = entry !== NOTE, sideways = window.innerWidth > window.innerHeight;
+    // over the middle of the battlefield.
+    const small = entry !== NOTE;
     page.style.cssText = 'position:fixed;z-index:100;background:#141a0e;display:flex;flex-direction:column;'
       + 'align-items:center;justify-content:center;gap:8px;'
-      + (small ? 'box-sizing:border-box;width:max-content;padding:8px;border:3px solid #56603a' : 'inset:0');
-    if (small) beside(page, sideways);
+      + (small ? 'box-sizing:border-box;width:max-content;padding:8px;border:3px solid #56603a;transform:translate(-50%,-50%)' : 'inset:0');
+    if (small) {
+      const field = document.getElementById('game').getBoundingClientRect();
+      page.style.left = `${Math.round(field.left + field.width / 2)}px`;
+      page.style.top = `${Math.round(field.top + field.height / 2)}px`;
+    }
     const shut = (then) => {
       page.style.display = 'none';
       reading = false;
@@ -245,19 +249,6 @@
     reading = true;
     window.Scrawl.page(page.firstChild, small ? Math.min(300, window.innerWidth - 40) : Math.min(640, window.innerWidth - 16),
       small ? Math.min(250, window.innerHeight - 80) : Math.min(560, window.innerHeight - 64), 4, entry);
-  }
-
-  // Puts the small page on the far side of the battlefield from the leader on a
-  // screen held sideways, and below the battlefield on one held upright.
-  function beside(page, sideways) {
-    const { view, state } = window.game, leader = Sim.leaderOf(state);
-    const field = document.getElementById('game').getBoundingClientRect();
-    if (!sideways) Object.assign(page.style, { left: '50%', bottom: '8px', transform: 'translateX(-50%)' });
-    else {
-      Object.assign(page.style, { top: '50%', transform: 'translateY(-50%)' });
-      if (leader.x > view.focus.x) page.style.left = `${field.left + 8}px`;
-      else page.style.right = `${window.innerWidth - field.right + 8}px`;
-    }
   }
 
   // ---------- climbing out ----------
@@ -317,9 +308,13 @@
 
   // ---------- winning ----------
   // The leader steps into the doorway, and our men throw up their arms, in
-  // turns, facing us; nobody else moves.
+  // turns, facing us; nobody else moves. The cheer runs on past the bugle, then
+  // the arms come down.
+  const AFTER = 3000, PAUSE = 700; // ms: cheering after the bugle, then quiet
+  let cheering = Infinity; // ms from the win
   function cheer(state, dt) {
     state.time += dt;
+    const waving = !won || performance.now() - won < cheering;
     let k = 0;
     for (const u of state.units) {
       if (!u.alive) continue;
@@ -333,7 +328,7 @@
         }
       }
       if (u.team === 'green' && u.order !== 'held') {
-        Object.assign(u, { hoist: Math.floor(state.time * 2.5 + k++ * 0.7) % 2 === 0, facing: 0, posture: null, depth: undefined });
+        Object.assign(u, { hoist: waving && Math.floor(state.time * 2.5 + k++ * 0.7) % 2 === 0, facing: 0, posture: null, depth: undefined });
       }
     }
   }
@@ -572,9 +567,11 @@
       if (!won) {
         won = performance.now();
         talking.splice(0).forEach((source) => source.stop());
-        quiet = performance.now() + fanfare() * 1000;
+        const call = fanfare() * 1000;
+        cheering = call + AFTER;
+        quiet = performance.now() + call;
         tell('won');
-      } else if (!read && performance.now() - won > 4500) {
+      } else if (!read && performance.now() - won > cheering + PAUSE) {
         read = true;
         notebook(DONE, [['Play again', () => document.getElementById('again').click()], ['Look around']]);
       }
