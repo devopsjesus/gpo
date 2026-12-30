@@ -388,15 +388,6 @@
     return total;
   }
 
-  // What to do next, told on the goal line.
-  function clue() {
-    if (step === 'carrying' || step === 'raising') return 'Tap the can';
-    if (step === 'out') return 'Get your kite';
-    return heard ? 'Find a ladder' : 'Find missing men';
-  }
-  const status = window.Missions.status;
-  window.Missions.status = (state) => [...status(state), { text: clue() }];
-
   // The tan flag, at their den.
   const markers = window.Missions.markers;
   window.Missions.markers = (state) => [...markers(state), ...(state === battle ? [{ type: 'flag', team: 'tan', ...DOOR }] : [])];
