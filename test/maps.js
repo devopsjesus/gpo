@@ -79,7 +79,7 @@
     const inks = (colours) => Object.fromEntries(Object.entries(colours).map(([name, hex]) => [name, window.View.css(hex)]));
     const INK = inks({
       out: 0x050503, white: 0xffffff, green: 0x9ccc50, idle: 0x668240, tan: 0xf0d4a0, lead: 0xffe040,
-      log: 0xe0a05a, house: 0xa05830, alarm: 0xff1c14,
+      log: 0xe0a05a, house: 0xa05830, thing: 0x56503c, alarm: 0xff1c14,
     });
     const GROUND = [0x2c3820, 0x6c5238, 0x3c6896, 0x8a6c48, 0x7a6844, 0x585448].map(window.View.css);
     // Scenery is kept dim, so that the men stand out against it.
@@ -107,8 +107,9 @@
       for (let z = z0; z < z0 + deep; z++) {
         for (let x = x0; x < x0 + wide; x++) {
           const i = z * Sim.W + x, prop = state.props[i], ground = state.terrain[i];
-          // Anything else standing is a building.
-          box(x * s, z * s, s, s, prop ? PROPS[prop] || INK.house : grass && !ground ? grass : GROUND[ground]);
+          // Anything else standing is a building, or in a scene, something big.
+          const other = state.scene ? INK.thing : INK.house;
+          box(x * s, z * s, s, s, prop ? PROPS[prop] || other : grass && !ground ? grass : GROUND[ground]);
         }
       }
       for (const log of state.logs) {
@@ -123,7 +124,7 @@
       }
       const leader = Sim.leaderOf(state);
       for (const u of state.units) {
-        if (!u.alive || u.aboard || u === leader) continue;
+        if (!u.alive || u.aboard || u === leader || state.fog?.hides(u)) continue;
         const [x, y] = at(u);
         edged(x - s, y - s, 2 * s, 2 * s, u.team === 'green' ? INK.green : INK.tan, picked.has(u.id));
       }
@@ -160,6 +161,7 @@
           }
         }
       }
+      state.fog?.coverMap(g, { s, left: inset - x0 * s, top: down - z0 * s, x0, z0, wide, deep });
       // The part in view: a white frame with a dark edge inside and out.
       const { width, depth } = view.extent();
       const [left, top] = at({ x: view.focus.x - width / 2, z: view.focus.z - depth / 2 });

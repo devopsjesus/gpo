@@ -86,8 +86,17 @@
   #missions, #places, #battlefield, #go { display: flex; justify-content: center; gap: 4px; }
   #battlefield { gap: 14px; }
   #brief { min-height: 1.35em; margin: 8px 0; }
-  #go { gap: 10px; margin: 0 0 8px; }
+  #go { gap: 10px; margin: 0 0 8px; flex-wrap: wrap; }
   #start { padding-left: 28px; padding-right: 28px; }
+  /* The campaign's notebook: the briefing over the whole screen, and the end of
+     the day a small page over the battlefield. */
+  #notebook { position: fixed; inset: 0; z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #141a0e; }
+  #notebook canvas { image-rendering: pixelated; }
+  #notebook button { min-width: 150px; min-height: 40px; margin: 0 4px; }
+  #notebook.small { inset: auto; box-sizing: border-box; width: max-content; padding: 8px; border: 3px solid #56603a; transform: translate(-50%, -50%); }
+  /* A campaign battle has its own map, and no editor. */
+  body.campaign #buildButton, body.campaign #menuBuild, body.campaign #fresh, body.campaign #rebuild { display: none; }
+  body:not(.campaign) #menuNotebook { display: none; }
   #introOption { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
   #introChoice { accent-color: var(--lit); }
   /* The box is only as wide as the movie, which is 4:3: at most its own 640×480,
@@ -357,7 +366,7 @@
     <fieldset><legend>Battlefield</legend><div id="battlefield"><div id="places"></div><button id="shuffle">New map</button></div></fieldset>
   </div>
   <p id="brief"></p>
-  <p id="go"><button id="start" class="on">Start</button> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="more">All instructions</button></p>
+  <p id="go"><button id="start" class="on">Start</button> <button id="campaignButton" title="Day 1: get my kite back">Campaign</button> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="more">All instructions</button></p>
   <div id="basics">
     <fieldset><legend>Select</legend>
       <ul>
@@ -408,7 +417,7 @@
   <p id="menu">
     <button id="resume" class="on">Continue</button> <button id="restartButton">Restart</button>
     <button id="mute"></button>
-    <button id="menuBuild">Build</button> <button id="menuHelp">Help</button>
+    <button id="menuBuild">Build</button> <button id="menuHelp">Help</button> <button id="menuNotebook">Notebook</button>
   </p>
   <p><button id="mainMenu">Main menu</button> <button id="watchIntro">Watch intro movie</button></p>
 </div>
@@ -440,31 +449,46 @@
 <script src="stats.js?v=ab0a75f0"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
 <script src="kinds.js?v=a92f1d90"></script>
-<script src="sim.js?v=2467f2e3"></script>
+<script src="sim.js?v=fc2cce68"></script>
 <script src="yard.js?v=460851b6"></script>
-<script src="vehicles.js?v=1e7fa03c"></script>
-<script src="missions.js?v=f254ebbf"></script>
+<script src="vehicles.js?v=18adb4a1"></script>
+<script src="missions.js?v=5d23c1bf"></script>
+<!-- The campaign: its mission data and rules, and progress. -->
+<script src="mission1.js?v=87e2f9c6"></script>
+<script src="ladder.js?v=40eb21f3"></script>
+<script src="levels.js?v=d8199577"></script>
+<script src="campaign.js?v=03afd8e8"></script>
+<script src="fog.js?v=57be8d53"></script>
 <script src="models.js?v=15dcd049"></script>
 <script src="yardmodels.js?v=eea70896"></script>
+<script src="artkit.js?v=fb02537b"></script>
+<script src="yardbits.js?v=7b35dc4f"></script>
+<script src="kitemodels.js?v=70b31d13"></script>
+<script src="yardart.js?v=8f5fee7e"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="ground.js?v=470bd337"></script>
-<script src="palette.js?v=b168a90e"></script>
-<script src="baker.js?v=77dd2201"></script>
+<script src="ground.js?v=35023112"></script>
+<script src="palette.js?v=08f9b015"></script>
+<script src="baker.js?v=0966c288"></script>
 <script src="figures.js?v=abef4535"></script>
-<script src="view.js?v=768d22bb"></script>
+<!-- Arms up, for carrying and cheering. -->
+<script src="assets/hoist.js?v=8316c3ba"></script>
+<script src="view.js?v=25c46416"></script>
 <!-- Loads the art drawn with the sun of the player's time of day, in its place. -->
-<script src="daylight.js?v=7fee0139" data-night-src="assets/art.js?v=a90ae16d" data-morning-src="assets/art-morning.js?v=29df7a3b" data-noon-src="assets/art-noon.js?v=4efefdb4" data-evening-src="assets/art-evening.js?v=92a92695"></script>
+<script src="daylight.js?v=f0b4feb8" data-night-src="assets/art.js?v=a90ae16d" data-morning-src="assets/art-morning.js?v=29df7a3b" data-noon-src="assets/art-noon.js?v=4efefdb4" data-evening-src="assets/art-evening.js?v=92a92695"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
 <script src="assets/fallen.js?v=ad362426" async></script>
-<script src="soldiers.js?v=191b2a23"></script>
-<script src="casualties.js?v=0e5a4a58"></script>
-<script src="sounds.js?v=85bbb3da"></script>
+<script src="soldiers.js?v=6e0b5141"></script>
+<script src="casualties.js?v=c71629fe"></script>
+<script src="sounds.js?v=01adfb8b"></script>
+<script src="assets/voices.js?v=28ce5d07"></script>
+<script src="notebook.js?v=8d731360"></script>
+<script src="story.js?v=e5bcdd96"></script>
 <script src="builder.js?v=4a063d6a"></script>
-<script src="maps.js?v=112334a7"></script>
+<script src="maps.js?v=966c5028"></script>
 <script src="intro.js?v=ab56a340"></script>
-<script src="main.js?v=a1bafce5"></script>
+<script src="main.js?v=dafe5aac"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=f1670522"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST dfd8285</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST d6f1245</button>
 </body>
 </html>

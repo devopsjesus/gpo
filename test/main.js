@@ -21,6 +21,7 @@
   const askedMap = Number(new URLSearchParams(location.search).get('map')) || undefined;
 
   let level = newLevel(askedMap), state, mode = 'help', armed = false, follow = true;
+  let campaign = null; // the campaign level being played, or null for Quick Play
   let muted = false, audio = null;
   let laying = false; // choosing where to lay a bridge section
   let mission = Missions.LIST[0];
@@ -109,12 +110,15 @@
 
   // With `playing` false the board is shown as built, with nothing of the mission on it.
   function load(playing = true) {
-    state = Sim.createState(level);
+    state = campaign ? window.Levels.state(campaign) : Sim.createState(level);
     builder.showTools(state.theme);
-    if (playing) Missions.setup(state, mission.id);
+    if (playing && !campaign) Missions.setup(state, mission.id);
+    document.body.classList.toggle('campaign', !!campaign);
     $('brief').textContent = state.mission?.error || mission.brief;
     $('start').disabled = !!state.mission?.error;
     view.reset(state);
+    story.reset();
+    if (audio) ToySounds.quiet(audio);
     loading = 0;
     picked.clear();
     armed = false;
@@ -131,13 +135,16 @@
     } else view.lookAt(leader.x + 3, leader.z - 2);
   }
 
+  // What the visit counts call the battle being fought.
+  const playing = () => (campaign ? 'campaign-1' : mission.id);
+
   function setMode(next) {
     mode = next;
     document.body.dataset.mode = next;
     // Once for each battle, however often it is paused and taken up again.
     if (next === 'play' && !state.counted) {
       state.counted = true;
-      window.Stats?.started(mission.id, state.theme || 'field');
+      window.Stats?.started(playing(), state.theme || 'field');
     }
     view.showCursor(null);
     view.showFlag(null);
@@ -169,6 +176,7 @@
 
   let unbuilt = ''; // the board as the editor was opened, to tell if it changed
   function build() {
+    if (campaign) return;
     load(false);
     unbuilt = JSON.stringify(Sim.serialize(state));
     setMode('build');
@@ -178,20 +186,37 @@
   // The start screen, keeping anything changed in the editor. An untouched board
   // is not saved over the player's own battle.
   function home() {
-    const built = Sim.serialize(state);
-    if (mode === 'build' && JSON.stringify(built) !== unbuilt) {
-      level = built;
-      saveLevel();
-      say('Layout saved.');
+    if (mode === 'build') {
+      const built = Sim.serialize(state);
+      if (JSON.stringify(built) !== unbuilt) {
+        level = built;
+        saveLevel();
+        say('Layout saved.');
+      }
     }
+    campaign = null;
     load();
     showManual(false);
     setMode('help');
   }
 
+  // The campaign's first mission, from the start screen. A phone takes a moment
+  // to draw its big yard, so it says so first.
+  function startCampaign() {
+    campaign = window.Levels.levelFor(1);
+    $('loadingBar').hidden = true;
+    $('loading').hidden = false;
+    requestAnimationFrame(() => setTimeout(() => {
+      load();
+      setMode('play');
+      story.brief();
+    }));
+  }
+
   function restart() {
     load();
     setMode('play');
+    if (campaign) story.brief();
     say('Battle reset.');
   }
 
@@ -286,7 +311,15 @@
 
   const dragged = (from, to) => Math.hypot(to.x - from.x, to.y - from.y) >= (from.finger ? WOBBLE : DRAG);
 
+  // Letting go of picked men calls them back to following, except any told to
+  // Hold, who stay where they are.
+  function rejoin() {
+    const back = chosen().filter((u) => u.kind !== 'leader' && !u.stay && u.order !== 'follow' && (!u.vehicle || u.crew.length));
+    if (back.length && mode === 'play' && !state.over) Sim.command(state, 'follow', null, back.map((u) => u.id));
+  }
+
   function deselect() {
+    rejoin();
     picked.clear();
     view.showSelection([]);
   }
@@ -369,7 +402,7 @@
     const soldier = own && state.units.find((u) => u.id === own);
     // A captive cannot be picked out: clicking him sends men to him.
     if (soldier) {
-      if (soldier.order === 'held') return move(p, e);
+      if (soldier.order === 'held') return rescue(p) || move(p, e);
       const twice = lastPick.id === own && e.timeStamp - lastPick.time < DOUBLE;
       lastPick = { id: own, time: e.timeStamp };
       if (!twice && picked.has(own)) return tapAgain();
@@ -386,7 +419,7 @@
       picked.add(ride.id);
       return announce();
     }
-    if (target.kind === 'move') return move(p, e);
+    if (target.kind === 'move') return rescue(p) || move(p, e);
     const men = chosen(), ids = men.map((u) => u.id);
     if (target.kind === 'blast') {
       // Only the gunners picked out fire on scenery.
@@ -415,6 +448,20 @@
     const r = canvas.getBoundingClientRect();
     const seen = view.unitsIn({ x: r.left, y: r.top }, { x: r.right, y: r.bottom }, 'green');
     return state.units.filter((u) => seen.includes(u.id) && u.kind === kind && u.order !== 'held').map((u) => u.id);
+  }
+
+  // In the rescue of campaign mission 1, a tap on the fork, the watering can or
+  // the dog house means more than a move: the leader and the whole squad go.
+  function rescue(p) {
+    const to = state.ladder && window.Ladder.tap(state, p);
+    if (!to) return false;
+    deselect();
+    const squad = state.units.filter((u) => u.alive && u.team === 'green' && u.kind !== 'leader' && u.order !== 'held');
+    Sim.moveLeader(state, to);
+    if (squad.length) Sim.command(state, 'follow', null, squad.map((u) => u.id));
+    view.showOrder('move', to);
+    sound('order');
+    return true;
   }
 
   // The picked men go to the spot, or else the leader; with `run`, without
@@ -720,7 +767,32 @@
     if (audio && audio.state !== 'running') audio.resume();
   }
   window.addEventListener('pointerdown', wake);
+  window.addEventListener('pointerup', wake);
   window.addEventListener('touchend', wake);
+  // A phone locked, or left for another app, can come back silent while still
+  // saying that it plays, so the sound is closed as the page is hidden and made
+  // afresh at the next touch.
+  function hush() {
+    audio?.close();
+    audio = null;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); });
+  window.addEventListener('pagehide', hush);
+
+  const story = window.Story({
+    say,
+    replay: () => restart(),
+    leave: () => home(),
+    fanfare() {
+      const loud = audio && !muted;
+      const length = ToySounds.fanfare(loud ? audio : null);
+      if (loud) ToySounds.speak(audio, ['won']);
+      try {
+        window.Campaign.save(localStorage, window.Campaign.won(window.Campaign.load(localStorage), 1));
+      } catch (e) { /* storage may be unavailable for local files */ }
+      return length;
+    },
+  });
 
   function showMute() {
     $('mute').textContent = muted ? 'Sound off' : 'Sound on';
@@ -729,7 +801,12 @@
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const intro = window.Intro({ muted: () => muted, mode: () => mode, opened: () => keys.clear() });
-  $('start').onclick = () => { setMode('play'); say(`${mission.title}. Keep your leader standing.`); };
+  $('start').onclick = () => {
+    setMode('play');
+    if (!campaign) say(`${mission.title}. Keep your leader standing.`);
+  };
+  $('campaignButton').onclick = startCampaign;
+  $('menuNotebook').onclick = () => { setMode('play'); story.brief(); };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');
     b.dataset.mission = entry.id;
@@ -743,8 +820,9 @@
     $('brief').textContent = mission.brief;
   }
   function chooseMission(entry) {
-    if (entry === mission) return;
+    if (entry === mission && !campaign) return;
     mission = entry;
+    campaign = null;
     try { localStorage.setItem(MISSION_KEY, mission.id); } catch (e) { /* ignore */ }
     showMission();
     load();
@@ -761,8 +839,9 @@
     for (const b of $('places').children) b.classList.toggle('on', b.dataset.place === place);
   }
   function choosePlace(id) {
-    if (id === place) return;
+    if (id === place && !campaign) return;
     place = id;
+    campaign = null;
     try { localStorage.setItem(PLACE_KEY, place); } catch (e) { /* ignore */ }
     showPlace();
     level = newLevel();
@@ -799,7 +878,7 @@
   $('rebuild').onclick = build;
   // A fresh battlefield, shown behind whichever screen asked for it.
   const newMap = () => { level = newLevel(); };
-  $('shuffle').onclick = () => { newMap(); load(); };
+  $('shuffle').onclick = () => { campaign = null; newMap(); load(); };
   $('fresh').onclick = () => { newMap(); restart(); };
   $('defaults').onclick = () => { newMap(); build(); };
   $('mine').onclick = () => {
@@ -839,10 +918,12 @@
     if (aiming) $('aim').textContent = `${aiming} Tap here to cancel.`;
     $('thaw').hidden = !(frozen && mode === 'play' && !state.over);
     $('thaw').textContent = `Paused: give orders. ${click()} here to resume.`;
-    if (state.over && !overSince) window.Stats?.ended(mission.id, state.over === 'win', state.time);
-    // The verdict waits a moment, so that the last man is seen to fall.
+    if (state.over && !overSince) window.Stats?.ended(playing(), state.over === 'win', state.time);
+    // The verdict waits a moment, so that the last man is seen to fall. A
+    // campaign mission won ends in the notebook instead.
     overSince = state.over ? overSince || performance.now() : 0;
-    $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
+    $('result').hidden = !state.over || (campaign && state.over === 'win') || mode === 'build' || mode === 'help'
+      || performance.now() - overSince < 1800;
     $('resultText').textContent = state.verdict || (state.over === 'win' ? 'Tabletop secured!' : 'Your leader got knocked over.');
     const goals = mode === 'play' || mode === 'paused' ? Missions.status(state) : [];
     const objective = $('objective'), said = JSON.stringify(goals);
@@ -892,12 +973,14 @@
       follow = false;
       view.pan(right * dt, up * dt);
     }
+    const held = frozen || story.reading;
     if (mode === 'play') {
-      pending = frozen ? 0 : pending + dt;
+      pending = held ? 0 : pending + dt;
       while (pending >= 1 / 30) {
         pending -= 1 / 30;
         Sim.step(state, 1 / 30);
       }
+      if (campaign && !held) story.frame(state, dt);
       for (const e of state.events.splice(0)) {
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
@@ -912,9 +995,10 @@
           say(`Pinned down! Wait for the fire to ease, or ${click().toLowerCase()} twice to run.`);
         }
         if (e.type === 'push') say('Here they come! The tan are on the move.');
-        if (e.type === 'radio') {
+        if (e.type === 'radio' && !(e.aside && audio && ToySounds.busy(audio))) {
           say(e.text);
           sound('order');
+          if (e.voice && audio && !muted) ToySounds.speak(audio, e.voice);
         }
         if (e.type === 'shot' || e.type === 'launch') sound('shot');
         if (e.type === 'boom' || e.type === 'collapse') sound('boom');
@@ -950,7 +1034,7 @@
       if (follow && leader.alive) view.follow(leader.x, leader.z);
     }
     // Effects freeze while paused; unit placement still updates in build mode.
-    view.sync(state, mode === 'play' && !frozen ? dt : 0);
+    view.sync(state, mode === 'play' && !held ? dt : 0);
     for (const noise of view.takeSounds()) sound(noise);
     view.showMarkers(Missions.markers(state), state.time);
     updateSight(); // enemies and the camera move under a still pointer

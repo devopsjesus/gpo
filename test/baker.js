@@ -103,6 +103,10 @@
       floor.position.copy(middle);
       floor.receiveShadow = true;
       scene.add(floor, object);
+      const sun = scene.children.find((child) => child.isDirectionalLight), from = sun.position.clone();
+      Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.mapSize.set(1024, 1024);
       const squares = new Set();
       for (const [x0, z0, x1, z1] of boxes) {
         // A little over to the north, for what stands proud of the ground.
@@ -115,6 +119,11 @@
       for (const square of squares) {
         const [col, row] = square.split(',').map(Number), x0 = col * CELL, y0 = row * CELL;
         const wide = Math.min(CELL, area.w - x0), tall = Math.min(CELL, area.h - y0);
+        // The sun is brought over each square: left over the map's corner, it
+        // casts no shadow far off, and things there look sunk into the ground.
+        sun.target.position.set((area.x + x0 + wide / 2) / PPT, 0, (area.y + y0 + tall / 2) / (PPT * SIN));
+        sun.target.updateMatrixWorld();
+        sun.position.copy(from).add(sun.target.position);
         const d = shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle);
         const body = toIndices(d, wide, tall);
         for (let y = 0; y < tall; y++) {

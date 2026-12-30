@@ -237,8 +237,8 @@
   // The picture of the ground over `area` (game pixels of the whole field).
   // `theme` names the place, `yard` is what is laid out in one (`Yard.layout`),
   // `props` the scenery whose litter lies about, and `ink(r, g, b)` gives the
-  // palette number for a colour.
-  function paint(terrain, { theme = 'field', yard = null, props = null, area, ink }) {
+  // palette number for a colour. `daisies: false` leaves out the lawn's.
+  function paint(terrain, { theme = 'field', yard = null, props = null, area, ink, daisies = true }) {
     const { W, H, GRASS, DIRT, WATER, BRIDGE } = root.Sim;
     const look = root.Kinds.SETTINGS[theme].ground;
     const picture = new Uint8Array(area.w * area.h);
@@ -309,7 +309,7 @@
       }
     };
     scatter(bits.tufts, Math.round((look.stripes ? 4200 : 3200) * spread), GRASS);
-    if (look.daisies) scatter(bits.daisies, Math.round(110 * spread), GRASS);
+    if (look.daisies && daisies) scatter(bits.daisies, Math.round(110 * spread), GRASS);
     scatter(bits.pebbles, Math.round(((look.ruts ? 800 : 500) * road) / 120), DIRT);
 
     const dirt = (x, z) => cell(x, z) === DIRT;

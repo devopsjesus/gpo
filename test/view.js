@@ -4,7 +4,7 @@
 (function () {
   const { W, H, WATER, BRIDGE } = window.Sim;
   const Models = window.Models;
-  const { PPT, PITCH, SIN, COS, BAYER, COLORS, palette, nearest, ink, css, DARKEN, DIM, HIGHLIGHT, SCREEN, TAN_SWAP,
+  const { PPT, PITCH, SIN, COS, BAYER, COLORS, palette, nearest, ink, css, DARKEN, HIGHLIGHT, SCREEN, TAN_SWAP,
     unpackArt, areaOf } = window.Pixels;
   const { facing, plate, project, bore, muzzleFlash } = window.Figures;
   const createBaker = window.Baker;
@@ -37,6 +37,11 @@
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
     let screen, shaded, toys, image, rgba, cx = 0, cy = 0;
     let drawnAt = null; // where the camera was for the picture on screen
+    // The battle last synced, and for a mission that has them its fog of war and
+    // the scene it is drawn with (window.Scenes).
+    let battle = null, fog = null, setting = null;
+    // A tan man nobody can see is not drawn, and a tap does not find him.
+    const unseen = (u) => u.alive && !!fog?.hides(u);
 
     // ---------- camera ----------
     const focus = { x: 8, z: 23 };
@@ -405,7 +410,7 @@
     const splash = (x, z) => puff(x, 0.15, z, 0x9ab6c0, 0.11, 0.45, 0.6, 0.9);
 
     const casualties = window.Casualties.create({
-      troops, toX, toY, fling, splash, puff, darken: DARKEN, dim: DIM,
+      troops, toX, toY, fling, splash, puff, darken: DARKEN,
       wet: wetAt,
       blocked: (x, z) => x < 0.2 || z < 0.2 || x > W - 0.2 || z > H - 0.2 || !!layout[Math.floor(z) * W + Math.floor(x)],
       sound: (name) => noises.push(name),
@@ -632,18 +637,26 @@
     }
 
     function reset(state) {
+      battle = state;
+      fog = state.fog;
+      setting = window.Scenes?.[state.scene] || null;
       // The ground is painted once for each map, and building sprites with it. A
       // map painted by hand has no number, so it goes by its ground.
-      const map = `${state.theme || 'field'}/${state.mapVersion}/${state.seed}`
+      const map = `${state.theme || 'field'}/${state.scene || ''}/${state.mapVersion}/${state.seed}`
         + (state.painted ? `/${state.bounds}/${state.terrain.join('')}` : '');
       if (map !== groundSeed) {
         groundSeed = map;
-        // A hand-painted map is dressed with only what its ground says is there.
+        // A hand-painted map is dressed with only what its ground says is there,
+        // and a mission with a scene of its own with what the scene says.
         const theme = state.theme || 'field', { layout: dress } = window.Kinds.SETTINGS[theme];
-        const dressing = dress ? (state.painted ? {} : dress(state.seed, state.mapVersion === 1)) : null;
+        const dressing = setting ? setting.dressing() : dress ? (state.painted ? {} : dress(state.seed, state.mapVersion === 1)) : null;
         area = areaOf(state.bounds);
-        floor = window.Ground.paint(state.terrain, { theme, yard: dressing, props: state.props, area, ink: nearest });
-        if (dressing?.hose) baker.lay(floor, area, window.YardModels.lying(dressing), window.YardModels.lyingBoxes(dressing));
+        floor = window.Ground.paint(state.terrain, { theme, yard: dressing, props: state.props, area, ink: nearest, daisies: setting?.daisies });
+        if (setting) {
+          setting.paint(floor, area, nearest);
+          baker.lay(floor, area, setting.lying(), setting.boxes());
+          setting.baked(floor, area);
+        } else if (dressing?.hose) baker.lay(floor, area, window.YardModels.lying(dressing), window.YardModels.lyingBoxes(dressing));
         resize(); // a small map may want bigger pixels to fill the screen
         cache.clear();
         prepareSetting(state.theme);
@@ -947,6 +960,8 @@
       });
       after.forEach((then) => then());
       splashes.splice(0).forEach(([x, z]) => splash(x, z));
+      battle = state;
+      fog?.look(state, setting?.eyes?.(state));
     }
 
     // ---------- drawing into the 8-bit screen (coordinates are map pixels) ----------
@@ -1049,6 +1064,11 @@
       const kind = u.kind === 'leader' ? 'rifle' : u.kind;
       const shooting = SHOT[Math.floor(v.shot / FRAME)];
       const rest = u.moving ? `walk${Math.floor(v.travel * 4.5) % WALK}` : null;
+      // With his arms up, he is carrying something overhead, or cheering.
+      if (u.hoist) {
+        v.kneeling = false;
+        return { dir, ...set.compose('hoist', rest || 'ready', dir) };
+      }
       let name;
       if (kind === 'grenade') {
         // Arm back, let go, then swing through.
@@ -1143,7 +1163,7 @@
           continue;
         }
         if (v.unit.aboard) continue; // he shows as part of what he rides in
-        if (!seen(v.x, v.y)) continue;
+        if (!seen(v.x, v.y) || unseen(v.unit)) continue;
         const image = unitImage(v);
         const wading = wetAt(v.unit.x, v.unit.z);
         // Rocking from a knock shows when he is doing nothing else.
@@ -1162,7 +1182,9 @@
           const [mx, my] = image.mouth[image.mouth.length >> 1];
           v.muzzle = [v.x + mx, v.y + (image.sink || 0) + my];
         }
-        v.image = { x: v.x, y: v.y, view: v, toy: true, ...image };
+        // A man climbing is drawn over what he climbs, though he stands south of it.
+        const depth = v.unit.sortZ === undefined ? undefined : toY(v.unit.sortZ);
+        v.image = { x: v.x, y: v.y, depth, view: v, toy: true, ...image };
         scene.push(v.image);
         if (v.unit.kind === 'leader') leader = v;
       }
@@ -1230,6 +1252,7 @@
         if (seen(x, y)) scene.push({ x, y: y + (bearer ? 1 : 0), draw: () => flag(x, y - (bearer ? 14 : 0), m.team, !bearer) });
       }
 
+      if (setting) scene.push(...setting.covers(battle, baker));
       castShadows(scene.map((s) => [s.shadow, s.x, s.y]));
 
       // Rings go round a man's base, far enough out that it never covers them.
@@ -1289,7 +1312,7 @@
         }
       }
 
-      scene.sort((a, b) => a.y - b.y);
+      scene.sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
       toys.fill(0);
       for (const s of scene) {
         if (s.draw) {
@@ -1330,6 +1353,7 @@
         if (v && v.unit.alive) arrow(v.x, v.y);
       }
 
+      const fogged = fog?.paint(screen, canvas.width, canvas.height, cx, cy);
       drawSpray();
       for (const p of particles) if (!p.behind) drawParticle(p);
       for (const r of rockets) {
@@ -1353,7 +1377,7 @@
         if (v) drawSight(v.x, v.y - 14, flash.kind);
       }
 
-      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys);
+      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys, fogged);
       ctx.putImageData(image, 0, 0);
     }
 
@@ -1370,7 +1394,7 @@
       const [px, py] = pointer(clientX, clientY), x = px + Math.round(cam.x), y = py + Math.round(cam.y);
       let best = null, bestOn = false;
       for (const v of units.values()) {
-        if (!v.unit.alive || v.unit.aboard || v.unit.team !== team) continue;
+        if (!v.unit.alive || v.unit.aboard || v.unit.team !== team || unseen(v.unit)) continue;
         const on = covers(v.image, x, y);
         const near = Math.abs(x - v.x) <= 13 && y >= v.y - 36 && y <= v.y + 11;
         if ((on || near) && (!best || on > bestOn || (on === bestOn && v.y > best.y))) [best, bestOn] = [v, on];
@@ -1387,7 +1411,7 @@
       const [px, py] = pointer(clientX, clientY), x = px + Math.round(cam.x), y = py + Math.round(cam.y);
       let best = null, bestD = (reach * canvas.width) / canvas.getBoundingClientRect().width;
       for (const v of units.values()) {
-        if (!v.unit.alive || v.unit.aboard || (team && v.unit.team !== team)) continue;
+        if (!v.unit.alive || v.unit.aboard || (team && v.unit.team !== team) || unseen(v.unit)) continue;
         const d = Math.hypot(Math.max(0, Math.abs(x - v.x) - 13), Math.max(0, v.y - 36 - y, y - v.y - 11));
         if (d <= bestD) [best, bestD] = [v, d];
       }
