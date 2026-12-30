@@ -454,6 +454,10 @@
       words: (state, mission, goal) => flagWords(goal),
       marker: (goal) => ({ type: 'flag', team: 'tan', carrier: goal.carrier, ...goal.flag }),
     },
+    // Level 0: every nudge done, and no tan man left standing.
+    lesson: {
+      step: (state) => !!state.lesson?.complete && !tans(state).length,
+    },
     // The leader takes the tan flag at `at`: within `r` of it, once no tan man has
     // shot at one of ours for `lull` seconds. Nothing says so on the screen.
     seize: {

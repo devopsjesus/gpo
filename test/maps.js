@@ -4,8 +4,9 @@
   const Sim = window.Sim, Missions = window.Missions;
 
   // `game` reads the battle, the mode, whether an attack is aimed and who is
-  // picked. `follow(on)` sets whether the view follows the leader.
-  window.Maps = ({ view, game, follow, order, dragged, leaderRide }) => {
+  // picked. `follow(on)` sets whether the view follows the leader, and `looked`
+  // is told when a map is used to look about.
+  window.Maps = ({ view, game, follow, order, dragged, leaderRide, looked }) => {
     const $ = (id) => document.getElementById(id);
     const mini = $('minimap').getContext('2d'), big = $('bigMapCanvas').getContext('2d');
     let alarms = []; // where green men have just been hit
@@ -35,6 +36,7 @@
     function lookTo(p) {
       follow(false);
       view.lookAt(p.x, p.z);
+      looked();
     }
     for (const map of [$('minimap'), $('bigMapCanvas')]) {
       const isBig = map.id === 'bigMapCanvas';
@@ -56,7 +58,10 @@
         const { moved, opens } = scrub;
         scrub = null;
         if (opens && !moved) {
-          if (game.mode === 'play' || game.mode === 'build') showBig(true);
+          if (game.mode === 'play' || game.mode === 'build') {
+            showBig(true);
+            looked();
+          }
           return;
         }
         if (aimingAttack()) {

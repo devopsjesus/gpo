@@ -49,6 +49,13 @@
   // Those of the men who can blow up scenery.
   const gunners = (men) => men.filter((u) => Kinds.UNITS[u.kind].breaks);
   const builder = window.Builder({ view, board: () => state, say });
+  // Level 0, Setting Up, run before mission 1 while the Tutorial box is ticked.
+  const SETUP = window.Levels.TUTORIAL.id;
+  const lesson = window.Lesson({ view, skip: () => graduate() });
+  const did = (action) => { if (mode === 'play' && state.lesson) window.Tutorial.did(state, action); };
+  let carried = null; // what has been learned, when level 0 starts again
+  let waited = 0, shout = 0; // seconds since level 0 was decided, and left of its shout
+  const DECIDED = 2.5, SHOUTED = 4;
 
   // The battle last built by hand, if there is one.
   function savedLevel() {
@@ -111,6 +118,9 @@
   // With `playing` false the board is shown as built, with nothing of the mission on it.
   function load(playing = true) {
     state = campaign ? window.Levels.state(campaign) : Sim.createState(level);
+    if (campaign === SETUP) state.lesson = carried ? { ...carried, step: null, said: null } : window.Tutorial.create();
+    carried = null;
+    waited = shout = 0;
     builder.showTools(state.theme);
     if (playing && !campaign) Missions.setup(state, mission.id);
     document.body.classList.toggle('campaign', !!campaign);
@@ -136,7 +146,7 @@
   }
 
   // What the visit counts call the battle being fought.
-  const playing = () => (campaign ? 'campaign-1' : mission.id);
+  const playing = () => (campaign ? `campaign-${campaign === SETUP ? 0 : 1}` : mission.id);
 
   function setMode(next) {
     mode = next;
@@ -199,23 +209,85 @@
     setMode('help');
   }
 
-  // The campaign's first mission, from the start screen. A phone takes a moment
-  // to draw its big yard, so it says so first.
-  function startCampaign() {
-    campaign = window.Levels.levelFor(1);
+  // The campaign's first mission, from the start screen, or level 0 before it. A
+  // phone takes a moment to draw a big yard, so it says so first.
+  function openCampaign(id) {
+    campaign = id;
     $('loadingBar').hidden = true;
     $('loading').hidden = false;
     requestAnimationFrame(() => setTimeout(() => {
       load();
       setMode('play');
-      story.brief();
+      story.brief(campaign);
     }));
+  }
+  const startCampaign = () => openCampaign(tutorial ? SETUP : window.Levels.levelFor(1));
+
+  // The campaign's progress, or a new player's where storage is blocked.
+  function progress() {
+    try {
+      return window.Campaign.load(localStorage);
+    } catch (e) { /* storage may be unavailable for local files */
+      return window.Campaign.fresh();
+    }
+  }
+  function keepProgress(next) {
+    try { window.Campaign.save(localStorage, next); } catch (e) { /* ignore */ }
+  }
+  let tutorial = progress().tutorial;
+  function setTutorial(on) {
+    tutorial = on;
+    $('tutorialChoice').checked = on;
+    keepProgress({ ...progress(), tutorial: on });
+  }
+
+  // Level 0 done with, finished or skipped: mission 1 follows.
+  function graduate() {
+    setTutorial(false);
+    state.lesson = null;
+    openCampaign(window.Levels.levelFor(1));
+  }
+
+  // Level 0's nudge and arrow, and how it ends.
+  function teach(dt) {
+    const taught = state.lesson;
+    if (!taught || mode !== 'play' || story.reading) {
+      lesson.say('');
+      return lesson.point(null);
+    }
+    if (state.over) {
+      lesson.point(null);
+      if (!waited) say(state.over === 'win' ? state.verdict : 'Set them up again!');
+      waited += dt;
+      if (state.over === 'win') {
+        lesson.say(`${state.verdict} Tutorial's unticked now.`, false);
+        if (waited < DECIDED) return undefined;
+        window.Stats?.learned();
+        return graduate();
+      }
+      lesson.say('Set them up again!');
+      if (waited < DECIDED) return undefined;
+      carried = taught;
+      load();
+      setMode('play');
+      shout = SHOUTED;
+      return undefined;
+    }
+    window.Tutorial.step(state, frozen || $('helpDialog').open ? 0 : dt);
+    shout -= dt;
+    const text = window.Tutorial.line(state, !coarse.matches);
+    if (taught.said !== taught.step) {
+      taught.said = taught.step;
+      say(text);
+    }
+    lesson.say(shout > 0 ? 'Set them up again!' : text);
+    return lesson.point($('bigMap').hidden ? window.Tutorial.target(state, picked) : null);
   }
 
   function restart() {
     load();
     setMode('play');
-    if (campaign) story.brief();
+    if (campaign) story.brief(campaign);
     say('Battle reset.');
   }
 
@@ -272,6 +344,7 @@
     if (!adding) picked.clear();
     inside.forEach((id) => picked.add(id));
     announce();
+    if (chosen().length) did('box');
     return true;
   }
 
@@ -289,6 +362,7 @@
     if (mode !== 'play' || state.over) return undefined;
     const men = ofKind(kind);
     if (!men.length) return undefined;
+    did('buttons');
     if (allPicked(men)) return tapAgain();
     picked.clear();
     men.forEach((u) => picked.add(u.id));
@@ -326,6 +400,7 @@
   // Clicking or tapping a picked man again lets them all go.
   function tapAgain() {
     deselect();
+    did('letgo');
     sound('order');
     say('Let go.');
   }
@@ -337,7 +412,10 @@
     armed = false;
     laying = false;
     view.showCursor(null);
-    if (!aiming) deselect();
+    if (!aiming) {
+      deselect();
+      did('letgo');
+    }
   }
 
   function order(name, point) {
@@ -357,6 +435,7 @@
     view.showFlag(name === 'attack' ? point : null);
     if (!n) return say('No squad left to hear you.');
     sound('order');
+    if (name === 'follow') did('follow');
     if (name === 'attack') view.showOrder('attack', point);
     const who = men.length ? calling(men) : 'Squad';
     say(`${who}: ${{ follow: 'falling in behind you.', attack: 'moving on the marker!', defend: 'holding here.' }[name]}`);
@@ -375,6 +454,7 @@
     const able = squad.filter((u) => Sim.engage(state, enemy, u.id));
     sound('order');
     if (!able.length) return say(BOUNCES);
+    did('attack');
     view.flashSight(enemy, seen);
     view.showOrder('attack', enemy);
     return say(`${men.length ? calling(men) : 'Squad'}: attacking!`);
@@ -407,6 +487,7 @@
       if (!twice && picked.has(own)) return tapAgain();
       picked.clear();
       for (const id of twice ? allOf(soldier.kind) : [own]) picked.add(id);
+      if (chosen().length) did('pick');
       return announce();
     }
     const ride = target.kind === 'move' && view.vehicleAt(at.x, at.y);
@@ -433,6 +514,7 @@
     view.showFlag(null);
     sound('order');
     if (!able.length) return say(BOUNCES);
+    did('attack');
     view.flashSight(target.id, target.kind);
     view.showOrder('attack', target.id);
     if (target.kind !== 'far') return undefined;
@@ -470,6 +552,10 @@
     const ids = chosen().map((u) => u.id);
     // Nobody stirs while paused, so a flag shows where they will go.
     view.showFlag(frozen ? p : null);
+    // Men stopped to fight on the way, sent on again.
+    if (state.units.some((u) => u.alive && u.team === 'green' && u.order === 'move' && u.halted)) did('push');
+    if (run) did('run');
+    else did(ids.length ? 'send' : 'march');
     if (ids.length) Sim.command(state, 'move', p, ids, run);
     else Sim.moveLeader(state, p, run);
     view.showOrder('move', p);
@@ -574,11 +660,13 @@
       follow = false;
       view.scroll(now.x - pinch.x, now.y - pinch.y);
       Object.assign(pinch, { x: now.x, y: now.y, panning: true });
+      did('drag');
     }
     const spread = now.apart / pinch.apart;
     if (spread >= SPREAD || spread <= 1 / SPREAD) {
       view.zoomStep(spread > 1 ? 1 : -1, now);
       pinch.apart = now.apart;
+      did('pinch');
     }
   }
 
@@ -610,6 +698,7 @@
       follow = false;
       view.scroll(to.x - last.x, to.y - last.y);
       canvas.classList.add('panning');
+      did('drag');
     }
     Object.assign(press, { moved: true, last: to });
     // The game's own sight stays on the mouse, except while the ground is moved.
@@ -720,6 +809,7 @@
     e.preventDefault();
     const distance = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
     view.zoomBy(distance, e.timeStamp, e.ctrlKey); // browsers report a pinch as Ctrl + wheel
+    did('pinch');
   }, { passive: false });
   // A pinch over the panel or a dialog would magnify the whole page, off the pixel grid.
   window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
@@ -727,7 +817,7 @@
 
   // The minimap and the big map, pressed to look about or send an attack.
   const maps = window.Maps({
-    view, order, dragged, leaderRide,
+    view, order, dragged, leaderRide, looked: () => did('map'),
     follow: (on) => { follow = on; },
     game: { get state() { return state; }, get mode() { return mode; }, get armed() { return armed; }, picked },
   });
@@ -805,7 +895,9 @@
     if (!campaign) say(`${mission.title}. Keep your leader standing.`);
   };
   $('campaignButton').onclick = startCampaign;
-  $('menuNotebook').onclick = () => { setMode('play'); story.brief(); };
+  $('tutorialChoice').checked = tutorial;
+  $('tutorialChoice').onchange = (e) => setTutorial(e.target.checked);
+  $('menuNotebook').onclick = () => { setMode('play'); story.brief(campaign); };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');
     b.dataset.mission = entry.id;
@@ -921,7 +1013,7 @@
     // The verdict waits a moment, so that the last man is seen to fall. A
     // campaign mission won ends in the notebook instead.
     overSince = state.over ? overSince || performance.now() : 0;
-    $('result').hidden = !state.over || (campaign && state.over === 'win') || mode === 'build' || mode === 'help'
+    $('result').hidden = !state.over || (campaign && state.over === 'win') || !!state.lesson || mode === 'build' || mode === 'help'
       || performance.now() - overSince < 1800;
     $('resultText').textContent = state.verdict || (state.over === 'win' ? 'Tabletop secured!' : 'Your leader got knocked over.');
     const goals = mode === 'play' || mode === 'paused' ? Missions.status(state) : [];
@@ -971,6 +1063,7 @@
     if ((right || up) && mode !== 'help') {
       follow = false;
       view.pan(right * dt, up * dt);
+      did('drag');
     }
     const held = frozen || story.reading || $('helpDialog').open;
     if (mode === 'play') {
@@ -979,7 +1072,7 @@
         pending -= 1 / 30;
         Sim.step(state, 1 / 30);
       }
-      if (campaign && !held) story.frame(state, dt);
+      if (campaign && campaign !== SETUP && !held) story.frame(state, dt);
       for (const e of state.events.splice(0)) {
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
@@ -1038,6 +1131,7 @@
     view.showMarkers(Missions.markers(state), state.time);
     updateSight(); // enemies and the camera move under a still pointer
     view.render(mode === 'help'); // the start screen covers it, and nothing there moves
+    teach(dt); // after the camera has moved, for the arrow
     view.prepare(mode === 'play' ? 3 : 14); // draw ahead more while nothing moves
     hudClock -= dt;
     if (hudClock <= 0) {

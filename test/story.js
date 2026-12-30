@@ -2,6 +2,14 @@
 // cheer, and the page at the end of the day. Load after notebook.js; main.js
 // gives it what it needs.
 (function () {
+  // Before level 0, when the Tutorial box is ticked.
+  const DRILL = {
+    title: 'Day 0: Setting up',
+    body: ['Mom says GO OUTSIDE. *Fine.* The patio is MY base now.',
+      'First my green guys do drills. I borrowed 3 of HIS tan guys to practice on. DONT tell.',
+      'Then I fly my *NEW* *KITE!*'],
+    aside: '*left* *right!*',
+  };
   const BRIEF = {
     title: 'Day 1: Get my kite back!',
     body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', 'NOTE: Look for missing men. I *KNOW* I left more somewhere by the fence!'],
@@ -42,7 +50,7 @@
         page.append(document.createElement('canvas'), document.createElement('div'));
         document.body.append(page);
       }
-      const small = entry !== BRIEF;
+      const small = entry !== BRIEF && entry !== DRILL;
       page.className = small ? 'small' : '';
       page.style.left = page.style.top = '';
       if (small) {
@@ -98,7 +106,8 @@
       get reading() {
         return reading;
       },
-      brief: () => open(BRIEF),
+      // The day's briefing, level 0's or mission 1's.
+      brief: (level) => open(level === 'setup' ? DRILL : BRIEF),
       // A new battle: nothing won, and nothing left open.
       reset() {
         won = 0;

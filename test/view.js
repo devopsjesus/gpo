@@ -197,6 +197,15 @@
       return inMap ? { x, z } : null;
     }
 
+    // Where a spot on the ground is on the screen, in client coordinates.
+    function screenOf(x, z) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: r.left + ((toX(x) - Math.round(cam.x)) / canvas.width) * r.width,
+        y: r.top + ((toY(z) - Math.round(cam.y)) / canvas.height) * r.height,
+      };
+    }
+
     // ---------- sprites ----------
     const tanBaker = {
       sprite: (...args) => {
@@ -649,7 +658,7 @@
         // A hand-painted map is dressed with only what its ground says is there,
         // and a mission with a scene of its own with what the scene says.
         const theme = state.theme || 'field', { layout: dress } = window.Kinds.SETTINGS[theme];
-        const dressing = setting ? setting.dressing() : dress ? (state.painted ? {} : dress(state.seed, state.mapVersion === 1)) : null;
+        const dressing = setting ? setting.dressing() : dress ? (state.painted ? state.dressing || {} : dress(state.seed, state.mapVersion === 1)) : null;
         area = areaOf(state.bounds);
         floor = window.Ground.paint(state.terrain, { theme, yard: dressing, props: state.props, area, ink: nearest, daisies: setting?.daisies });
         if (setting) {
@@ -1804,7 +1813,7 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, screenOf, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
 
   window.View = { create, materials: MAT, createBaker, facing, ink, css, plate, project, bore, muzzleFlash, SCREEN, DARKEN };

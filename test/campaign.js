@@ -8,9 +8,6 @@
   const TOYS = { 3: 'flame', 6: 'paratroopers', 9: 'helicopter' };
   // The word for reaching each mission from the second, and for winning them all.
   const WORDS = ['MARBLE', 'CRAYON', 'ACORN', 'PEBBLE', 'LANTERN', 'HUBCAP', 'MAGNET', 'ANTENNA', 'DINNER'];
-  // Winning mission 2 unticks the tutorial, once; so does a word for mission 3 on.
-  const TAUGHT = 3;
-
   // `reached` is the mission to play next, one past the last once all are won;
   // `half` is that its first half has been won.
   const fresh = () => ({ v: 1, reached: 1, half: false, tutorial: true });
@@ -45,10 +42,10 @@
     }
   }
 
-  const reach = (progress, n) => ({
-    ...progress, reached: n, half: false,
-    tutorial: progress.tutorial && !(progress.reached < TAUGHT && n >= TAUGHT),
-  });
+  const reach = (progress, n) => ({ ...progress, reached: n, half: false });
+
+  // Level 0 finished or skipped unticks the tutorial; so does loading a word.
+  const taught = (progress) => ({ ...progress, tutorial: false });
 
   const canPlay = (progress, n) => n >= 1 && n <= Math.min(progress.reached, MISSIONS);
 
@@ -71,7 +68,7 @@
     const n = WORDS.indexOf(word) + 2;
     if (n < 2) return { progress, result: 'unknown' };
     if (n <= progress.reached) return { progress, result: 'behind' };
-    return { progress: reach(progress, n), result: 'loaded' };
+    return { progress: taught(reach(progress, n)), result: 'loaded' };
   }
 
   // The toys earned so far, which Quick Play may use too.
@@ -80,6 +77,6 @@
     .map(([, toy]) => toy);
 
   root.Campaign = {
-    KEY, MISSIONS, TOYS, WORDS, fresh, parse, load, save, canPlay, won, checkpoint, startHalf, wordFor, useWord, toys,
+    KEY, MISSIONS, TOYS, WORDS, fresh, parse, load, save, canPlay, won, taught, checkpoint, startHalf, wordFor, useWord, toys,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

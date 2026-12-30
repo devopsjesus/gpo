@@ -7,17 +7,37 @@
   // Tan men posted or arriving together: `n` of them in a line down the map.
   const column = (n, x, from, to) => Array.from({ length: n }, (_, k) => ['rifle', x, from + Math.floor((k * (to - from)) / n)]);
 
+  // What the campaign's battles have in common: a wedge marching, most of it
+  // ahead of the leader, and no tan man falling back.
+  const CAMPAIGN = { ranks: root.Mission1.WEDGE, stand: true };
+
+  // Level 0, Setting Up: the patio, its drill and three of his tan men. The
+  // nudges are in tutorial.js. Not one of LIST, as it can't be lost.
+  const TUTORIAL = {
+    ...CAMPAIGN, id: 'setup', theme: 'yard', size: [44, 28], verdict: 'Good. Now for real.', flagless: true,
+    ground: [['#', 0, 0, 44, 9]], patio: [0, 0, 44, 9],
+    // The wall of bricks to hold behind: [x, z, depth].
+    wall: [15, 11, 7],
+    props: [['brick', 15, 11, 1, 7], ['pot', 4, 4], ['pot', 21, 5], ['pot', 33, 3], ['block', 11, 6], ['block', 27, 6],
+      ['block', 35, 18], ['block', 35, 19], ['flower', 8, 23, 3, 1], ['flower', 24, 22, 3, 1], ['crayon', 19, 20], ['crayon', 30, 13]],
+    men: [['green', 'leader', 6, 14], ['green', 'rifle', 7, 12], ['green', 'rifle', 7, 16], ['green', 'rifle', 9, 13],
+      ['green', 'rifle', 9, 15], ['tan', 'rifle', 27, 11, 'drill'], ['tan', 'rifle', 37, 18, 'drill'], ['tan', 'rifle', 37, 20, 'drill']],
+    still: ['drill'],
+    goals: [[{ type: 'lesson' }]],
+  };
+
   const LEVELS = [
     (() => {
       const M = root.Mission1, door = [M.DOOR.x, M.DOOR.z];
       return {
+        ...CAMPAIGN,
         // Mission 1, Get my kite back!: the whole yard, at exact positions.
         id: 'kite', theme: 'yard', size: [M.W, M.H], at: [0, 0], exact: true, verdict: 'You got your kite back!',
-        paint: M.ground, shut: M.shut, seeOver: M.seeOver, sight: 12, ranks: M.WEDGE,
+        paint: M.ground, shut: M.shut, seeOver: M.seeOver, sight: 12,
         // Drawn by yardart.js, under fog of war; the watering can rescue is ladder.js.
         scene: 'kite', fog: { sight: 11 }, ladder: true,
-        // No tan man falls back, and those in the sandbox and at the can stay put.
-        stand: true, still: ['sandbox', 'harass'], flagless: true,
+        // Those in the sandbox and at the can stay put.
+        still: ['sandbox', 'harass'], flagless: true,
         men: [...M.PATROL.map(([kind, x, z]) => ['green', kind, x, z]),
           ...Object.entries(M.TAN).flatMap(([group, spots]) => spots.map(([x, z]) => ['tan', 'rifle', x, z, group]))],
         goals: [[{ type: 'seize', at: door, r: 2, lull: 3 }]],
@@ -32,6 +52,7 @@
       };
     })(),
     {
+      ...CAMPAIGN,
       id: 'flower-bed', theme: 'yard', size: [48, 28], verdict: 'Their flag is yours!',
       ground: [[':', 0, 13, 48, 2]],
       props: [['brick', 16, 8, 1, 13], ['brick', 12, 7, 5, 1], ['brick', 12, 21, 5, 1], ['brick', 33, 10, 1, 9],
@@ -46,13 +67,14 @@
         { when: { time: 8 }, do: [{ raid: column(3, 46, 3, 25) }, { radio: 'They are coming over the bed! Hold the bricks.' }] },
         {
           when: { near: [29, 14, 8] },
-          do: [{ raid: [['rifle', 24, 1], ['rifle', 24, 26], ['rifle', 26, 1]] }, { radio: 'Ambush from the flower beds!' }],
+          do: [{ raid: [['rifle', 24, 1], ['rifle', 24, 26]] }, { radio: 'Ambush from the flower beds!' }],
         },
         { when: { time: 110 }, do: [{ raid: column(3, 46, 3, 25) }, { radio: 'More of them coming!' }], every: 20, times: 5 },
       ],
     },
     {
       // Mission 3, first half; the second is 'block-wall-home'.
+      ...CAMPAIGN,
       id: 'block-wall', theme: 'yard', size: [44, 28], verdict: 'Got him! Now get home.',
       ground: [[':', 0, 13, 44, 2]],
       // A wall of toy blocks with its gate at the north end, guarded.
@@ -60,24 +82,25 @@
       men: [['green', 'leader', 4, 14], ['green', 'rifle', 6, 12], ['green', 'rifle', 6, 16], ['green', 'rifle', 7, 10],
         ['green', 'rifle', 7, 17], ['green', 'rifle', 5, 9], ['green', 'grenade', 5, 19],
         ['tan', 'rifle', 35, 1], ['tan', 'rifle', 34, 3], ['tan', 'rifle', 35, 3],
-        ['tan', 'rifle', 37, 8], ['tan', 'rifle', 37, 12], ['tan', 'rifle', 37, 16]],
+        ['tan', 'rifle', 37, 8]],
       goals: [[{ type: 'rescue', at: [40, 14], free: true }]],
       triggers: [
         { when: { time: 0.5 }, do: [{ teach: { text: 'Pick your grenadier and tap the block wall to blow a hole in it.', point: 'grenade' } }] },
-        { when: { time: 8 }, do: [{ raid: [['rifle', 28, 9], ['rifle', 28, 16]] }, { radio: 'Here they come! Hold the bricks.' }] },
+        { when: { time: 8 }, do: [{ raid: [['rifle', 28, 9]] }, { radio: 'Here they come! Hold the bricks.' }] },
         {
           when: { near: [22, 14, 6] },
-          do: [{ raid: [['rifle', 19, 26], ['rifle', 21, 26], ['rifle', 23, 26]] }, { radio: 'Ambush on both sides!' }],
+          do: [{ raid: [['rifle', 19, 26], ['rifle', 21, 26]] }, { radio: 'Ambush on both sides!' }],
         },
         {
           when: { near: [28, 2, 5] },
-          do: [{ raid: [['rifle', 23, 8], ['rifle', 25, 8], ['rifle', 27, 8]] }, { radio: 'The gate is a trap!' }],
+          do: [{ raid: [['rifle', 23, 8], ['rifle', 25, 8], ['rifle', 27, 8], ['rifle', 23, 10]] }, { radio: 'The gate is a trap!' }],
         },
         { when: { time: 110 }, do: [{ raid: [['rifle', 42, 6], ['rifle', 42, 14], ['rifle', 42, 21]] }, { radio: 'More of them coming!' }], every: 20, times: 5 },
       ],
     },
     {
       // Mission 3, second half. The flamethrower it will hand out is not built.
+      ...CAMPAIGN,
       id: 'block-wall-home', theme: 'yard', size: [44, 28], verdict: 'Everybody home!',
       ground: [[':', 0, 13, 44, 2]],
       // The wall from the other side, with the hole in it.
@@ -162,7 +185,7 @@
     };
   }
 
-  const find = (id) => LEVELS.find((l) => l.id === id);
+  const find = (id) => (id === TUTORIAL.id ? TUTORIAL : LEVELS.find((l) => l.id === id));
 
   // The campaign's missions in order, by the number progress counts them by. A
   // boss mission is two levels, its halves.
@@ -181,9 +204,19 @@
     const made = root.Sim.createState(level(spec), random);
     // What the screen draws it with, and the fog over it, where it is shown.
     Object.assign(made, { scene: spec.scene || null, fog: (spec.fog && root.Fog?.create(spec.fog)) || null });
+    const [ax, az] = placed(spec).at;
+    // A painted map is dressed with only what it says; level 0 has flags to draw.
+    if (spec.patio) {
+      const [x, z, w, d] = spec.patio;
+      made.dressing = { patio: { x: ax + x, z: az + z, w, d } };
+    }
+    if (spec.wall) {
+      const [x, z, d] = spec.wall;
+      made.wall = { x: ax + x, z: az + z, d };
+    }
     root.Missions.play(made, mission(spec), options);
     return made;
   }
 
-  root.Levels = { LIST: LEVELS, MISSIONS, AT, find, level, mission, levelFor, state };
+  root.Levels = { LIST: LEVELS, TUTORIAL, MISSIONS, AT, find, level, mission, levelFor, state };
 })(typeof window !== 'undefined' ? window : globalThis);

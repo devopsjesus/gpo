@@ -57,5 +57,6 @@
       count(`length/${mission}/${span(seconds / 60, [1, 2, 4, 8], 'min')}`, true);
     },
     intro: (how) => count(`intro/${how}`),
+    learned: () => count('campaign/tutorial', true),
   };
 })();

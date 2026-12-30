@@ -81,6 +81,10 @@
   #brief { min-height: 1.35em; margin: 8px 0; }
   #go { gap: 10px; margin: 0 0 8px; flex-wrap: wrap; }
   #start { padding-left: 28px; padding-right: 28px; }
+  /* The Tutorial tick belongs to Campaign, and keeps beside it. */
+  #go .campaign { display: inline-flex; align-items: stretch; gap: 6px; }
+  #tutorialOption { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; text-transform: uppercase; }
+  #tutorialChoice { accent-color: var(--lit); }
   /* The campaign's notebook: the briefing over the whole screen, and the end of
      the day a small page over the battlefield. */
   #notebook { position: fixed; inset: 0; z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #141a0e; }
@@ -116,6 +120,11 @@
     width: max-content; max-width: 96vw; pointer-events: none; }
   #aim, #thaw { padding: 4px 10px; background: #1f2416; border: 2px solid; border-color: var(--lit) var(--shade) var(--shade) var(--lit); color: #d4c868;
     white-space: nowrap; pointer-events: auto; border-color: #d4c868; }
+  /* Level 0's nudge, with Skip, and its arrow. */
+  #lesson { display: flex; align-items: center; gap: 10px; box-sizing: border-box; max-width: 100%; padding: 6px 10px; background: #1f2416;
+    border: 2px solid #d4c868; color: #e0dcae; font-size: 13px; pointer-events: auto; }
+  #lesson button { flex: none; min-height: 32px; }
+  #pointer { position: fixed; z-index: 3; pointer-events: none; image-rendering: pixelated; }
   /* How the mission stands, a framed box to each thing: at the right of the
      panel, over the radio. */
   #objective { flex: none; display: flex; flex-wrap: wrap; gap: 3px; }
@@ -182,6 +191,9 @@
     #builder button { white-space: normal; font-size: 10px; }
     #choices button, #go button { padding-top: 6px; padding-bottom: 6px; }
     #result button, #paused button { padding: 9px 12px; }
+    #tutorialOption { padding: 0 2px; } /* as tall as Campaign, beside it */
+    #tutorialChoice { width: 20px; height: 20px; }
+    #lesson button { min-height: 40px; min-width: 56px; }
     #banners { max-width: calc(100% - 8px); }
     #aim, #thaw { box-sizing: border-box; max-width: 100%; white-space: normal; text-align: center; }
     #aim, #thaw { min-height: 44px; }
@@ -366,7 +378,7 @@
     <fieldset><legend>Battlefield</legend><div id="battlefield"><div id="places"></div><button id="shuffle">New map</button></div></fieldset>
   </div>
   <p id="brief"></p>
-  <p id="go"><button id="start" class="on">Start</button> <button id="campaignButton" title="Day 1: get my kite back">Campaign</button> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="startHelp">Help</button></p>
+  <p id="go"><button id="start" class="on">Start</button> <span class="campaign"><button id="campaignButton" title="Day 1: get my kite back">Campaign</button><label id="tutorialOption" title="Start the campaign with level 0, Setting Up"><input id="tutorialChoice" type="checkbox"> Tutorial</label></span> <button id="replayIntro" title="Watch the intro movie">&#9654; Intro</button> <button id="startHelp">Help</button></p>
 </div>
 <div class="overlay" id="paused">
   <h1>PAUSED</h1>
@@ -430,18 +442,19 @@
 <script src="logo.js?v=4140b158"></script>
 <script src="assets/splash.js?v=aa48b5f4"></script>
 
-<script src="stats.js?v=ab0a75f0"></script>
+<script src="stats.js?v=2280f4b6"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
 <script src="kinds.js?v=a92f1d90"></script>
 <script src="sim.js?v=fc2cce68"></script>
 <script src="yard.js?v=460851b6"></script>
 <script src="vehicles.js?v=18adb4a1"></script>
-<script src="missions.js?v=5d23c1bf"></script>
+<script src="missions.js?v=12c76d66"></script>
 <!-- The campaign: its mission data and rules, and progress. -->
 <script src="mission1.js?v=87e2f9c6"></script>
 <script src="ladder.js?v=40eb21f3"></script>
-<script src="levels.js?v=d8199577"></script>
-<script src="campaign.js?v=03afd8e8"></script>
+<script src="levels.js?v=6ea8425b"></script>
+<script src="tutorial.js?v=a4bb91f5"></script>
+<script src="campaign.js?v=01c6d4de"></script>
 <script src="fog.js?v=57be8d53"></script>
 <script src="models.js?v=15dcd049"></script>
 <script src="yardmodels.js?v=eea70896"></script>
@@ -456,7 +469,7 @@
 <script src="figures.js?v=abef4535"></script>
 <!-- Arms up, for carrying and cheering. -->
 <script src="assets/hoist.js?v=8316c3ba"></script>
-<script src="view.js?v=25c46416"></script>
+<script src="view.js?v=bdc4cf59"></script>
 <!-- Loads the art drawn with the sun of the player's time of day, in its place. -->
 <script src="daylight.js?v=f0b4feb8" data-night-src="assets/art.js?v=a90ae16d" data-morning-src="assets/art-morning.js?v=29df7a3b" data-noon-src="assets/art-noon.js?v=4efefdb4" data-evening-src="assets/art-evening.js?v=92a92695"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
@@ -466,13 +479,14 @@
 <script src="sounds.js?v=bd52deb2"></script>
 <script src="assets/voices.js?v=295d4d88"></script>
 <script src="notebook.js?v=8d731360"></script>
-<script src="story.js?v=e5bcdd96"></script>
+<script src="story.js?v=71164af9"></script>
+<script src="lesson.js?v=5d618c54"></script>
 <script src="builder.js?v=4a063d6a"></script>
-<script src="maps.js?v=966c5028"></script>
+<script src="maps.js?v=3306e930"></script>
 <script src="intro.js?v=ab56a340"></script>
-<script src="main.js?v=59fb0c42"></script>
+<script src="main.js?v=bd48a511"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=f1670522"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 82dc6ac</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST e416740</button>
 </body>
 </html>
