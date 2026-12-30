@@ -1342,6 +1342,7 @@
       const kind = u.kind === 'leader' ? 'rifle' : u.kind;
       const shooting = SHOT[Math.floor(v.shot / FRAME)];
       const rest = u.moving ? `walk${Math.floor(v.travel * 4.5) % WALK}` : null;
+      if (u.hoist) return (v.kneeling = false), { dir, ...set.compose('hoist', rest || 'ready', dir) };
       let name;
       if (kind === 'grenade') {
         // Arm back, let go, then swing through.
@@ -1623,6 +1624,7 @@
         if (v && v.unit.alive) arrow(v.x, v.y);
       }
 
+      window.FogPaint?.(screen, canvas.width, canvas.height, cx, cy);
       drawSpray();
       for (const p of particles) if (!p.behind) drawParticle(p);
       for (const r of rockets) {

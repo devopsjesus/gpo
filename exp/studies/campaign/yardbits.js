@@ -700,16 +700,16 @@
   const hose = (points) => [shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0.42, z))), 240, 0.42, 10),
     [0, 0, 0], [0, 0, 0], [1, 1, 1], 0x8a7426)];
 
-  // The fork as scenery pictures: lying, carried over the men's heads, and
-  // leaning on the can. Each is drawn about the middle of the cells it is given.
-  Object.assign(window.Study.footprints, { forkdown: [9, 2], forkheld: [9, 2], forkup: [2, 2] });
+  // The fork as scenery pictures: lying, and leaning on the can. Each is drawn
+  // about the middle of the cells it is given. Carried, it is drawn by exp.js.
+  Object.assign(window.Study.footprints, { forkdown: [9, 2], forkup: [2, 2] });
   Object.assign(window.Study.props, {
     forkdown: { make: () => fork([-3.4, 0.36, 0], [5.4, 0.36, 0]), variants: 1 },
-    forkheld: { make: () => fork([-3.4, 2, 0], [5.4, 2, 0]), variants: 1 },
     forkup: { make: () => fork([2, 0.3, 0], [-3.4, HIGH, -0.6]), variants: 1 },
   });
 
   window.Study.yardFence = fence;
+  window.Study.fork = fork;
   window.Study.things = { dogHouse, wateringCan, ball, pot, block, sprinkler, brick, crayon, dandelion, spade, trowel, castle, pail, frame, rim, slabs, hose };
   window.Study.MUCK = MUCK;
 })();

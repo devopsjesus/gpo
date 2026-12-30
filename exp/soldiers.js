@@ -233,6 +233,10 @@
     // The shadow and stacked layers for one frame; shot frames also say where the
     // barrel ends and how old the flash is.
     function compose(kind, name, dir) {
+      if (kind === 'hoist') {
+        const walks = name.startsWith('walk'), bob = walks && Number(name.slice(4)) % 4 >= 2 ? 1 : 0;
+        return layered('rifle', 'hoist', dir, legs('rifle', walks ? name : 'hoist', dir), [upper('rifle', 'hoist', dir), 0, -bob]);
+      }
       if (DOWN[kind]) {
         const frame = DOWN[kind], sprite = full(kind, frame, dir), age = FLASH_AGE[name];
         const image = { shadow: shadow(kind, frame, dir), layers: [[base(), 0, 0], [sprite, 0, 0]] };

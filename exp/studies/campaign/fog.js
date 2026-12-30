@@ -1,7 +1,7 @@
-// Study only, for the /exp/ copy: fog of war, laid over the game's picture. What
-// no green man has been near is black; what none can see now is stippled, and
-// tan men there are not shown. Half a tile to a square, with ragged edges, all on
-// whole game pixels.
+// Study only, for the /exp/ copy: fog of war, painted into the game's picture.
+// What no green man has been near is black; what none can see now is darkened,
+// and tan men there are not shown. Half a tile to a square, with ragged edges,
+// all on whole game pixels.
 (function () {
   const { W, H } = window.Sim;
   const PPT = 32, SIN = Math.sin(0.9);
@@ -28,45 +28,24 @@
     }
   }
 
-  let layer = null, stipple = null;
-  function cover(view) {
-    const game = document.getElementById('game');
-    if (!layer) {
-      layer = document.createElement('canvas');
-      layer.id = 'fog';
-      layer.style.cssText = 'position:fixed;pointer-events:none;image-rendering:pixelated';
-      game.after(layer);
-    }
-    const g = layer.getContext('2d');
-    if (layer.width !== game.width || layer.height !== game.height || !stipple) {
-      layer.width = game.width;
-      layer.height = game.height;
-      const dots = document.createElement('canvas');
-      dots.width = dots.height = 2;
-      const d = dots.getContext('2d');
-      d.fillRect(0, 0, 1, 1);
-      d.fillRect(1, 1, 1, 1);
-      stipple = g.createPattern(dots, 'repeat');
-    }
-    const box = game.getBoundingClientRect();
-    Object.assign(layer.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
-    g.clearRect(0, 0, layer.width, layer.height);
-    const ox = Math.round(view.focus.x * PPT - layer.width / 2), oy = Math.round(view.focus.z * PPT * SIN - layer.height / 2);
+  // Laid into the game's own picture, before its lighting: what nobody sees now
+  // is darkened through the palette, so that it lies still on the ground, and
+  // what nobody has seen is black.
+  function paint(screen, w, h, cx, cy) {
+    const { DARKEN, ink } = window.View, black = ink(0);
     const tall = CELL * PPT * SIN, wide = CELL * PPT;
-    const dim = new Path2D(), black = new Path2D();
-    for (let r = Math.floor(oy / tall); r * tall - oy < layer.height; r++) {
-      const y = Math.round(r * tall) - oy, h = Math.round((r + 1) * tall) - oy - y;
-      for (let c = Math.floor(ox / wide); c * wide - ox < layer.width; c++) {
+    for (let y = 0; y < h; y++) {
+      const r = Math.floor((y + cy) / tall);
+      for (let c = Math.floor(cx / wide); c * wide - cx < w; c++) {
         const i = r >= 0 && r < ROWS && c >= 0 && c < COLS ? r * COLS + c : -1;
         if (i >= 0 && visible[i]) continue;
-        (i >= 0 && explored[i] ? dim : black).rect(c * wide - ox, y, wide, h);
+        const from = y * w + Math.max(0, c * wide - cx), to = y * w + Math.min(w, (c + 1) * wide - cx);
+        if (i < 0 || !explored[i]) screen.fill(black, from, to);
+        else for (let p = from; p < to; p++) screen[p] = DARKEN[screen[p]];
       }
     }
-    g.fillStyle = '#000';
-    g.fill(black);
-    g.fillStyle = stipple;
-    g.fill(dim);
   }
+  window.FogPaint = (...args) => window.Fog.paint(...args);
 
   // The same over a minimap, which the game has just drawn.
   function coverMap(canvas, state, view) {
@@ -117,7 +96,7 @@
   }
 
   window.Fog = {
-    look, cover, coverMap, hide, reset,
+    look, paint, coverMap, hide, reset,
     seen: (x, z) => !!explored[at(x, z)],
     sees: (x, z) => !!visible[at(x, z)],
   };

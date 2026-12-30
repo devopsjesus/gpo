@@ -11,6 +11,12 @@
   // The study's things are dressing on the yard, which a painted map goes without.
   const create = Sim.createState;
   Sim.createState = (...args) => Object.assign(create(...args), { painted: false });
+  // What carries the fork is put in its place after every step.
+  const stepBattle = Sim.step;
+  Sim.step = (state, dt) => {
+    stepBattle(state, dt);
+    if (bearers.length) bear(state, dt);
+  };
   window.Missions.setup = () => {};
   // The fallen are dimmed far more than the game does, or a man lying dead reads
   // as one lying down to shoot.
@@ -34,11 +40,84 @@
   const green = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
 
   // What has happened: 'stuck', 'fetching' the fork, 'carrying' it, or 'out'.
-  let battle = null, step = 'stuck', heard = false, held = null, climbed = 0, next = 0, trapped = [];
-  let pests = [], ambushed = false;
+  let battle = null, step = 'stuck', heard = false, climbed = 0, next = 0, trapped = [];
+  let pests = [], ambushed = false, canCover = null;
   // The squad's wedge: each man's place as [behind, to the side] of the leader.
   // Most go ahead of him, so that he is not the first the tan see.
   const WEDGE = [[-1.2, -0.8], [-1.2, 0.8], [-0.2, -1.6], [-0.2, 1.6], [-2.2, 0], [0.9, -0.9], [0.9, 0.9]];
+  // While some carry the fork, the rest keep clear of it on either side.
+  const GUARDS = [[0.5, -2.2], [0.5, 2.2], [2.5, -2.2], [2.5, 2.2], [4.5, -2.2], [4.5, 2.2], [6, 0]];
+
+  // ---------- carrying the fork ----------
+  // The leader and up to two more walk in single file with it on their helmets,
+  // arms up, so that they cannot shoot. It goes where the leader goes.
+  const GAP = 2, BEHIND = 5, AHEAD = 3.8, RESTS = 1.95; // tiles: between them, the fork either side of the leader, its height
+  const HEADINGS = 32, PPT = 32, SIN = Math.sin(0.9);
+  let bearers = [], heading = 0, was = null, baker = null;
+  const forks = [];
+
+  function bakeFork(k) {
+    baker = baker || window.View.createBaker();
+    const a = (k / HEADINGS) * Math.PI * 2, way = [Math.sin(a), Math.cos(a)];
+    const at = (d) => [way[0] * d, RESTS, way[1] * d];
+    const mesh = new THREE.Mesh(window.Models.kit.merge(window.Study.fork(at(-BEHIND), at(AHEAD))), window.Models.kit.solid);
+    mesh.castShadow = mesh.receiveShadow = true;
+    return baker.sprite(mesh, 400, 340, 200, 210, 0);
+  }
+
+  function takeUp(state) {
+    const leader = Sim.leaderOf(state);
+    heading = leader.facing;
+    was = { x: leader.x, z: leader.z };
+    Object.assign(leader, { order: 'defend', path: [] });
+    bearers = [leader];
+    state.ranks = GUARDS;
+  }
+
+  function setDown(state) {
+    for (const u of bearers) u.hoist = false;
+    bearers = [];
+    state.ranks = WEDGE;
+  }
+
+  // After each step of the battle, puts the bearers where the fork is.
+  function bear(state, dt) {
+    const leader = Sim.leaderOf(state);
+    if (!leader) return;
+    bearers = bearers.filter((u) => u.alive);
+    const spare = green(state).filter((u) => !bearers.includes(u))
+      .sort((a, b) => Math.hypot(a.x - leader.x, a.z - leader.z) - Math.hypot(b.x - leader.x, b.z - leader.z));
+    while (bearers.length < 3 && spare.length) bearers.push(spare.shift());
+    // It swings round after the way the leader is walking.
+    const dx = leader.x - was.x, dz = leader.z - was.z;
+    was = { x: leader.x, z: leader.z };
+    if (Math.hypot(dx, dz) > 0.02) {
+      const to = Math.atan2(dx, dz), turn = Math.atan2(Math.sin(to - heading), Math.cos(to - heading));
+      heading += Math.max(-4 * dt, Math.min(4 * dt, turn));
+    }
+    leader.advance = false; // with his arms up there is nothing to stop for
+    bearers.forEach((u, k) => {
+      if (k) {
+        Object.assign(u, {
+          x: leader.x - Math.sin(heading) * GAP * k, z: leader.z - Math.cos(heading) * GAP * k,
+          moving: leader.moving, path: [], order: 'follow', stirred: true,
+        });
+      }
+      Object.assign(u, { hoist: true, facing: heading, posture: null, ducking: false, still: 0, cooldown: Math.max(u.cooldown, 0.5) });
+    });
+  }
+
+  // The fork and its shadow, handed to the game to draw among the men. It is
+  // drawn just behind those carrying it, so that their raised hands close over it
+  // and it hides none of them.
+  function forkPictures() {
+    if (!bearers.length) return [];
+    const k = ((Math.round((heading / (Math.PI * 2)) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS;
+    const sprite = forks[k] || (forks[k] = bakeFork(k));
+    const x = Math.round(bearers[0].x * PPT), y = Math.round(bearers[0].z * PPT * SIN);
+    const behind = Math.min(...bearers.map((u) => Math.round(u.z * PPT * SIN))) - 1;
+    return [{ x, y, shadow: sprite.shadow, layers: [] }, { x, y: behind, layers: [[sprite.body, 0, y - behind]] }];
+  }
 
   function say(text) {
     const log = document.getElementById('log'), line = document.createElement('div');
@@ -111,15 +190,6 @@
   // Puts scenery up, or with no type puts back what the level has there.
   const show = (state, view, cell, type) => view.setProp(cell, type || state.props[cell]);
 
-  // The fork over the men's heads, redrawn as the leader moves from tile to tile.
-  function carry(state, view, leader) {
-    const cell = Math.floor(leader.z - 1) * W + Math.floor(leader.x - 5.5);
-    if (cell === held) return;
-    if (held !== null) show(state, view, held);
-    held = cell;
-    show(state, view, held, 'forkheld');
-  }
-
   // The tan men round the can shoot at it, which hurts nobody inside, until they
   // have somebody else to think about.
   function pester(state, leader) {
@@ -149,11 +219,11 @@
     step = 'stuck';
     heard = false;
     ambushed = false;
-    held = null;
     climbed = 0;
+    bearers = [];
     Fog.reset();
     state.ranks = WEDGE;
-    window.Covers = [window.Mission1.canFront()];
+    canCover = window.Mission1.canFront();
     state.seeOver = window.Mission1.seeOver();
     const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
     // The sandbox guards and the men at the can walk no beat: they stay where
@@ -191,7 +261,6 @@
   function fog(state, view) {
     Fog.look(state);
     Fog.hide(state, view);
-    Fog.cover(view);
     Fog.coverMap(document.getElementById('minimap'), state, view);
     if (!document.getElementById('bigMap').hidden) Fog.coverMap(document.getElementById('bigMapCanvas'), state, view);
   }
@@ -201,6 +270,8 @@
     const { state, view } = window.game;
     if (state !== battle) reset(state, view); // a new battle, or a restart
     fog(state, view);
+    const load = forkPictures();
+    window.Covers = [canCover, ...load];
     if (window.game.mode !== 'play' || state.over) return;
     const leader = Sim.leaderOf(state);
     pester(state, leader);
@@ -210,18 +281,14 @@
     } else if (step === 'fetching' && near(leader, byFork, 3)) {
       step = 'carrying';
       show(state, view, forkCell);
-      say('Got the fork! To the watering can!');
-      march(state, byCan);
-    } else if (step === 'carrying') {
-      carry(state, view, leader);
-      if (near(leader, byCan, 2.5)) {
-        step = 'out';
-        show(state, view, held);
-        held = null;
-        show(state, view, leanCell, 'forkup');
-        say('Fork is up against the can. Climb, boys!');
-        next = state.time + 1.2;
-      }
+      takeUp(state);
+      say('Got the fork! Now tap the watering can.');
+    } else if (step === 'carrying' && near(leader, byCan, 2.5)) {
+      step = 'out';
+      setDown(state);
+      show(state, view, leanCell, 'forkup');
+      say('Fork is up against the can. Climb, boys!');
+      next = state.time + 1.2;
     } else if (step === 'out' && climbed < trapped.length && state.time >= next) {
       const unit = trapped[climbed++];
       next = state.time + 0.9;
