@@ -40,10 +40,10 @@
   function stringLine(points) {
     const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0.05, z)));
     const parts = [shape(new THREE.TubeGeometry(curve, points.length * 40, 0.045, 6), [0, 0, 0], undefined, undefined, STRING)];
-    const bows = Math.floor(curve.getLength() / 4);
+    const bows = Math.floor(curve.getLength() / 9);
     for (let k = 1; k < bows; k++) {
       const at = curve.getPointAt(k / bows), along = curve.getTangentAt(k / bows);
-      const bow = [-1, 1].map((side) => paper([[0, 0], [side * 0.32, -0.22], [side * 0.32, 0.22]], side < 0 ? RED : OCHRE, 0.07));
+      const bow = [-1, 1].map((side) => paper([[0, 0], [side * 0.9, -0.6], [side * 0.9, 0.6]], side < 0 ? RED : OCHRE, 0.07));
       parts.push(...placed(bow, [at.x, 0, at.z], [0, -Math.atan2(along.z, along.x), 0]));
     }
     const mesh = new THREE.Mesh(window.Models.kit.merge(parts), window.Models.kit.solid);
