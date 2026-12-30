@@ -114,7 +114,7 @@
   // ---------- the kite over the dog house ----------
   // The tan army's den: the kite thrown over the roof, its spine snapped at the
   // front of the ridge, one half hanging to the ground beside the door as a tent
-  // flap and torn paper over the doorway. About the dog house's middle.
+  // flap. About the dog house's middle.
   const sub = (a, b) => a.map((v, i) => v - b[i]);
   const dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0);
   const unit = (a) => a.map((v) => v / Math.hypot(...a));
@@ -194,24 +194,6 @@
     };
   }
 
-  // A strip of torn paper hanging from [x, y, z]: ragged sides, narrowing to a
-  // point, curling out from the wall as it falls.
-  function shred(into, rnd, [x, y, z], wide, long, [face, shade]) {
-    const steps = 9, lean = (rnd() - 0.5) * 2.2, curl = 0.6 + rnd() * 1.4, phase = rnd() * 6;
-    let last = null;
-    for (let k = 0; k <= steps; k++) {
-      const t = k / steps, half = wide * (1 - t * 0.82) * (0.75 + rnd() * 0.5);
-      const cx = x + lean * t + Math.sin(phase + t * 4) * 0.25, cy = y - long * t, cz = z + curl * t * t;
-      const sides = [[cx - half, cy + (rnd() - 0.5) * 0.5, cz], [cx + half * (0.6 + rnd() * 0.7), cy + (rnd() - 0.5) * 0.5, cz + 0.15]];
-      if (last) {
-        const color = k % 3 ? face : shade;
-        into.tri(color, last[0], last[1], sides[1]);
-        into.tri(color, last[0], sides[1], sides[0]);
-      }
-      last = sides;
-    }
-  }
-
   // A dowel from a to b: round, with a line of grain along it.
   const dowel = (a, b, r = 0.3) => [...rod(a, b, r, r, STICK, true),
     ...rod([a[0], a[1] + r * 0.86, a[2] + r * 0.45], [b[0], b[1] + r * 0.86, b[2] + r * 0.45], 0.06, 0.06, 0x8a6236)];
@@ -263,9 +245,6 @@
         paper.tri(0x76746a, q[0], q[2], q[3]);
       }
     }
-    // Torn paper over the doorway, and down the right wall.
-    for (const [x, y, wide, long, color] of [[0.7, 19.6, 1.1, 10, red], [2.3, 18.4, 0.8, 6.5, red], [4.3, 17, 1.1, 8.8, ochre],
-      [5.8, 16, 0.6, 4.5, ochre], [9.6, 13.6, 1, 10, ochre], [10.6, 12.9, 0.7, 6, red]]) shred(paper, rnd, [x, y, 6.2], wide, long, color);
     parts.push(...paper.parts());
     // The crossbar, the spine, snapped where it bends over the edge, and the
     // twine strung round the frame.
@@ -280,11 +259,6 @@
     for (let k = 0; k < 6; k++) {
       parts.push(...rod([-2.6, 13.8, 9.8], [-3.3 + rnd() * 0.8, 12.4 + rnd() * 0.9, 10 + rnd() * 0.4], 0.15, 0.02, 0xa8865a),
         ...rod([-3.5, 11.6, 10.2], [-3.4 + rnd() * 0.7, 12.5 + rnd() * 0.8, 10 + rnd() * 0.3], 0.15, 0.02, 0xa8865a));
-    }
-    // Rag ties fallen at the flap's foot.
-    for (const [x, z, a] of [[-6.4, 14.6, 0.3], [-4.2, 16, 2.1]]) {
-      const colours = CLOTH[Math.floor(rnd() * CLOTH.length)];
-      parts.push(...placed([...rag(rnd, colours, a, 1.8), ...rag(rnd, colours, a + 2.7, 1.4), ...knot(rnd, colours)], [x, 0, z]));
     }
     // A wall of burlap bags before the open side of the door.
     for (const [x, y, z, turn] of [[1.6, 0.55, 12.2, -0.1], [4.6, 0.55, 12, 0.15], [7.4, 0.55, 11.2, 0.4], [10, 0.55, 9.6, 0.8], [3.1, 1.5, 12.1, 0.05], [8.7, 1.5, 10.4, 0.6]]) {

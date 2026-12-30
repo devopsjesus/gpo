@@ -178,7 +178,23 @@
       at = LEAN.at;
     } else return [];
     const x = Math.round(at.x * PPT), y = Math.round(at.z * PPT * SIN), order = behind ?? y;
-    return [{ x, y, shadow: sprite.shadow, layers: [] }, { x, y: order, layers: [[sprite.body, 0, y - order]] }];
+    const picture = (image, order) => ({ x, y: order, layers: [[image, 0, y - order]] });
+    const shadow = { x, y, shadow: sprite.shadow, layers: [] };
+    if (step !== 'out') return [shadow, picture(sprite.body, order)];
+    // Leaned, the grip end lies out on the ground east of the can: that part is
+    // sorted with the men where it lies, or it hides whoever stands at its end.
+    const clear = Math.round((CAN.x + 4) * PPT) - x;
+    footEnd = footEnd || [columns(sprite.body, -Infinity, clear), columns(sprite.body, clear, Infinity)];
+    const ground = Math.round((at.z + LEAN.a[2] - 0.2) * PPT * SIN);
+    return [shadow, picture(footEnd[0], order), picture(footEnd[1], ground)];
+  }
+
+  let footEnd = null;
+  // The columns of a picture from `from` up to `to`, counted from its anchor.
+  function columns({ pix, w, h, x, y }, from, to) {
+    const left = Math.max(0, from - x), wide = Math.min(w, to - x) - left, part = new Uint8Array(wide * h);
+    for (let row = 0; row < h; row++) part.set(pix.subarray(row * w + left, row * w + left + wide), row * wide);
+    return { pix: part, w: wide, h, x: x + left, y };
   }
 
   // ---------- the boy's notebook ----------
@@ -201,11 +217,16 @@
     if (!page) {
       page = document.createElement('div');
       page.id = 'notebook';
-      page.style.cssText = 'position:fixed;inset:0;z-index:100;background:#141a0e;display:flex;flex-direction:column;'
-        + 'align-items:center;justify-content:center;gap:8px';
       page.append(document.createElement('canvas'), document.createElement('div'));
       document.body.append(page);
     }
+    // The briefing takes the whole screen; the end of the day is a page laid
+    // over the battle, on whichever side of the men cheering has room.
+    const small = entry !== NOTE, sideways = window.innerWidth > window.innerHeight;
+    page.style.cssText = 'position:fixed;z-index:100;background:#141a0e;display:flex;flex-direction:column;'
+      + 'align-items:center;justify-content:center;gap:8px;'
+      + (small ? 'box-sizing:border-box;width:max-content;padding:8px;border:3px solid #56603a' : 'inset:0');
+    if (small) beside(page, sideways);
     const shut = (then) => {
       page.style.display = 'none';
       reading = false;
@@ -222,7 +243,21 @@
     }));
     page.style.display = 'flex';
     reading = true;
-    window.Scrawl.page(page.firstChild, Math.min(640, window.innerWidth - 16), Math.min(560, window.innerHeight - 64), 4, entry);
+    window.Scrawl.page(page.firstChild, small ? Math.min(300, window.innerWidth - 40) : Math.min(640, window.innerWidth - 16),
+      small ? Math.min(250, window.innerHeight - 80) : Math.min(560, window.innerHeight - 64), 4, entry);
+  }
+
+  // Puts the small page on the far side of the battlefield from the leader on a
+  // screen held sideways, and below the battlefield on one held upright.
+  function beside(page, sideways) {
+    const { view, state } = window.game, leader = Sim.leaderOf(state);
+    const field = document.getElementById('game').getBoundingClientRect();
+    if (!sideways) Object.assign(page.style, { left: '50%', bottom: '8px', transform: 'translateX(-50%)' });
+    else {
+      Object.assign(page.style, { top: '50%', transform: 'translateY(-50%)' });
+      if (leader.x > view.focus.x) page.style.left = `${field.left + 8}px`;
+      else page.style.right = `${window.innerWidth - field.right + 8}px`;
+    }
   }
 
   // ---------- climbing out ----------
@@ -255,10 +290,10 @@
         continue;
       }
       const a = c.path[k - 1], b = c.path[k], [x, y, z] = a.map((v, i) => v + ((b[i] - v) * left) / length(k));
-      // Drawn over the can and the fork until he is off them.
+      // Drawn over the can and the fork until he is down.
       Object.assign(c.unit, {
         x, z: z - y * COT, moving: true, facing: Math.atan2(b[0] - a[0], b[2] - a[2]),
-        depth: k < c.path.length - 1 ? Math.round((CAN.z + 3) * PPT * SIN) : undefined,
+        depth: Math.round((CAN.z + 3) * PPT * SIN),
       });
     }
     climbers = climbers.filter((c) => !c.landed);
@@ -303,24 +338,45 @@
     }
   }
 
-  // A bugle call of our own, as a 22 kHz sample. Returns its length in seconds.
-  function fanfare() {
-    const RATE = 22050, notes = [[392, 0.13], [523, 0.13], [659, 0.13], [784, 0.26], [659, 0.13], [784, 0.75]];
-    const total = notes.reduce((n, [, long]) => n + long + 0.02, 0);
-    if (!radio || document.getElementById('mute').textContent === 'Sound off') return total;
-    const buffer = radio.createBuffer(1, Math.ceil(total * RATE), RATE), data = buffer.getChannelData(0);
-    let from = 0;
+  // A bugle call of our own on the bugle's own notes, as a 22 kHz sample.
+  function bugle(RATE) {
+    const G = 392, C = 523.25, E = 659.25, HIGH = 784, SHORT = 0.11;
+    const notes = [[G, SHORT], [G, SHORT], [C, 0.3], [G, SHORT], [C, SHORT], [E, 0.3], [C, SHORT], [E, SHORT], [HIGH, 0.95]];
+    const GAP = 0.028; // tongued apart
+    const data = new Float32Array(Math.ceil(notes.reduce((n, [, long]) => n + long + GAP, 0) * RATE));
+    let from = 0, noise = 1, peak = 0;
     for (const [pitch, long] of notes) {
-      const n = Math.floor(long * RATE);
-      for (let i = 0; i < n; i++) {
-        const t = i / RATE, fade = Math.min(1, t / 0.012, (long - t) / 0.06);
-        const phase = 2 * Math.PI * pitch * t + (long > 0.5 ? 1.5 * Math.sin(2 * Math.PI * 5.5 * t) : 0);
-        let v = 0;
-        for (let h = 1; h <= 6; h++) v += Math.sin(phase * h) / h;
-        data[from + i] = v * 0.17 * fade;
+      // A brass bell rings loudest near 1.3 kHz, whatever the note.
+      const partials = [];
+      for (let h = 1; h * pitch < 6000; h++) {
+        partials.push([h, (0.18 + 1 / (1 + ((h * pitch - 1300) / 800) ** 2)) / Math.sqrt(h), 0.006 + h * 0.0035]);
       }
-      from += n + Math.floor(0.02 * RATE);
+      const n = Math.floor(long * RATE), held = long > 0.5;
+      let phase = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / RATE, waver = held && t > 0.25 ? 0.007 * Math.sin(2 * Math.PI * 5.5 * t) : 0;
+        phase += (2 * Math.PI * pitch * (1 - 0.045 * Math.exp(-t / 0.016) + waver)) / RATE; // the lip finds the note
+        let v = 0;
+        for (const [h, loud, rise] of partials) v += loud * Math.min(1, t / rise) * Math.sin(phase * h);
+        noise = (noise * 16807) % 2147483647;
+        v += (noise / 2147483647 - 0.5) * 0.9 * Math.exp(-t / 0.012); // breath
+        const swell = 1 + (held ? 0.25 * Math.min(1, t / 0.5) : 0.2 * Math.exp(-t / 0.04));
+        const out = Math.tanh(v * 0.75) * swell * Math.min(1, t / 0.006, (long - t) / (held ? 0.14 : 0.025));
+        data[from + i] = out;
+        peak = Math.max(peak, Math.abs(out));
+      }
+      from += n + Math.floor(GAP * RATE);
     }
+    for (let i = 0; i < data.length; i++) data[i] *= 0.5 / peak;
+    return data;
+  }
+
+  // Sounds the call, and returns its length in seconds.
+  function fanfare() {
+    const RATE = 22050, data = bugle(RATE), total = data.length / RATE;
+    if (!radio || document.getElementById('mute').textContent === 'Sound off') return total;
+    const buffer = radio.createBuffer(1, data.length, RATE);
+    buffer.getChannelData(0).set(data);
     const source = radio.createBufferSource();
     source.buffer = buffer;
     source.connect(radio.destination);

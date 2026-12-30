@@ -1,13 +1,19 @@
 // Study only, for the /exp/ copy: fog of war, painted into the game's picture.
 // What no green man has been near is black; what none can see now is darkened,
-// and tan men there are not shown. It is kept by half tiles and drawn with smooth
-// edges, all on whole game pixels.
+// and tan men there are not shown. Half a tile to a square, with ragged edges but
+// no holes inside them, all on whole game pixels.
 (function () {
   const { W, H } = window.Sim;
   const PPT = 32, SIN = Math.sin(0.9);
   const SIGHT = 11; // tiles: further than a rifle carries, so nothing fires from the dark
   const CELL = 0.5, COLS = W / CELL, ROWS = H / CELL;
   const explored = new Uint8Array(COLS * ROWS), visible = new Uint8Array(COLS * ROWS);
+  const ragged = Float32Array.from({ length: COLS * ROWS }, (_, i) => {
+    const n = Math.sin(i * 127.1 + Math.floor(i / COLS) * 311.7) * 43758.5453;
+    return (n - Math.floor(n) - 0.5) * 1.2;
+  });
+  const HOLE = 12; // squares: any patch of fog this small, shut in, is filled
+  const stack = new Int32Array(COLS * ROWS), met = new Uint8Array(COLS * ROWS), patch = new Int32Array(HOLE);
   const at = (x, z) => Math.min(ROWS - 1, Math.max(0, Math.floor(z / CELL))) * COLS + Math.min(COLS - 1, Math.max(0, Math.floor(x / CELL)));
 
   // `also` are other places seen just now: [{ x, z, sight }].
@@ -19,44 +25,67 @@
       for (let r = Math.max(0, cz - reach); r <= Math.min(ROWS - 1, cz + reach); r++) {
         for (let c = Math.max(0, cx - reach); c <= Math.min(COLS - 1, cx + reach); c++) {
           const i = r * COLS + c;
-          if (Math.hypot((c + 0.5) * CELL - u.x, (r + 0.5) * CELL - u.z) <= u.sight) visible[i] = explored[i] = 1;
+          if (Math.hypot((c + 0.5) * CELL - u.x, (r + 0.5) * CELL - u.z) + ragged[i] <= u.sight) visible[i] = 1;
         }
+      }
+    }
+    mend(visible);
+    for (let i = 0; i < visible.length; i++) explored[i] |= visible[i];
+    mend(explored);
+  }
+
+  // Fills the stray squares the ragged edge leaves: small patches shut in on all
+  // sides, and notches with three sides lit.
+  function mend(map) {
+    const n = map.length, side = (i, k) => (k === 0 ? (i % COLS ? i - 1 : -1) : k === 1 ? (i % COLS < COLS - 1 ? i + 1 : -1)
+      : k === 2 ? i - COLS : i + COLS < n ? i + COLS : -1);
+    met.set(map);
+    for (let start = 0; start < n; start++) {
+      if (met[start]) continue;
+      let top = 0, size = 0;
+      stack[top++] = start;
+      met[start] = 1;
+      while (top) {
+        const i = stack[--top];
+        if (size < HOLE) patch[size] = i;
+        size++;
+        for (let k = 0; k < 4; k++) {
+          const j = side(i, k);
+          if (j >= 0 && !met[j]) met[stack[top++] = j] = 1;
+        }
+      }
+      if (size <= HOLE) for (let k = 0; k < size; k++) map[patch[k]] = 1;
+    }
+    for (let again = true; again;) {
+      again = false;
+      for (let i = 0; i < n; i++) {
+        if (map[i]) continue;
+        let lit = 0;
+        for (let k = 0; k < 4; k++) lit += map[side(i, k)] || 0;
+        if (lit >= 3) map[i] = 1, again = true;
       }
     }
   }
 
   // Laid into the game's own picture, before its lighting: what nobody sees now
   // is darkened through the palette, so that it lies still on the ground, and
-  // what nobody has seen is black. The edges run smoothly between the middles of
-  // the squares. The pixels fogged are noted, so that no mist or firefly is drawn
-  // over them.
+  // what nobody has seen is black. The pixels fogged are noted, so that no mist
+  // or firefly is drawn over them.
   let fogged = null;
   function paint(screen, w, h, cx, cy) {
     const { DARKEN, ink } = window.View, black = ink(0);
     const tall = CELL * PPT * SIN, wide = CELL * PPT;
     if (fogged?.length !== screen.length) fogged = window.Fogged = new Uint8Array(screen.length);
     fogged.fill(0);
-    const of = (map, c, r) => (r >= 0 && r < ROWS && c >= 0 && c < COLS ? map[r * COLS + c] : 0);
     for (let y = 0; y < h; y++) {
-      const v = (y + cy + 0.5) / tall - 0.5, r = Math.floor(v), fz = v - r;
-      let x = 0;
-      while (x < w) {
-        const c = Math.floor((x + cx + 0.5) / wide - 0.5);
-        const end = Math.min(w, Math.ceil((c + 1.5) * wide - cx - 0.5));
-        // The four squares round this stretch: often all alike.
-        const seen = [of(visible, c, r), of(visible, c + 1, r), of(visible, c, r + 1), of(visible, c + 1, r + 1)];
-        const known = [of(explored, c, r), of(explored, c + 1, r), of(explored, c, r + 1), of(explored, c + 1, r + 1)];
-        const sum = seen[0] + seen[1] + seen[2] + seen[3], had = known[0] + known[1] + known[2] + known[3];
-        if (sum === 4) x = end;
-        else {
-          const mix = (q, fx) => (q[0] * (1 - fx) + q[1] * fx) * (1 - fz) + (q[2] * (1 - fx) + q[3] * fx) * fz;
-          for (; x < end; x++) {
-            const fx = (x + cx + 0.5) / wide - 0.5 - c, p = y * w + x;
-            if (sum && mix(seen, fx) >= 0.5) continue;
-            fogged[p] = 1;
-            screen[p] = had === 4 || (had && mix(known, fx) >= 0.5) ? DARKEN[screen[p]] : black;
-          }
-        }
+      const r = Math.floor((y + cy) / tall);
+      for (let c = Math.floor(cx / wide); c * wide - cx < w; c++) {
+        const i = r >= 0 && r < ROWS && c >= 0 && c < COLS ? r * COLS + c : -1;
+        if (i >= 0 && visible[i]) continue;
+        const from = y * w + Math.max(0, c * wide - cx), to = y * w + Math.min(w, (c + 1) * wide - cx);
+        fogged.fill(1, from, to);
+        if (i < 0 || !explored[i]) screen.fill(black, from, to);
+        else for (let p = from; p < to; p++) screen[p] = DARKEN[screen[p]];
       }
     }
   }

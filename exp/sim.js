@@ -1440,7 +1440,11 @@
       leader.x - Math.sin(way) * back + Math.cos(way) * side,
       leader.z - Math.cos(way) * back - Math.sin(way) * side,
       !wet(state, leader.x, leader.z));
-    if (goal && dist(unit, goal) > (state.ranks ? 0.5 : 1.2)) moveTo(state, unit, goal);
+    const off = goal ? dist(unit, goal) : 0, near = !state.ranks ? off <= 1.2 : off <= 0.5 || (off <= 1.7
+      && state.units.some((u) => u !== unit && u.alive && u.team === unit.team && !u.moving && !u.path.length && dist(u, goal) < 1.15));
+    if (goal && !near && !(state.ranks && unit.path.length && dist(unit.path[unit.path.length - 1], goal) < 0.4)) {
+      moveTo(state, unit, goal);
+    } else if (state.ranks && near) unit.path = [];
   }
 
   function think(state, unit, slot, dt) {
