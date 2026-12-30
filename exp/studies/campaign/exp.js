@@ -12,6 +12,10 @@
   const create = Sim.createState;
   Sim.createState = (...args) => Object.assign(create(...args), { painted: false });
   window.Missions.setup = () => {};
+  // The fallen are dimmed far more than the game does, or a man lying dead reads
+  // as one lying down to shoot.
+  const casualties = window.Casualties.create;
+  window.Casualties.create = (world) => casualties({ ...world, dim: world.darken });
   window.Missions.LIST[0].title = 'Get your kite back';
   // The minimap shades whatever is in the way as a house, which for things this
   // big would be great bright blocks.
