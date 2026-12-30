@@ -26,7 +26,7 @@
   // as one lying down to shoot.
   const casualties = window.Casualties.create;
   window.Casualties.create = (world) => casualties({ ...world, dim: world.darken });
-  window.Missions.LIST[0].title = 'Get my kite back!';
+  window.Missions.LIST[0].title = 'Get my kite back'; // the radio adds its own full stop
   // The minimap shades whatever is in the way as a house, which for things this
   // big would be great bright blocks.
   const css = window.View.css;
