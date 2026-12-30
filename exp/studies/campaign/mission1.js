@@ -7,7 +7,7 @@
   const TOP = 8;
   const box = { x: 4, z: 42, w: 22, d: 15 }, patio = { x: 4, z: 9, w: 20, d: 12 }, pool = { x: 33, z: 25, rx: 10, rz: 7 };
   // The watering can's middle, and the first of the cells the lying fork is drawn over.
-  const CAN = { x: 13, z: 16 }, FORK = { x: 28, z: 33 };
+  const CAN = { x: 13, z: 16 }, FORK = { x: 12, z: 22 };
   // The worn way from the sandbox to the kite.
   const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [57, 29], [64, 21], [69, 18], [88, 18]];
   const fromWay = (px, pz) => Math.min(...WAY.slice(1).map((b, k) => {
@@ -29,7 +29,7 @@
     ['pot', 31, 55], ['pot', 57, 40], ['pot', 76, 50],
     ['brickX', 20, 34], ['brickZ', 52, 34],
     ...[[14, 46], [17, 52], [30, 43], [35, 39], [38, 48], [47, 43], [59, 33], [46, 23], [76, 38], [68, 55], [71, 56]].map(([x, z]) => ['block', x, z]),
-    ...[[9, 27], [17, 25], [33, 53], [60, 56], [79, 42]].map(([x, z]) => ['crayon', x, z]),
+    ...[[9, 29], [7, 24], [33, 53], [60, 56], [79, 42]].map(([x, z]) => ['crayon', x, z]),
     ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 31]].map(([x, z]) => ['dandelion', x, z]),
     ['kiteup', 74, 14], ['kitedown', 74.5, 23], ['spade', 6, 44.5], ['trowel', 50, 57],
   ];

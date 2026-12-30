@@ -67,13 +67,13 @@
         view.addUnit(unit);
         return unit;
       });
-      say('Some of our guys are stuck in the watering can up on the patio!');
+      say('"We\'re stuck in the watering can! Find something to lean against it!"');
     }
     if (window.game.mode !== 'play') return;
     const leader = window.Sim.leaderOf(state);
     if (step === 'stuck' && !heard && near(leader, byCan, 9)) {
       heard = true;
-      say('"Get us out! The sides are too steep!"');
+      say('"Too steep to climb! Look for something to lean against the can!"');
     } else if (step === 'fetching' && near(leader, byFork, 3)) {
       step = 'carrying';
       show(state, view, forkCell);
@@ -109,7 +109,7 @@
       march(state, byFork);
     } else if (Math.abs(spot.x - can.x) < 4.5 && spot.z > can.z - 8.5 && spot.z < can.z + 3.5) {
       if (step === 'carrying') march(state, byCan);
-      else if (step === 'stuck') say('"We can\'t climb out! Find something to lean on the side."');
+      else if (step === 'stuck') say('"Find something to lean against the can!"');
     }
   }
 
