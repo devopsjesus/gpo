@@ -14,6 +14,7 @@
   // What carries the fork is put in its place after every step.
   const stepBattle = Sim.step;
   Sim.step = (state, dt) => {
+    if (reading) return; // the notebook is open
     stepBattle(state, dt);
     if (bearers.length) bear(state, dt);
   };
@@ -32,8 +33,6 @@
   } catch (e) { /* storage may be blocked: the intro then shows */ }
 
   const { CAN, FORK, TAN, AMBUSH } = window.Mission1;
-  const W = Sim.W;
-  const forkCell = FORK.z * W + FORK.x, leanCell = CAN.z * W + CAN.x + 5;
   const fork = { x: FORK.x + 5.5, z: FORK.z + 1 }, can = CAN;
   const byFork = { x: fork.x, z: fork.z + 2.5 }, byCan = { x: CAN.x + 9.5, z: CAN.z + 3 };
   const near = (a, b, far) => Math.hypot(a.x - b.x, a.z - b.z) < far;
@@ -41,28 +40,36 @@
 
   // What has happened: 'stuck', 'fetching' the fork, 'carrying' it, or 'out'.
   let battle = null, step = 'stuck', heard = false, climbed = 0, next = 0, trapped = [];
-  let pests = [], ambushed = false, canCover = null;
+  let pests = [], ambushed = false, canCover = null, reading = false;
   // The squad's wedge: each man's place as [behind, to the side] of the leader.
   // Most go ahead of him, so that he is not the first the tan see.
   const WEDGE = [[-1.2, -0.8], [-1.2, 0.8], [-0.2, -1.6], [-0.2, 1.6], [-2.2, 0], [0.9, -0.9], [0.9, 0.9]];
   // While some carry the fork, the rest keep clear of it on either side.
   const GUARDS = [[0.5, -2.2], [0.5, 2.2], [2.5, -2.2], [2.5, 2.2], [4.5, -2.2], [4.5, 2.2], [6, 0]];
 
-  // ---------- carrying the fork ----------
+  // ---------- the fork ----------
   // The leader and up to two more walk in single file with it on their helmets,
   // arms up, so that they cannot shoot. It goes where the leader goes.
-  const GAP = 2, BEHIND = 5, AHEAD = 3.8, RESTS = 1.95; // tiles: between them, the fork either side of the leader, its height
+  const GAP = 2, BEHIND = 6.2, AHEAD = 5.3, RESTS = 1.95; // tiles: between them, the fork either side of the leader, its height
   const HEADINGS = 32, PPT = 32, SIN = Math.sin(0.9);
+  // Lying in the yard, and leaning on the can: foot on the paving, its tines
+  // hooked over the rim. Each from the end of the grip to the points, about a
+  // spot on the ground.
+  const LONG = BEHIND + AHEAD;
+  const LIE = { at: fork, a: [-LONG / 2, 0.36, 0], b: [LONG / 2, 0.36, 0], hook: 0.6 };
+  const LEAN = { at: { x: CAN.x + 5, z: CAN.z + 1 }, a: [2.2, 0.36, 0.4], b: [-3.45, 10.32, -0.7], hook: 1.6 };
   let bearers = [], heading = 0, was = null, baker = null;
-  const forks = [];
+  const art = new Map();
 
-  function bakeFork(k) {
-    baker = baker || window.View.createBaker();
-    const a = (k / HEADINGS) * Math.PI * 2, way = [Math.sin(a), Math.cos(a)];
-    const at = (d) => [way[0] * d, RESTS, way[1] * d];
-    const mesh = new THREE.Mesh(window.Models.kit.merge(window.Study.fork(at(-BEHIND), at(AHEAD))), window.Models.kit.solid);
-    mesh.castShadow = mesh.receiveShadow = true;
-    return baker.sprite(mesh, 400, 340, 200, 210, 0);
+  // The fork from `a` to `b` as a sprite, made the first time it is asked for.
+  function forkSprite(key, a, b, hook) {
+    if (!art.has(key)) {
+      baker = baker || window.View.createBaker();
+      const mesh = new THREE.Mesh(window.Models.kit.merge(window.Study.fork(a, b, hook)), window.Models.kit.solid);
+      mesh.castShadow = mesh.receiveShadow = true;
+      art.set(key, baker.sprite(mesh, 400, 420, 200, 300, 0));
+    }
+    return art.get(key);
   }
 
   function takeUp(state) {
@@ -107,17 +114,68 @@
     });
   }
 
-  // The fork and its shadow, handed to the game to draw among the men. It is
-  // drawn just behind those carrying it, so that their raised hands close over it
-  // and it hides none of them.
+  // The fork and its shadow, handed to the game to draw among the men. Lying, it
+  // is under them all; carried, just behind those carrying it, so that their
+  // raised hands close over it and it hides none of them.
   function forkPictures() {
-    if (!bearers.length) return [];
-    const k = ((Math.round((heading / (Math.PI * 2)) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS;
-    const sprite = forks[k] || (forks[k] = bakeFork(k));
-    const x = Math.round(bearers[0].x * PPT), y = Math.round(bearers[0].z * PPT * SIN);
-    const behind = Math.min(...bearers.map((u) => Math.round(u.z * PPT * SIN))) - 1;
-    return [{ x, y, shadow: sprite.shadow, layers: [] }, { x, y: behind, layers: [[sprite.body, 0, y - behind]] }];
+    let sprite, at, behind;
+    if (step === 'stuck' || step === 'fetching') {
+      sprite = forkSprite('lie', LIE.a, LIE.b, LIE.hook);
+      at = LIE.at;
+      behind = 0;
+    } else if (step === 'carrying' && bearers.length) {
+      const k = ((Math.round((heading / (Math.PI * 2)) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS;
+      const turn = (k / HEADINGS) * Math.PI * 2, along = (d) => [Math.sin(turn) * d, RESTS, Math.cos(turn) * d];
+      sprite = forkSprite(k, along(-BEHIND), along(AHEAD));
+      at = bearers[0];
+      behind = Math.min(...bearers.map((u) => Math.round(u.z * PPT * SIN))) - 1;
+    } else if (step === 'out') {
+      sprite = forkSprite('lean', LEAN.a, LEAN.b, LEAN.hook);
+      at = LEAN.at;
+    } else return [];
+    const x = Math.round(at.x * PPT), y = Math.round(at.z * PPT * SIN), order = behind ?? y;
+    return [{ x, y, shadow: sprite.shadow, layers: [] }, { x, y: order, layers: [[sprite.body, 0, y - order]] }];
   }
+
+  // ---------- the boy's notebook ----------
+  // The mission as he wrote it down, over the battle, which waits until it is
+  // shut.
+  const NOTE = {
+    title: 'Day 1: The Sandbox',
+    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', 'NOTE: Look for missing men. I *KNOW* I left more somewhere by the fence!'],
+    aside: '*his* *fault!*',
+    doodle: 'kite',
+  };
+  function notebook() {
+    let page = document.getElementById('notebook');
+    if (!page) {
+      page = document.createElement('div');
+      page.id = 'notebook';
+      page.style.cssText = 'position:fixed;inset:0;z-index:100;background:#141a0e;display:flex;flex-direction:column;'
+        + 'align-items:center;justify-content:center;gap:8px';
+      const go = document.createElement('button');
+      go.textContent = 'Let\u2019s go!';
+      go.style.cssText = 'min-width:200px;min-height:40px';
+      page.append(document.createElement('canvas'), go);
+      page.addEventListener('click', () => {
+        page.style.display = 'none';
+        reading = false;
+      });
+      document.body.append(page);
+    }
+    page.style.display = 'flex';
+    reading = true;
+    window.Scrawl.page(page.firstChild, Math.min(640, window.innerWidth - 16), Math.min(560, window.innerHeight - 64), 4, NOTE);
+  }
+
+  // What to do next, told on the goal line.
+  function clue() {
+    if (step === 'carrying') return 'Tap the can';
+    if (step === 'out') return 'Get your kite';
+    return heard ? 'Find a ladder' : 'Find missing men';
+  }
+  const status = window.Missions.status;
+  window.Missions.status = (state) => [...status(state), { text: clue() }];
 
   function say(text) {
     const log = document.getElementById('log'), line = document.createElement('div');
@@ -187,9 +245,6 @@
     Sim.command(state, 'follow', null, men.map((u) => u.id));
   }
 
-  // Puts scenery up, or with no type puts back what the level has there.
-  const show = (state, view, cell, type) => view.setProp(cell, type || state.props[cell]);
-
   // The tan men round the can shoot at it, which hurts nobody inside, until they
   // have somebody else to think about.
   function pester(state, leader) {
@@ -232,7 +287,6 @@
     pests = posted(TAN.harass).map((unit) => ({ unit, next: 0 }));
     // Tried at the owner's asking: no tan man falls back.
     for (const unit of state.units) if (unit.team === 'tan') unit.spooked = 1e9;
-    show(state, view, forkCell, 'forkdown');
     trapped = window.Mission1.stuck().map(({ x, z }) => {
       const unit = Sim.addUnit(state, 'green', 'rifle', x, z);
       unit.order = 'held';
@@ -241,6 +295,7 @@
     });
     talking.splice(0).forEach((source) => source.stop());
     quiet = 0;
+    notebook();
   }
 
   // Also tried: a shot at one of ours, hit or miss, sends every follower nearby
@@ -280,13 +335,11 @@
       heard = call('stuck', 'lean');
     } else if (step === 'fetching' && near(leader, byFork, 3)) {
       step = 'carrying';
-      show(state, view, forkCell);
       takeUp(state);
       say('Got the fork! Now tap the watering can.');
     } else if (step === 'carrying' && near(leader, byCan, 2.5)) {
       step = 'out';
       setDown(state);
-      show(state, view, leanCell, 'forkup');
       say('Fork is up against the can. Climb, boys!');
       next = state.time + 1.2;
     } else if (step === 'out' && climbed < trapped.length && state.time >= next) {
@@ -303,7 +356,8 @@
   function tapped(x, y) {
     const { state, view } = window.game, spot = view.pick(x, y);
     if (!spot || window.game.mode !== 'play' || !Fog.seen(spot.x, spot.z)) return;
-    if ((step === 'stuck' || step === 'fetching') && Math.abs(spot.x - fork.x) < 5.5 && Math.abs(spot.z - fork.z) < 2.5) {
+    // Nobody can think of the fork until the men in the can have called.
+    if (heard && (step === 'stuck' || step === 'fetching') && Math.abs(spot.x - fork.x) < LONG / 2 + 0.5 && Math.abs(spot.z - fork.z) < 2.5) {
       step = 'fetching';
       say('Grab that garden fork!');
       march(state, byFork);
@@ -330,6 +384,10 @@
       down = null;
     });
     document.getElementById('start').click();
+    const again = document.createElement('button');
+    again.textContent = 'Notebook';
+    again.onclick = notebook;
+    document.getElementById('menu').append(' ', again);
     requestAnimationFrame(tick);
   });
 })();

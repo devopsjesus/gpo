@@ -30,16 +30,21 @@
 
   // Laid into the game's own picture, before its lighting: what nobody sees now
   // is darkened through the palette, so that it lies still on the ground, and
-  // what nobody has seen is black.
+  // what nobody has seen is black. The pixels fogged are noted, so that no mist
+  // or firefly is drawn over them.
+  let fogged = null;
   function paint(screen, w, h, cx, cy) {
     const { DARKEN, ink } = window.View, black = ink(0);
     const tall = CELL * PPT * SIN, wide = CELL * PPT;
+    if (fogged?.length !== screen.length) fogged = window.Fogged = new Uint8Array(screen.length);
+    fogged.fill(0);
     for (let y = 0; y < h; y++) {
       const r = Math.floor((y + cy) / tall);
       for (let c = Math.floor(cx / wide); c * wide - cx < w; c++) {
         const i = r >= 0 && r < ROWS && c >= 0 && c < COLS ? r * COLS + c : -1;
         if (i >= 0 && visible[i]) continue;
         const from = y * w + Math.max(0, c * wide - cx), to = y * w + Math.min(w, (c + 1) * wide - cx);
+        fogged.fill(1, from, to);
         if (i < 0 || !explored[i]) screen.fill(black, from, to);
         else for (let p = from; p < to; p++) screen[p] = DARKEN[screen[p]];
       }

@@ -15,7 +15,7 @@
     sandbox: [[24.8, 47], [24.8, 52]],
     harass: [[7.5, 20.5], [13, 21.5]],
     ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
-    kite: [[68, 10.5], [68, 20], [67, 24], [81, 15]],
+    kite: [[67, 10.5], [68, 20], [67, 24], [81, 15]],
   };
   const AMBUSH = { door: { x: 52, z: 21 }, near: 10.5, men: [[51, 19.5], [53, 19.5]] };
   // The worn way from the sandbox to the kite.
@@ -73,7 +73,7 @@
       const [wide, deep, high] = SOLID[kind];
       shut(x - wide / 2, z - deep / 2 - high * 0.6, x + wide / 2, z + deep / 2);
     }
-    shut(55, 17, 62, 23); // the dog's bowl
+    shut(...BOWL);
     for (const [kind, x, z] of [['leader', 9.6, 49.5], ['rifle', 10.6, 47.2], ['rifle', 10.8, 51.8], ['rifle', 12.2, 48.4], ['rifle', 12.4, 50.6]]) {
       Sim.addUnit(state, 'green', kind, x, z).facing = Math.PI / 2;
     }
@@ -82,15 +82,18 @@
   }
 
   // The cells shut only so that nobody walks behind a big thing and is drawn
-  // over it. Nothing much stands there, so men see and shoot across them. So
-  // too all round a spade, which is thin.
+  // over it, which men see and shoot across, as they do over what is low: the
+  // bricks, the sprinkler, the dog's bowl and the flat kite; and all round a
+  // spade, which is thin.
+  const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler', 'kiteup'], BOWL = [55, 17, 62, 23];
   function seeOver() {
     const W = window.Sim.W, stands = new Set(), hides = new Set();
+    for (let z = BOWL[1]; z < BOWL[3]; z++) for (let x = BOWL[0]; x < BOWL[2]; x++) hides.add(z * W + x);
     for (const [kind, x, z] of THINGS) {
       if (!SOLID[kind]) continue;
       const [wide, deep, high] = SOLID[kind];
       for (let cz = Math.max(TOP, Math.round(z - deep / 2 - high * 0.6)); cz < Math.round(z + deep / 2); cz++) {
-        const cells = cz < Math.round(z - deep / 2) || kind === 'spade' ? hides : stands;
+        const cells = cz < Math.round(z - deep / 2) || LOW.includes(kind) ? hides : stands;
         for (let cx = Math.round(x - wide / 2); cx < Math.round(x + wide / 2); cx++) cells.add(cz * W + cx);
       }
     }

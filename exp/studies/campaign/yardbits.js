@@ -147,20 +147,43 @@
   }
 
   // ---------- the garden fork ----------
-  // A hand fork, 30 cm, from the grip at `a` to the points of its tines at `b`.
-  function fork(a, b) {
-    const WOOD = 0x6e4a26, STEEL = 0x66706a, GRIP = 0x7a2418;
+  // A hand fork, 35 cm, from the end of its grip at `a` to the points of its
+  // tines at `b`. The tines curve toward the ground, `hook` tiles at their
+  // points.
+  function fork(a, b, hook = 0.6) {
+    const WOOD = 0x6e4a26, GRAIN = 0x8a6236, STEEL = 0x646c68, SHINE = 0x98a29c, BRASS = 0x8a7430, GRIP = 0x7a2418, STITCH = 0x9a4030;
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), long = dir.length();
     dir.normalize();
     const across = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
-    const at = (t, side = 0) => from.clone().addScaledVector(dir, t * long).addScaledVector(across, side).toArray();
+    // Square to the fork, up and down.
+    const up = new THREE.Vector3().crossVectors(across, dir).normalize();
+    if (up.y < 0) up.negate();
+    const at = (t, side = 0, lift = 0) => {
+      const bent = t > 0.72 ? hook * ((t - 0.72) / 0.28) ** 2 : 0;
+      return from.clone().addScaledVector(dir, t * long).addScaledVector(across, side).addScaledVector(up, lift - bent).toArray();
+    };
+    const run = (points, radius, color) => points.slice(1).flatMap((p, k) => rod(points[k], p, radius, radius, color, true));
     const parts = [
-      ...rod(at(0), at(0.14), 0.36, 0.36, GRIP, true), ...rod(at(0.14), at(0.52), 0.26, 0.3, WOOD),
-      ...rod(at(0.52), at(0.58), 0.34, 0.34, STEEL, true), ...rod(at(0.58), at(0.7), 0.16, 0.16, STEEL),
-      ...rod(at(0.7, -0.9), at(0.7, 0.9), 0.18, 0.18, STEEL, true),
+      // A leather grip with its stitching, a turned ash handle and a brass ferrule.
+      ...rod(at(0), at(0.13), 0.38, 0.34, GRIP, true), ...run([at(0.01, 0, 0.36), at(0.12, 0, 0.34)], 0.05, STITCH),
+      ...rod(at(0.13), at(0.3), 0.24, 0.27, WOOD), ...rod(at(0.3), at(0.5), 0.27, 0.33, WOOD),
+      ...run([at(0.15, 0.06, 0.23), at(0.3, 0.02, 0.26), at(0.48, 0.08, 0.3)], 0.045, GRAIN),
+      ...rod(at(0.5), at(0.56), 0.38, 0.36, BRASS, true),
+      // The steel neck and a rounded shoulder to carry the tines.
+      ...rod(at(0.56), at(0.67), 0.24, 0.2, STEEL, true), ...run([at(0.57, 0, 0.21), at(0.66, 0, 0.19)], 0.04, SHINE),
     ];
-    for (const side of [-0.88, 0, 0.88]) {
-      parts.push(...rod(at(0.7, side), at(0.9, side), 0.18, 0.14, STEEL), ...rod(at(0.9, side), at(1, side), 0.14, 0.03, STEEL));
+    for (const side of [-1, 1]) {
+      const bow = [at(0.67), at(0.675, side * 0.45), at(0.695, side * 0.75), at(0.73, side * 0.9)];
+      parts.push(...run(bow, 0.18, STEEL), ...run(bow.map((p) => [p[0], p[1] + 0.16, p[2]]), 0.035, SHINE));
+    }
+    for (const side of [-0.9, 0, 0.9]) {
+      const start = side ? 0.73 : 0.67, steps = 7;
+      for (let k = 0; k < steps; k++) {
+        const t0 = start + ((1 - start) * k) / steps, t1 = start + ((1 - start) * (k + 1)) / steps;
+        const r = (n) => 0.18 * (1 - 0.82 * (n / steps) ** 2.2);
+        parts.push(...rod(at(t0, side), at(t1, side), r(k), r(k + 1), STEEL, true));
+        if (k < steps - 2) parts.push(...rod(at(t0, side, r(k) * 0.9), at(t1, side, r(k + 1) * 0.9), 0.035, 0.03, SHINE));
+      }
     }
     return parts;
   }
@@ -700,12 +723,11 @@
   const hose = (points) => [shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0.42, z))), 240, 0.42, 10),
     [0, 0, 0], [0, 0, 0], [1, 1, 1], 0x8a7426)];
 
-  // The fork as scenery pictures: lying, and leaning on the can. Each is drawn
-  // about the middle of the cells it is given. Carried, it is drawn by exp.js.
-  Object.assign(window.Study.footprints, { forkdown: [9, 2], forkup: [2, 2] });
+  // The fork lying in the yard, as a scenery picture for the stills. In the
+  // experiment exp.js draws it, lying, carried or leaning.
+  Object.assign(window.Study.footprints, { forkdown: [9, 2] });
   Object.assign(window.Study.props, {
-    forkdown: { make: () => fork([-3.4, 0.36, 0], [5.4, 0.36, 0]), variants: 1 },
-    forkup: { make: () => fork([2, 0.3, 0], [-3.4, HIGH, -0.6]), variants: 1 },
+    forkdown: { make: () => fork([-4.75, 0.36, 0], [6.75, 0.36, 0]), variants: 1 },
   });
 
   window.Study.yardFence = fence;

@@ -163,7 +163,7 @@
         if (Math.sin(t * 1.9 + phase) < 0.1) continue;
         const px = Math.round((x + 1.5 + Math.sin(t * 0.5 * pace + phase) * 1.4 * reach) * PPT) - cx;
         const py = Math.round((z + 1.5 + Math.cos(t * 0.37 * pace + phase * 2) * 1.1 * reach) * PPT * SIN) - cy;
-        if (px < 2 || py < 2 || px >= w - 2 || py >= h - 2) continue;
+        if (px < 2 || py < 2 || px >= w - 2 || py >= h - 2 || root.Fogged?.[py * w + px]) continue;
         const at = py * w + px;
         rgba[at] = rgba[at + 1] = bright;
         rgba[at - 1] = rgba[at + 2] = rgba[at - w] = rgba[at + w + 1] = glow;
@@ -184,7 +184,7 @@
           const row = ((y + oy) & 511) << 9;
           for (let x = 0, i = y * w; x < w; x++, i++) {
             const m = mist[row | ((x + ox) & 511)];
-            if (m) screen[i] = haze[m][screen[i]];
+            if (m && !root.Fogged?.[i]) screen[i] = haze[m][screen[i]];
           }
         }
       }
