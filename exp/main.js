@@ -287,6 +287,7 @@
   const dragged = (from, to) => Math.hypot(to.x - from.x, to.y - from.y) >= (from.finger ? WOBBLE : DRAG);
 
   function deselect() {
+    window.Rejoin?.(state, chosen());
     picked.clear();
     view.showSelection([]);
   }

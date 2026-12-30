@@ -388,6 +388,22 @@
     return total;
   }
 
+  // Letting go of picked men calls them back to following, except any told to
+  // Hold, who stay where they are.
+  const command = Sim.command, engage = Sim.engage;
+  Sim.command = (state, order, point, ids, run) => {
+    for (const u of state.units) if (u.team === 'green' && (ids ? ids.includes(u.id) : u.kind !== 'leader')) u.stay = order === 'defend';
+    return command(state, order, point, ids, run);
+  };
+  Sim.engage = (state, id, unitId) => {
+    for (const u of state.units) if (u.id === unitId) u.stay = false;
+    return engage(state, id, unitId);
+  };
+  window.Rejoin = (state, men) => {
+    const back = men.filter((u) => !u.vehicle && u.kind !== 'leader' && !u.stay && u.order !== 'follow').map((u) => u.id);
+    if (back.length) Sim.command(state, 'follow', null, back);
+  };
+
   // The tan flag, at their den.
   const markers = window.Missions.markers;
   window.Missions.markers = (state) => [...markers(state), ...(state === battle ? [{ type: 'flag', team: 'tan', ...DOOR }] : [])];
