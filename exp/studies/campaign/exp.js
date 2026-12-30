@@ -33,6 +33,45 @@
     while (log.children.length > 5) log.firstChild.remove();
   }
 
+  // The trapped men's calls, spoken: the owner's recording (voices.js), a
+  // different take each time.
+  const WORDS = { stuck: "We're stuck in the watering can!", lean: 'Find something to lean against it!' };
+  const radio = window.AudioContext ? new AudioContext() : null;
+  const takes = { stuck: [], lean: [] }, turns = { stuck: 0, lean: 0 }, talking = [];
+  let quiet = 0; // when the radio has finished
+  for (const [line, spoken] of radio ? Object.entries(window.Voices) : []) {
+    spoken.forEach((data, n) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      radio.decodeAudioData(bytes.buffer, (buffer) => { takes[line][n] = buffer; });
+    });
+  }
+
+  // Puts `lines` on the radio, unless it is still talking.
+  function call(...lines) {
+    if (performance.now() < quiet) return false;
+    say(`"${lines.map((line) => WORDS[line]).join(' ')}"`);
+    if (!radio || document.getElementById('mute').textContent === 'Sound off') return true;
+    let at = 0;
+    for (const line of lines) {
+      const buffer = takes[line][turns[line]++ % 3];
+      if (!buffer) continue;
+      const source = radio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(radio.destination);
+      source.start(radio.currentTime + at);
+      talking.push(source);
+      at += buffer.duration + 0.15;
+    }
+    quiet = performance.now() + at * 1000;
+    return true;
+  }
+
+  // The first call waits for a touch, before which a phone plays no sound.
+  let touched = false, opened = false;
+  function open() {
+    if (!opened && touched && window.game.mode === 'play') opened = call('stuck', 'lean');
+  }
+
   function march(state, to) {
     const men = state.units.filter((u) => u.alive && u.team === 'green' && u.kind !== 'leader' && u.order !== 'held');
     window.Sim.moveLeader(state, to);
@@ -67,13 +106,15 @@
         view.addUnit(unit);
         return unit;
       });
-      say('"We\'re stuck in the watering can! Find something to lean against it!"');
+      talking.splice(0).forEach((source) => source.stop());
+      quiet = 0;
+      opened = false;
     }
     if (window.game.mode !== 'play') return;
+    open();
     const leader = window.Sim.leaderOf(state);
     if (step === 'stuck' && !heard && near(leader, byCan, 9)) {
-      heard = true;
-      say('"Too steep to climb! Look for something to lean against the can!"');
+      heard = call('stuck', 'lean');
     } else if (step === 'fetching' && near(leader, byFork, 3)) {
       step = 'carrying';
       show(state, view, forkCell);
@@ -109,12 +150,19 @@
       march(state, byFork);
     } else if (Math.abs(spot.x - can.x) < 4.5 && spot.z > can.z - 8.5 && spot.z < can.z + 3.5) {
       if (step === 'carrying') march(state, byCan);
-      else if (step === 'stuck') say('"Find something to lean against the can!"');
+      else if (step === 'stuck') call('lean');
     }
   }
 
   window.addEventListener('load', () => {
     let down = null;
+    const wake = () => {
+      radio?.resume();
+      touched = true;
+      open();
+    };
+    window.addEventListener('pointerup', wake);
+    window.addEventListener('touchend', wake);
     window.addEventListener('pointerdown', (e) => {
       down = e.isPrimary && e.target.id === 'game' ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
     });
