@@ -231,6 +231,10 @@
     });
   }
 
+  // A thin dark patch under something resting on the ground, where no light
+  // gets. The ground is darkened by it, as by a shadow.
+  const under = (w, d, pos = [0, 0, 0]) => ({ ...slab(w, 0.008, d, [pos[0], 0.006, pos[2]], [0, 0, 0], 0x000000), soft: true });
+
   // `letters`, for the front, top and two sides.
   let blocksMade = 0;
   function cube(size, at, yaw, letters) {
@@ -251,15 +255,17 @@
       const spin = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn));
       parts.push(...face.map((p) => ({ ...p, matrix: spin.clone().multiply(p.matrix) })));
     });
-    return placed(parts, at, [0, yaw, 0]);
+    const whole = placed(parts, at, [0, yaw, 0]);
+    // On the ground, not on another block.
+    if (at[1] < size) whole.push(...placed([under(size + 0.22, size + 0.22)], [at[0], 0, at[2]], [0, yaw, 0]));
+    return whole;
   }
-  function block(rnd) {
-    const parts = cube(1.5, [0, 0.75, 0], (rnd() - 0.5) * 0.9);
+  // `sign` is the letter or number to the front and on top.
+  function block(rnd, sign) {
+    const parts = cube(1.5, [0, 0.75, 0], (rnd() - 0.5) * 0.9, sign && [sign, sign]);
     if (rnd() < 0.3) parts.push(...cube(1.15, [0.1, 2.07, 0], (rnd() - 0.5) * 0.9));
     return parts;
   }
-  // One block of a name, showing its letter to the front and on top.
-  const letter = (rnd, sign) => cube(1.5, [0, 0.75, 0], (rnd() - 0.5) * 0.24, [sign, sign]);
   const sprinkler = () => placed(window.YardModels.PROPS.sprinkler(), [0, 0, 0], [0, 0.6, 0], 6);
   // A house brick, 21 by 10 by 6.5 cm, long out in the weather: chipped edges,
   // blotches from the kiln, three holes, old mortar, a crack and moss.
@@ -306,6 +312,7 @@
       const x = -3.4 + rnd() * 3.6 + (k > 50 ? 4 : 0);
       parts.push(lump(rnd, 0.08 + rnd() * 0.18, [x, 0.08 + rnd() * rnd() * 0.5, 1.56 + rnd() * 0.16], [0x34461c, 0x465a22, 0x283814][k % 3], [1, 0.7, 0.8]));
     }
+    parts.push(under(6.7, 3.45));
     return parts;
   }
   // Wax crayons, 9 cm, in their paper, each the next colour out of the box: the
@@ -457,31 +464,65 @@
     for (const side of [-1, 1]) for (let k = 0; k < 16; k++) parts.push(...rod(at(k / 16, side), at((k + 1) / 16, side), r, r, color, true));
     return parts;
   }
-  // A child's sand spade (25 cm) of red plastic, stuck in the sand: a D grip, a
-  // ribbed shaft and a square scoop, its point buried.
+  // Whatever of `parts` is above the ground, cut off cleanly where it goes in.
+  function bury(parts) {
+    return parts.map((p) => {
+      const geo = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone()).applyMatrix4(p.matrix);
+      const at = geo.attributes.position, up = geo.attributes.normal, points = [], normals = [];
+      for (let i = 0; i < at.count; i += 3) {
+        const corners = [i, i + 1, i + 2].map((k) => [at.getX(k), at.getY(k), at.getZ(k), up.getX(k), up.getY(k), up.getZ(k)]);
+        const kept = [];
+        corners.forEach((a, k) => {
+          const b = corners[(k + 1) % 3];
+          if (a[1] >= 0) kept.push(a);
+          if (a[1] >= 0 !== b[1] >= 0) kept.push(a.map((v, n) => v + (b[n] - v) * (a[1] / (a[1] - b[1]))));
+        });
+        for (let k = 1; k + 1 < kept.length; k++) {
+          for (const c of [kept[0], kept[k], kept[k + 1]]) {
+            points.push(c[0], c[1], c[2]);
+            normals.push(c[3], c[4], c[5]);
+          }
+        }
+      }
+      const cut = new THREE.BufferGeometry();
+      cut.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      cut.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      return { geo: cut, matrix: new THREE.Matrix4(), color: p.color };
+    }).filter((p) => p.geo.attributes.position.count);
+  }
+  // A child's sand spade (25 cm) of red plastic, stuck in the sand at a slant: a
+  // D grip, a straight ribbed shaft and a square scoop, half of it buried. It
+  // goes in two tiles east of the middle it is given.
   function spade(rnd) {
     const red = 0xa42a1a, dark = 0x7e1c10, shine = 0xd0644c;
-    const tube = (a, b, r = 0.24) => [...rod(a, b, r, r, red, true), ...rod([a[0], a[1] + r * 0.8, a[2] - r * 0.3], [b[0], b[1] + r * 0.8, b[2] - r * 0.3], 0.05, 0.05, shine)];
-    const y = 0.9, outline = (u) => (u > 0.78 ? Math.sqrt(Math.max(0.1, 1 - ((u - 0.78) / 0.26) ** 2)) : Math.min(1, 0.62 + u * 1.6));
+    const tube = (a, b, r = 0.24) => [...rod(a, b, r, r, red, true), ...rod([a[0], a[1] + r * 0.82, a[2]], [b[0], b[1] + r * 0.82, b[2]], 0.06, 0.06, shine)];
+    const outline = (u) => (u > 0.78 ? Math.sqrt(Math.max(0.1, 1 - ((u - 0.78) / 0.26) ** 2)) : Math.min(1, 0.62 + u * 1.6));
     const blade = [
-      ...scoop(3.6, 3.4, 0.85, outline, (u, v) => (u < 0 ? dark : Math.abs(v) > 0.78 ? 0xb8402c : v > 0.2 ? red : 0x922214)),
-      ...lip(3.6, 3.4, 0.85, outline, 0.11, 0xc4503a),
-      ...rod([0.1, 0.1, 0], [2.3, 0.12, 0], 0.16, 0.04, red), ...rod([0.1, 0.24, -0.04], [2.2, 0.2, -0.04], 0.05, 0.02, shine),
+      ...scoop(3.6, 3.4, 0.3, outline, (u, v) => (u < 0 ? dark : Math.abs(v) > 0.78 ? 0xb8402c : v > 0.2 ? red : 0x922214)),
+      ...lip(3.6, 3.4, 0.3, outline, 0.12, 0xc4503a),
+      ...rod([0, 0.2, 0], [2.4, 0.08, 0], 0.2, 0.05, red), ...rod([0, 0.42, 0], [2.3, 0.13, 0], 0.06, 0.02, shine),
     ];
-    const parts = [
-      ...tube([-1.3, y, -0.95], [-1.3, y, 0.95], 0.3), ...tube([-1.3, y, -0.95], [0.1, y, -0.28]), ...tube([-1.3, y, 0.95], [0.1, y, 0.28]),
-      ...tube([0.1, y, -0.28], [0.1, y, 0.28]),
-      ...tube([0.1, y, 0], [3.6, 0.7, 0], 0.36),
-      ...rod([3.3, 0.7, 0], [3.65, 0.68, 0], 0.56, 0.56, dark), ...rod([3.65, 0.68, 0], [4.5, 0.5, 0], 0.5, 0.78, red),
-      ...placed(blade, [4.45, 0.2, 0], [0, 0, -0.03]),
+    // Built lying flat along the east, its face up.
+    const flat = [
+      ...tube([-1.3, 0, -0.95], [-1.3, 0, 0.95], 0.3), ...tube([-1.3, 0, -0.95], [0.1, 0, -0.28]), ...tube([-1.3, 0, 0.95], [0.1, 0, 0.28]),
+      ...tube([0.1, 0, -0.28], [0.1, 0, 0.28]),
+      ...tube([0.1, 0, 0], [3.8, 0, 0], 0.38),
+      ...rod([3.3, 0, 0], [3.7, 0, 0], 0.55, 0.55, dark), ...rod([3.7, 0, 0], [4.55, 0, 0], 0.45, 0.72, red),
+      ...placed(blade, [4.45, -0.1, 0]),
     ];
-    // The sand it was dug into, heaped over the point.
-    parts.push(lump(rnd, 1.25, [8.3, -0.1, 0.15], 0x76643e, [0.9, 0.55, 1.35], 0.4, 2));
-    for (let k = 0; k < 60; k++) {
-      const x = 5 + rnd() * 4.2, z = (rnd() - 0.5) * (x > 7.4 ? 3.8 : 1.9);
-      parts.push(lump(rnd, 0.07 + rnd() * 0.16, [x, x > 7.4 ? 0.12 : 0.3, z], k % 3 ? 0x7a6842 : 0x8a7852, [1, 0.6, 1]));
+    // Its face tipped a little toward us, then the whole thing stood point down
+    // and pushed in as far as the middle of the scoop. The scoop stays level
+    // across, so that the sand cuts straight over it.
+    const SLANT = 0.85, SIZE = 0.85, IN = 6.6;
+    const stood = placed(placed(flat, [0, 0, 0], [0.3, 0, 0]), [0, 0, 0], [0, 0, -SLANT]);
+    const parts = bury(placed(stood, [2 - SIZE * IN * Math.cos(SLANT), SIZE * IN * Math.sin(SLANT), 0], [0, 0, 0], SIZE));
+    // Sand pushed up round it where it went in.
+    for (let k = 0; k < 70; k++) {
+      const a = rnd() * PI * 2, far = rnd() ** 1.5 * 1.7;
+      parts.push(lump(rnd, 0.08 + (1.7 - far) * rnd() * 0.2, [2.25 + Math.cos(a) * far * 0.7, 0.04, Math.sin(a) * far * 1.15],
+        [0x80704a, 0x74643e, 0x8c7a54][k % 3], [1, 0.5, 1]));
     }
-    return placed(parts, [0, 0, 0], [0, 0, 0], 0.85);
+    return parts;
   }
   // A gardener's hand trowel (30 cm): a turned ash grip on a leather loop, a
   // brass ferrule, a cranked neck and a deep pointed blade, rusty at the edges,
@@ -520,45 +561,74 @@
     return placed(parts, [0, 0, 0], [0, 0, 0], 0.88);
   }
 
-  // The sandbox: weathered planks, their grain, knots and rusty nails, with a
-  // triangle of seat across each corner.
+  // The sandbox: cedar boards with their long grain, a little bleached here and
+  // there, and a solid seat across each corner.
+  const CEDAR = [0x8e623a, 0x9c6e44, 0x704a2a, 0x857562]; // wood, lighter, grain, bleached
+  // The colour at `along` a board and `across` it.
+  function grain(salt, along, across) {
+    if (noise(along * 0.22 + salt, across * 0.9) > 0.87) return CEDAR[3];
+    const line = (across + noise(along * 0.35 + salt, 3) * 0.55) * 2.6;
+    if (line - Math.floor(line) < 0.17) return CEDAR[2];
+    return noise(along * 0.5 + salt, across * 2.2) > 0.6 ? CEDAR[1] : CEDAR[0];
+  }
   function plank(rnd, long, high, deep, pos, rot = [0, 0, 0]) {
     const salt = rnd() * 90;
-    const geo = new THREE.BoxGeometry(long, high, deep, Math.ceil(long * 7), 2, Math.ceil(deep * 11));
-    return mottled(geo, (x, y, z) => {
-      const grain = noise(x * 0.55 + salt, (z + y * 1.3) * 7 + Math.sin(x * 0.9 + salt) * 1.4);
-      if (fbm(x * 0.5 + salt * 2, z * 1.6) > 0.64) return grain > 0.55 ? 0x76695a : 0x84786a; // bleached grey
-      return grain > 0.66 ? 0x6a4828 : grain > 0.5 ? 0x84603a : grain < 0.25 ? 0xa07c50 : 0x936e44;
-    }, pos, rot);
+    const geo = new THREE.BoxGeometry(long, high, deep, Math.ceil(long * 9), 3, Math.ceil(deep * 18));
+    return mottled(geo, (x, y, z) => grain(salt, x, z + y * 1.3), pos, rot);
   }
-  const nail = (x, y, z) => [knob(0.17, [x, y, z], 0x7a4a28, [1, 0.12, 1]), knob(0.09, [x, y + 0.03, z], 0x3a2a1a, [1, 0.4, 1])];
+  const nail = (x, y, z) => [knob(0.15, [x, y, z], 0x4a3624, [1, 0.12, 1]), knob(0.07, [x - 0.04, y + 0.03, z - 0.02], 0x9a9a90, [1, 0.4, 1])];
+  // A triangle of board across the corner at (cx, cz), `side` along each edge,
+  // inward by (sx, sz). Its grain runs across the corner, in three boards.
+  function seat(rnd, cx, cz, sx, sz, side, y) {
+    const salt = rnd() * 90, N = 56, groups = new Map();
+    const at = (i, j) => [cx + sx * side * (i / N), cz + sz * side * (j / N)];
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; i + j < N; j++) {
+        for (const corners of [[at(i, j), at(i + 1, j), at(i, j + 1)], i + j < N - 1 && [at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]]) {
+          if (!corners) continue;
+          const [dx, dz] = [0, 1].map((k) => corners.reduce((n, c) => n + c[k], 0) / 3);
+          const across = (Math.abs(dx - cx) + Math.abs(dz - cz)) * 0.707, along = (Math.abs(dx - cx) - Math.abs(dz - cz)) * 0.707;
+          const color = across % 0.98 < 0.09 ? 0x4a2e18 : grain(salt + Math.floor(across / 0.98) * 7, along, across);
+          if (!groups.has(color)) groups.set(color, []);
+          // Wound so that it faces up, whichever corner this is.
+          const wound = sx * sz > 0 ? [corners[0], corners[2], corners[1]] : corners;
+          groups.get(color).push(...wound.flatMap(([px, pz]) => [px, y, pz]));
+        }
+      }
+    }
+    const parts = [...groups].map(([color, points]) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      geo.computeVertexNormals();
+      return shape(geo, [0, 0, 0], [0, 0, 0], [1, 1, 1], color);
+    });
+    // The sawn edge across the corner, down to the boards.
+    const a = [cx + sx * side, cz], b = [cx, cz + sz * side];
+    parts.push(slab(side * 1.414, 0.22, 0.08, [(a[0] + b[0]) / 2, y - 0.11, (a[1] + b[1]) / 2], [0, (sx * sz * PI) / 4, 0], 0x5a3a20));
+    return parts;
+  }
   function frame({ x, z, w, d }) {
     const rnd = window.Sim.seeded(57), HIGH = 0.8, parts = [];
     for (const [cx, cz, across] of [[x + w / 2, z, true], [x + w / 2, z + d, true], [x, z + d / 2, false], [x + w, z + d / 2, false]]) {
-      parts.push(...plank(rnd, across ? w + 1.3 : d, HIGH, 1.3, [cx, HIGH / 2 - (across ? 0 : 0.03), cz], [0, across ? 0 : PI / 2, 0]));
-      for (let k = 0; k < 2; k++) {
-        const t = rnd() - 0.5, off = (rnd() - 0.5) * 0.6;
-        parts.push(knob(0.08 + rnd() * 0.08, [cx + (across ? t * w : off), HIGH + 0.01, cz + (across ? off : t * d)], 0x4e321a,
-          across ? [1.8, 0.1, 0.8] : [0.8, 0.1, 1.8]));
-      }
+      parts.push(...plank(rnd, across ? w + 1.3 : d - 1.3, HIGH, 1.3, [cx, HIGH / 2, cz], [0, across ? 0 : PI / 2, 0]));
+      // A knot or two.
+      const t = (rnd() - 0.5) * 0.6, off = (rnd() - 0.5) * 0.5;
+      parts.push(knob(0.13, [cx + (across ? t * w : off), HIGH + 0.005, cz + (across ? off : t * d)], 0x4a2e18, across ? [1.7, 0.08, 0.9] : [0.9, 0.08, 1.7]));
     }
     for (const [cx, sx] of [[x, 1], [x + w, -1]]) {
       for (const [cz, sz] of [[z, 1], [z + d, -1]]) {
-        // Boards across the corner, each shorter than the one behind.
-        for (let k = 0; k < 4; k++) {
-          const out = 0.75 + k * 0.92, len = out * 1.414 + 0.3;
-          parts.push(...plank(rnd, len, 0.3, 0.6, [cx + sx * out / 2, HIGH + 0.15, cz + sz * out / 2], [0, (sx * sz * PI) / 4, 0]));
-        }
-        parts.push(...nail(cx, HIGH + 0.32, cz + sz * 2.6), ...nail(cx + sx * 2.6, HIGH + 0.32, cz), ...nail(cx + sx * 0.9, HIGH + 0.32, cz + sz * 0.9));
+        const ox = cx - sx * 0.65, oz = cz - sz * 0.65, y = HIGH + 0.24;
+        parts.push(...seat(rnd, ox, oz, sx, sz, 4.2, y), ...nail(ox + sx * 0.55, y, oz + sz * 0.55),
+          ...nail(ox + sx * 3.3, y, oz + sz * 0.45), ...nail(ox + sx * 0.45, y, oz + sz * 3.3));
       }
     }
     return parts;
   }
   // A sandcastle from the bucket: turrets with notched tops, walls between, a
-  // paper flag on a twig.
+  // paper flag on a twig. Its damp walls darker than the dried tops.
   function castle(rnd) {
-    const damp = 0x7a6640, dry = 0x8c784e, shade = 0x4a3c24;
-    const sand = (geo, pos) => mottled(geo, (x, y, z) => (noise(x * 5 + pos[0], (y + z) * 5) > 0.62 ? dry : damp), pos);
+    const damp = 0x6e5a34, dry = 0x9c8858, shade = 0x3a2e1a;
+    const sand = (geo, pos) => mottled(geo, (x, y, z) => (noise(x * 5 + pos[0], (y + z) * 5) > 0.72 ? 0x7e6a40 : damp), pos);
     const parts = [...sand(new THREE.CylinderGeometry(2.7, 3.2, 0.35, 28, 2), [0, 0.17, 0])];
     const turret = (cx, cz, r, high) => {
       parts.push(...sand(new THREE.CylinderGeometry(r * 0.82, r, high, 20, 8), [cx, 0.3 + high / 2, cz]));
@@ -608,6 +678,7 @@
       const far = rnd() * rnd();
       parts.push(lump(rnd, 0.09 + (1 - far) * rnd() * 0.45, [L / 2 + far * 3, 0.12, (rnd() - 0.5) * (2 + far * 2.5)], k % 3 ? wet : 0x8c784e, [1, 0.55, 1]));
     }
+    parts.push(under(L + 0.2, 2.2, [0.1, 0, 0]));
     return placed(parts, [0, 0, 0], [0, -0.55, 0]);
   }
   function rim({ x, z, rx, rz }) {
@@ -639,6 +710,6 @@
   });
 
   window.Study.yardFence = fence;
-  window.Study.things = { dogHouse, wateringCan, ball, pot, block, letter, sprinkler, brick, crayon, dandelion, spade, trowel, castle, pail, frame, rim, slabs, hose };
+  window.Study.things = { dogHouse, wateringCan, ball, pot, block, sprinkler, brick, crayon, dandelion, spade, trowel, castle, pail, frame, rim, slabs, hose };
   window.Study.MUCK = MUCK;
 })();

@@ -32,7 +32,7 @@
   // ones in the way are: their cells are shut, and those behind that they hide.
   const SOLID = {
     dogHouse: [20, 8, 12], wateringCan: [9, 6, 7.5], ball: [7, 5, 7], pot: [6, 5, 4.5], brickX: [6, 3, 2], brickZ: [3, 6, 2],
-    block: [2, 2, 2], sprinkler: [4, 3, 2], kiteup: [12, 6, 3], letter: [1.6, 1.6, 1.5], castle: [5.5, 4, 2.5], pail: [5, 3.2, 2.4],
+    block: [2, 2, 2], sprinkler: [4, 3, 2], kiteup: [12, 6, 3], spade: [6, 2, 5], castle: [5.5, 4, 2.5], pail: [5, 3.2, 2.4],
     cabin: [5.4, 3.6, 5], hut: [3.6, 3.6, 5], cabin_side: [3.6, 5.4, 5],
   };
   // The toy log buildings are the game's own, made bigger than it makes them, so
@@ -43,12 +43,12 @@
     ['cabin', 28.5, 10], ['hut', 28, 38], ['cabin_side', 67, 36.5],
     ['pot', 31, 55], ['pot', 57, 40], ['pot', 76, 50],
     ['brickX', 20, 34], ['brickZ', 52, 34],
-    ...[[17.5, 46.6], [20.5, 50], [30, 43], [35, 39], [38, 48], [47, 43], [59, 33], [46, 23], [76, 38], [68, 55], [71, 56]].map(([x, z]) => ['block', x, z]),
-    // Off the way, for whoever goes looking.
-    ...[...'RYBERG'].map((sign, k) => ['letter', 74 + k * 1.8, 60, sign]),
+    // The letters R, Y, B, E, R and G among them, scattered about the yard.
+    ...[[17.5, 46.6, 'R'], [20.5, 50, '1'], [30, 43, 'Y'], [35, 39, 'A'], [38, 48, 'B'], [47, 43, '2'], [59, 33, 'E'], [46, 23, 'C'],
+      [76, 38, 'R'], [68, 55, '3'], [71, 56, 'G']].map(([x, z, sign]) => ['block', x, z, sign]),
     ...[[9, 29], [7, 24], [33, 53], [64, 53], [79, 42]].map(([x, z]) => ['crayon', x, z]),
     ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 31]].map(([x, z]) => ['dandelion', x, z]),
-    ['kiteup', 74, 14], ['kitedown', 74.5, 23], ['spade', 8, 44.2], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],
+    ['kiteup', 74, 14], ['kitedown', 74.5, 23], ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],
   ];
 
   const within = (r, px, pz) => px > r.x && px < r.x + r.w && pz > r.z && pz < r.z + r.d;
@@ -82,14 +82,15 @@
   }
 
   // The cells shut only so that nobody walks behind a big thing and is drawn
-  // over it. Nothing stands there, so men see and shoot across them.
+  // over it. Nothing much stands there, so men see and shoot across them. So
+  // too all round a spade, which is thin.
   function seeOver() {
     const W = window.Sim.W, stands = new Set(), hides = new Set();
     for (const [kind, x, z] of THINGS) {
       if (!SOLID[kind]) continue;
       const [wide, deep, high] = SOLID[kind];
       for (let cz = Math.max(TOP, Math.round(z - deep / 2 - high * 0.6)); cz < Math.round(z + deep / 2); cz++) {
-        const cells = cz < Math.round(z - deep / 2) ? hides : stands;
+        const cells = cz < Math.round(z - deep / 2) || kind === 'spade' ? hides : stands;
         for (let cx = Math.round(x - wide / 2); cx < Math.round(x + wide / 2); cx++) cells.add(cz * W + cx);
       }
     }
@@ -142,9 +143,28 @@
     }
     parts.push(...things.frame(box), ...things.rim(pool), ...things.slabs(patio),
       ...things.hose([[63, 3], [66, 11], [61, 17], [63, 24], [65, 26]]));
-    const mesh = new THREE.Mesh(window.Models.kit.merge(parts), gritty());
+    const mesh = new THREE.Mesh(window.Models.kit.merge(parts.filter((p) => !p.soft)), gritty());
     mesh.castShadow = mesh.receiveShadow = true;
-    return new THREE.Group().add(mesh, ...houses);
+    // The dark under what rests on the ground: faint enough to darken it as a
+    // shadow does, and drawn first, so that no shadow is laid on top of it.
+    const contact = new THREE.Mesh(window.Models.kit.merge(parts.filter((p) => p.soft)),
+      new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.4 }));
+    contact.renderOrder = -1;
+    return new THREE.Group().add(mesh, contact, ...houses);
+  }
+
+  // Brings the sun over (x, z) before that part of the ground is painted. The
+  // game leaves it over the map's corner, so that nothing beyond about 30 tiles
+  // from there casts a shadow, and everything looks sunk into the ground.
+  function sunlight(scene, x, z) {
+    const sun = scene.children.find((child) => child.isDirectionalLight);
+    sun.userData.from = sun.userData.from || sun.position.clone();
+    sun.target.position.set(x, 0, z);
+    sun.target.updateMatrixWorld();
+    sun.position.copy(sun.userData.from).add(sun.target.position);
+    Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.mapSize.set(1024, 1024);
   }
 
   // The sandbox's sand, over the game's plain ripples: humps and hollows, holes
@@ -152,16 +172,16 @@
   // beside the men), pebbles, and sand spilled over the planks onto the lawn.
   const PPT = 32, SIN = Math.sin(0.9);
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  const HOLES = [[6.8, 49.8, 1.3, 0.7], [22.5, 44.5, 1.6, 0.8]]; // [x, z, across, deep]
-  const HEAPS = [[20.2, 43.6, 1.3, 0.9], [13.8, 56, 1, 0.5]];
-  const RAKES = [[5, 59, 7, -1.5, -0.35], [27, 46, 6, 2, 3.3]]; // [x, z, out, from, to]
-  const STEPS = [[14.6, 45.4, 0.7], [21, 47.1, 0.7], [23.8, 53.1, 0.7]]; // [x, z, heading]
+  const HOLES = [[21.8, 44.8, 1.3, 0.75]]; // [x, z, across, deep]
+  const HEAPS = [[19.3, 43.8, 1.2, 0.7], [6.6, 50.4, 0.9, 0.35]];
+  const RAKES = [[5, 59, 7, -1.45, -0.4]]; // [x, z, out, from, to]
+  const STEPS = [[15.6, 49.2, 0.6], [22.8, 54, 0.6]]; // [x, z, heading]
   function height(x, z) {
     const { noise, fbm } = window.Study;
-    let h = (fbm(x * 0.3 + 3, z * 0.3) - 0.5) * 1.4 + (noise(x * 2.4, z * 2.4) - 0.5) * 0.08;
+    let h = (fbm(x * 0.3 + 3, z * 0.3) - 0.5) * 0.9 + (noise(x * 2.4, z * 2.4) - 0.5) * 0.05;
     for (const [cx, cz, r, deep] of HOLES) {
       const d = Math.hypot(x - cx, z - cz) / r;
-      if (d < 2) h += deep * (0.5 * Math.exp(-((d - 1.15) ** 2) * 12) - Math.exp(-d * d * 2));
+      if (d < 2) h += deep * (0.75 * Math.exp(-((d - 1.1) ** 2) * 16) - Math.exp(-d * d * 2.4));
     }
     for (const [cx, cz, r, high] of HEAPS) h += high * Math.exp(-(((x - cx) ** 2 + (z - cz) ** 2) / (r * r)) * 1.6);
     for (const [cx, cz, out, from, to] of RAKES) {
@@ -174,8 +194,8 @@
       // A sole: heel, waist and ball.
       const sole = Math.min(Math.hypot((along + 1.9) / 1.15, across / 1), Math.hypot((along - 1.1) / 2.1, across / 1.3),
         Math.max(Math.abs(along + 0.4) / 1.5, Math.abs(across) / 0.75));
-      if (sole < 1) h -= 0.3 - (Math.sin((along + Math.abs(across) * 0.7) * 11) > 0.35 ? 0.11 : 0);
-      else if (sole < 1.25) h += 0.09;
+      if (sole < 1) h -= 0.22 - (Math.sin((along + Math.abs(across) * 0.7) * 11) > 0.35 ? 0.08 : 0);
+      else if (sole < 1.25) h += 0.07;
     }
     return h;
   }
@@ -188,19 +208,19 @@
       for (let px = left; px < right; px++) {
         const x = (px + 0.5) / PPT, z = (py + 0.5) / (PPT * SIN);
         const over = Math.max(box.x - x, x - box.x - box.w, box.z - z, z - box.z - box.d);
-        // Spilled: thinner the further from the planks.
-        if (over > 0 && !(over < 1.9 && noise(x * 1.7, z * 1.7) * 0.6 + hash(px >> 1, py >> 1) * 0.4 > 0.47 + over * 0.22)) continue;
+        // Spilled in thin drifts by the planks.
+        if (over > 0 && !(over < 1.4 && noise(x * 2.1, z * 2.1) > 0.48 + over * 0.28 && hash(px >> 1, py >> 1) > 0.25 + over * 0.3)) continue;
         const h = height(x, z), dx = (height(x + e, z) - height(x - e, z)) / (2 * e), dz = (height(x, z + e) - height(x, z - e)) / (2 * e);
         const lit = (-dx * L[0] + L[1] - dz * L[2]) / Math.hypot(dx, 1, dz);
-        let shade = Math.max(0.66, Math.min(1.32, 1 + (lit - L[1]) * 0.85));
-        const damp = step(-0.1, -0.5, h), speck = hash(px, py);
-        let colour = [124 - damp * 22, 105 - damp * 19, 72 - damp * 14];
-        if (speck < 0.05) colour = [78, 64, 44];
-        else if (speck > 0.96) colour = [152, 136, 100];
-        else shade *= 0.93 + noise(x * 9, z * 9) * 0.14;
+        let shade = Math.max(0.72, Math.min(1.26, 1 + (lit - L[1]) * 0.72));
+        const damp = step(-0.15, -0.55, h), speck = hash(px, py);
+        let colour = [128 - damp * 20, 110 - damp * 17, 76 - damp * 12];
+        if (speck < 0.022) colour = [88, 72, 50];
+        else if (speck > 0.98) colour = [152, 136, 100];
+        else shade *= 0.95 + noise(x * 9, z * 9) * 0.1;
         // A pebble here and there, lit from the west.
         const gx = Math.floor(x / 1.3), gz = Math.floor(z / 1.3);
-        if (hash(gx + 71, gz + 13) < 0.16) {
+        if (hash(gx + 71, gz + 13) < 0.06) {
           const u = x - (gx + 0.2 + hash(gx, gz + 5) * 0.6) * 1.3, v = z - (gz + 0.2 + hash(gx + 5, gz) * 0.6) * 1.3;
           const r = 0.09 + hash(gx + 9, gz + 9) * 0.13;
           if (Math.hypot(u, v) < r) {
@@ -255,6 +275,7 @@
   function install() {
     const Models = window.Models, Study = window.Study, base = { prop: Models.prop, ground: Models.ground };
     Object.assign(window.Sim.FOOTPRINT, Study.footprints);
+    window.Sunlight = sunlight;
     if (window.Ground) {
       const paint = window.Ground.paint;
       window.Ground.paint = (terrain, options) => {

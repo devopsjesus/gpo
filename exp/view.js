@@ -287,7 +287,7 @@
       for (const square of squares) {
         const [col, row] = square.split(',').map(Number), x0 = col * CELL, y0 = row * CELL;
         const wide = Math.min(CELL, area.w - x0), tall = Math.min(CELL, area.h - y0);
-        const d = shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle);
+        window.Sunlight?.(scene, (area.x + x0 + wide / 2) / PPT, (area.y + y0 + tall / 2) / (PPT * SIN)); const d = shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle);
         const body = toIndices(d, wide, tall);
         for (let y = 0; y < tall; y++) {
           for (let x = 0; x < wide; x++) {
