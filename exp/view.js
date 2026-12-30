@@ -1271,8 +1271,8 @@
         for (let a = 0; a < Math.PI * 2; a += 1 / radius) {
           if (Math.floor(a * 10) % 2) continue;
           const x = Math.round(toX(m.x) + Math.cos(a) * radius), y = Math.round(toY(m.z) + Math.sin(a) * radius * SIN);
-          dot(x, y, ink(m.color ?? COLORS[m.team]));
-          dot(x, y + 1, ink(m.color ?? COLORS[m.team]));
+          dot(x, y, ink(COLORS[m.team]));
+          dot(x, y + 1, ink(COLORS[m.team]));
         }
       }
       // Where bridge sections are about to be laid, outlined in dashes.
@@ -1332,7 +1332,6 @@
       }
 
       window.FogPaint?.(screen, canvas.width, canvas.height, cx, cy);
-      for (const m of markers) if (m.type === 'point') arrow(toX(m.x), toY(m.z));
       drawSpray();
       for (const p of particles) if (!p.behind) drawParticle(p);
       for (const r of rockets) {

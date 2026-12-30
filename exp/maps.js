@@ -129,7 +129,7 @@
       }
       for (const m of Missions.markers(state)) {
         const goal = m.type === 'flag' ? m : state.units.find((u) => u.id === m.unit);
-        if (!goal || goal.alive === false || m.mapless) continue;
+        if (!goal || goal.alive === false) continue;
         const [x, y] = at(goal), colour = m.team === 'tan' ? INK.tan : m.type === 'arrow' ? INK.lead : INK.green;
         edged(x, y - 6 * s, 2, 6 * s, INK.white);
         edged(x + 2, y - 6 * s, 4 * s, 3 * s, colour);

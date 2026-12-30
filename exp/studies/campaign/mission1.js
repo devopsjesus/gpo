@@ -12,10 +12,10 @@
   // The tan army: by group. `den` guard the kite, and the men who run out of the
   // dog house join them once one of ours comes within `near` of its door.
   const TAN = {
-    sandbox: [[24.8, 47]],
+    sandbox: [[24.8, 47], [24.8, 52]],
     harass: [[7.5, 20.5], [13, 21.5]],
     ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
-    den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5], [80, 33]],
+    den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5]],
   };
   // The dog house, thrown over with the broken kite: its doorway is the goal.
   // It and the kite are mirrored from how they are modelled, at the owner's

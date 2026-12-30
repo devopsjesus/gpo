@@ -298,19 +298,20 @@
   }
 
   // ---------- the den ----------
-  // Won by the leader reaching the dog house's doorway once its guards are down.
+  // The tan flag stands at its door. Won by the leader reaching it, once no tan
+  // man has shot at one of ours for a few seconds.
   const onDen = (spot) => Math.abs(spot.x - DOOR.x) < 10 && spot.z > 6 && spot.z < DOOR.z + 2.5;
   const threshold = { x: DOOR.x, z: DOOR.z - 1.2 };
-  let guards = [], cleared = false, won = 0, read = false;
-  const guarded = () => !ambushed || guards.some((u) => u.alive);
+  const LULL = 3; // seconds
+  let guards = [], cleared = false, won = 0, read = false, shotAt = -Infinity;
   function goal(state) {
-    const leader = Sim.leaderOf(state);
-    if (guarded()) return;
-    if (!cleared) {
+    if (!cleared && ambushed && guards.every((u) => !u.alive)) {
       cleared = true;
-      tell('kite', ' Walk your leader into the ring at the door.');
+      tell('kite');
     }
-    if (near(leader, DOOR, 3)) Object.assign(state, { over: 'win', verdict: 'You got your kite back!' });
+    if (near(Sim.leaderOf(state), DOOR, 2) && state.time - shotAt >= LULL) {
+      Object.assign(state, { over: 'win', verdict: 'You got your kite back!' });
+    }
   }
 
   // ---------- winning ----------
@@ -390,30 +391,15 @@
   // What to do next, told on the goal line.
   function clue() {
     if (step === 'carrying' || step === 'raising') return 'Tap the can';
-    const atDen = near(Sim.leaderOf(window.game.state), DOOR, 15);
-    if (!guarded()) return 'Walk into the ring!';
-    if (ambushed && atDen) return 'Clear the den';
     if (step === 'out') return 'Get your kite';
     return heard ? 'Find a ladder' : 'Find missing men';
   }
   const status = window.Missions.status;
   window.Missions.status = (state) => [...status(state), { text: clue() }];
 
-  // Showing the way: a flag on the den once the men are out; at the den, arrows
-  // over the guards still in sight; and once they are down, a ring round the
-  // very ground that wins, with an arrow bobbing over it.
+  // The tan flag, at their den.
   const markers = window.Missions.markers;
-  window.Missions.markers = (state) => {
-    const made = markers(state), leader = Sim.leaderOf(state);
-    if (state !== battle || state.over) return made;
-    const flag = { type: 'flag', team: 'green', ...DOOR };
-    if (!guarded()) return [...made, { ...flag, zone: 3, color: 0xffe25a }, { type: 'point', ...DOOR }];
-    if (step === 'out') made.push(flag);
-    if (ambushed && leader && near(leader, DOOR, 15)) {
-      for (const u of guards) if (u.alive && Fog.sees(u.x, u.z)) made.push({ type: 'arrow', unit: u.id, mapless: true });
-    }
-    return made;
-  };
+  window.Missions.markers = (state) => [...markers(state), ...(state === battle ? [{ type: 'flag', team: 'tan', ...DOOR }] : [])];
 
   function say(text) {
     const log = document.getElementById('log'), line = document.createElement('div');
@@ -541,6 +527,7 @@
     cleared = false;
     won = 0;
     read = false;
+    shotAt = -Infinity;
     Fog.reset();
     state.ranks = WEDGE;
     state.goal = goal;
@@ -573,6 +560,7 @@
     if (shooter?.team !== 'tan') return;
     const aimed = green(state).find((u) => Math.hypot(u.x - e.tx, u.z - e.tz) < 1.5);
     if (!aimed) return; // at the can, say
+    shotAt = state.time;
     for (const u of green(state)) {
       if (u.kind === 'leader' || u.order !== 'follow' || !near(u, aimed, 12)) continue;
       const already = u.aid && u.aid.until > state.time && state.units.some((f) => f.id === u.aid.id && f.alive);
