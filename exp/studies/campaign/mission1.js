@@ -17,6 +17,8 @@
     ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
     kite: [[67, 10.5], [68, 20], [67, 24], [81, 15]],
   };
+  // `?den` tries the kite thrown over the dog house, as the tan army's den.
+  const DEN = /[?&]den\b/.test(window.location?.search || '');
   const AMBUSH = { door: { x: 52, z: 21 }, near: 10.5, men: [[51, 19.5], [53, 19.5]] };
   // The worn way from the sandbox to the kite.
   const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [57, 29], [64, 21], [69, 18], [88, 18]];
@@ -48,8 +50,7 @@
       [76, 38, 'R'], [68, 55, '3'], [71, 56, 'G']].map(([x, z, sign]) => ['block', x, z, sign]),
     ...[[9, 29], [7, 24], [33, 53], [64, 53], [79, 42]].map(([x, z]) => ['crayon', x, z]),
     ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 31]].map(([x, z]) => ['dandelion', x, z]),
-    ['kiteup', 74, 14], ['kitedown', 74.5, 23], ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],
-  ];
+    ['kiteup', 74, 14], ['kitedown', 74.5, 23], ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],      ].filter(([kind]) => !(DEN && kind.startsWith('kite'))).concat(DEN ? [['den', 52, 13]] : []);
 
   const within = (r, px, pz) => px > r.x && px < r.x + r.w && pz > r.z && pz < r.z + r.d;
   // The pool and its fat rim: deep to the rules, so that nobody walks in.
@@ -78,6 +79,8 @@
       Sim.addUnit(state, 'green', kind, x, z).facing = Math.PI / 2;
     }
     for (const [x, z] of Object.values(TAN).flat()) Sim.addUnit(state, 'tan', 'rifle', x, z);
+    // Guards at the den's mouth.
+    for (const [x, z] of DEN ? [[53.5, 20.5], [57, 24.5]] : []) Sim.addUnit(state, 'tan', 'rifle', x, z).facing = 0;
     return Sim.serialize(state);
   }
 
@@ -138,7 +141,7 @@
         houses.push(house);
         continue;
       }
-      const made = kind === 'kiteup' || kind === 'kitedown' ? placed(props[kind].make(), [0, 0, 0], [0, 0, 0], 3.3)
+      const made = kind === 'den' ? window.Study.kiteDen(rnd) : kind === 'kiteup' || kind === 'kitedown' ? placed(props[kind].make(), [0, 0, 0], [0, 0, 0], 3.3)
         : kind === 'brickX' ? things.brick(rnd)
           : kind === 'brickZ' ? placed(things.brick(rnd), [0, 0, 0], [0, Math.PI / 2, 0])
             : things[kind](rnd, sign);

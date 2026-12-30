@@ -111,6 +111,79 @@
   }
   window.Study.stringLine = stringLine;
 
+  // ---------- the kite over the dog house ----------
+  // Tried as the tan army's den: the kite thrown over the roof, its spine snapped
+  // at the front of the ridge, one half hanging to the ground beside the door as
+  // a tent flap and torn strips over the doorway. About the dog house's middle.
+  const paint = (color, k) => (k > 0.6 ? color[0] : color[1]);
+  // A sheet of paper between three points [x, y, z], sagging by `sag` in the
+  // middle and crinkled, seen from either side.
+  function sheet(a, b, c, color, sag = 0, seed = 1) {
+    const { noise } = window.Study, N = 18, groups = new Map();
+    const at = (i, j) => {
+      const u = i / N, v = j / N, w = 1 - u - v;
+      const p = a.map((k, n) => k * w + b[n] * u + c[n] * v);
+      const crinkle = noise(p[0] * 0.9 + seed, p[2] * 0.9 + p[1] * 0.6) * 0.35;
+      p[1] += crinkle - sag * 3 * (u * v + v * w + w * u);
+      p[2] += crinkle * 0.5;
+      return p;
+    };
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; i + j < N; j++) {
+        const tris = [[at(i, j), at(i + 1, j), at(i, j + 1)]];
+        if (i + j < N - 1) tris.push([at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]);
+        for (const t of tris) {
+          const shade = paint(color, noise(t[0][0] * 0.25 + seed * 3, t[0][1] * 0.25 + t[0][2] * 0.15));
+          if (!groups.has(shade)) groups.set(shade, []);
+          groups.get(shade).push(...t.flat(), ...t[0], ...t[2], ...t[1]);
+        }
+      }
+    }
+    return [...groups].map(([shade, points]) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      geo.computeVertexNormals();
+      return shape(geo, [0, 0, 0], [0, 0, 0], [1, 1, 1], shade);
+    });
+  }
+  function kiteDen(rnd) {
+    const red = [0x8a2a1c, 0x7e2418], ochre = [0x84681a, 0x7a5e16];
+    const nose = [0, 20.6, -5], ridge = [0, 20.6, 5.6], left = [-11, 13.3, 6], right = [11, 13.3, 6], foot = [-7.5, 0.4, 13];
+    const rodded = (a, b, r = 0.3) => rod(a, b, r, r, STICK, true);
+    const up = (p, by = 0.45) => [p[0], p[1] + by, p[2]];
+    const parts = [
+      ...sheet(nose, ridge, left, red, 0, 2), ...sheet(nose, right, ridge, ochre, 0, 5),
+      // The flap, from the crossbar down to the ground.
+      ...sheet(left, ridge, foot, ochre, 1.6, 9),
+      // The crossbar, and the spine, snapped where it bends over the edge.
+      ...rodded(up(left), up(ridge)), ...rodded(up(ridge), up(right)), ...rodded(up(nose), up(ridge, 0.6)),
+      ...rodded([0.3, 20.4, 6.4], [-2.6, 13.6, 9.6], 0.34), ...rodded([-3.4, 11.6, 10], [-7.5, 0.8, 13.2], 0.34),
+    ];
+    // Splinters where it broke.
+    for (let k = 0; k < 5; k++) {
+      parts.push(...rod([-2.6, 13.6, 9.6], [-2.9 + rnd() * 0.7 - 0.4, 12.4 + rnd() * 0.8, 9.9 + rnd() * 0.3], 0.14, 0.02, 0x9a7a4a),
+        ...rod([-3.4, 11.6, 10], [-3.1 + rnd() * 0.5, 12.5 + rnd() * 0.6, 9.8], 0.14, 0.02, 0x9a7a4a));
+    }
+    // Torn strips over the doorway, and one down the right wall.
+    for (const [x, y, long, color] of [[0.6, 19.3, 9.5, red], [2.4, 18.1, 7, red], [4.6, 16.6, 8.5, ochre], [6.6, 15.4, 5, ochre], [9.8, 13.4, 9, ochre]]) {
+      const lean = (rnd() - 0.5) * 2.4;
+      parts.push(...sheet([x - 0.9, y, 6.1], [x + 1, y - 0.6, 6.1], [x + lean, y - long, 6.4 + rnd()], color, 0.3, x));
+    }
+    // The tail's string from the flap's foot, with a rag or two.
+    const tail = new THREE.CatmullRomCurve3([[-7.5, 0.4, 13], [-4, 0.2, 16], [-7, 0.2, 19], [-2, 0.2, 21]].map((p) => new THREE.Vector3(...p)));
+    parts.push(shape(new THREE.TubeGeometry(tail, 60, 0.08, 6), [0, 0, 0], undefined, undefined, STRING));
+    for (const s of [0.35, 0.8]) {
+      const p = tail.getPointAt(s), colours = CLOTH[Math.floor(rnd() * CLOTH.length)];
+      parts.push(...placed([...rag(rnd, colours, 0.4, 1.6), ...rag(rnd, colours, 3.2, 1.4), ...knot(rnd, colours)], [p.x, 0, p.z]));
+    }
+    // A wall of burlap bags before the open side of the door.
+    for (const [x, y, z, turn] of [[1.6, 0.55, 12.2, -0.1], [4.6, 0.55, 12, 0.15], [7.4, 0.55, 11.2, 0.4], [10, 0.55, 9.6, 0.8], [3.1, 1.5, 12.1, 0.05], [8.7, 1.5, 10.4, 0.6]]) {
+      parts.push(shape(window.Models.kit.roundBox(2.8, 1.05, 1.5, 0.45, 3), [x, y, z], [0, turn, 0], undefined, rnd() > 0.5 ? 0x5a4a2e : 0x665434));
+    }
+    return parts;
+  }
+  window.Study.kiteDen = kiteDen;
+
   Object.assign(window.Study.footprints, { kiteup: [4, 3], kitedown: [3, 3] });
   Object.assign(window.Study.props, {
     kiteup: { make: kiteUp, variants: 1, sight: false },
