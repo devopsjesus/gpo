@@ -1,35 +1,13 @@
-// Input, game loop, HUD, sound and sandbox editing.
+// Input, game loop, HUD, sound and the screens. The editor's tools (builder.js),
+// maps (maps.js) and intro movie (intro.js) are apart.
 (function () {
   const Sim = window.Sim, Missions = window.Missions;
   const SAVE_KEY = 'go-play-outside-test-layout', MISSION_KEY = 'go-play-outside-test-mission';
-  // Renamed with each new intro movie, so that returning players are shown it once.
-  const INTRO_KEY = 'go-play-outside-test-intro-2-started';
   const PLACE_KEY = 'go-play-outside-test-place';
   const $ = (id) => document.getElementById(id);
   const view = View.create($('game'));
-  const mini = $('minimap').getContext('2d');
   const coarse = window.matchMedia('(pointer: coarse)'); // a phone or tablet
   const click = () => (coarse.matches ? 'Tap' : 'Click');
-
-  const TOOLS = [
-    ['friend', 'Green rifle'], ['rocketeer', 'Green rocket'], ['foe', 'Tan rifle'], ['foeRocket', 'Tan rocket'],
-    ['chief', 'Move leader'], ['tree', 'Tree'], ['rock', 'Rock'], ['bag', 'Sandbag'], ['erase', 'Erase'],
-    ['log', 'Log wall', '0'], ['cabin', 'Big cabin', '-'], ['hut', 'Small cabin', '='], ['barracks', 'Barracks', 'n'],
-    ['grenadier', 'Green grenade', 'g'], ['foeGrenadier', 'Tan grenade', 'h'], ['mortar', 'Green mortar', 'j'],
-    ['foeMortar', 'Tan mortar', 'u'], ['vehicle', 'Jeep', 'v'],
-  ];
-  const toolKey = ([, , key], i) => key || String(i + 1);
-  // Each place builds with its own things, on the same keys.
-  const settingOf = (theme) => Kinds.SETTINGS[theme || 'field'];
-  const toolsFor = (theme) => {
-    const { tools: swaps = {}, more = [] } = settingOf(theme);
-    return [...TOOLS.map((entry, i) => (swaps[entry[0]] ? [...swaps[entry[0]], toolKey(entry, i)] : entry)), ...more];
-  };
-  let tools = TOOLS;
-  const UNIT_TOOLS = {
-    friend: ['green', 'rifle'], rocketeer: ['green', 'rocket'], grenadier: ['green', 'grenade'], mortar: ['green', 'mortar'],
-    foe: ['tan', 'rifle'], foeRocket: ['tan', 'rocket'], foeGrenadier: ['tan', 'grenade'], foeMortar: ['tan', 'mortar'],
-  };
 
   // Where the battle is fought: the open field, or the backyard.
   const PLACES = Object.entries(Kinds.SETTINGS).map(([id, setting]) => [id, setting.name]);
@@ -42,16 +20,14 @@
   // `?map=123` in the address shows that battlefield again.
   const askedMap = Number(new URLSearchParams(location.search).get('map')) || undefined;
 
-  let level = newLevel(askedMap), state, mode = 'help', tool = 'friend', armed = false, follow = true;
-  let painting = false, lastPainted = -1, muted = false, audio = null, turned = false;
+  let level = newLevel(askedMap), state, mode = 'help', armed = false, follow = true;
+  let muted = false, audio = null;
   let laying = false; // choosing where to lay a bridge section
   let mission = Missions.LIST[0];
   try {
     mission = Missions.LIST.find((m) => m.id === localStorage.getItem(MISSION_KEY)) || mission;
   } catch (e) { /* storage may be unavailable for local files */ }
   let overSince = 0; // when the battle was decided
-  let alarms = []; // where green men have just been hit, for the maps
-  const health = new Map(); // what each had when last looked at
   const keys = new Set();
   const picked = new Set(); // ids of soldiers chosen to be ordered on their own
   let press = null; // where a left press began, in client coordinates, until it is let go
@@ -69,14 +45,9 @@
   const HOLD = 350; // milliseconds a finger or button rests before dragging draws a box
   const NAMES = Object.fromEntries(Object.entries(Kinds.UNITS).map(([kind, { name }]) => [kind, name]));
   const BOUNCES = 'Bullets bounce off armour. Use a bazooka, mortar, grenade or tank.';
-  // What the build mode's vehicle tool puts down, in turn.
-  const VEHICLE_CHOICES = [
-    [null, 'jeep', 'Jeep'], [null, 'halftrack', 'Half-track'], [null, 'tank', 'Tank'],
-    ['tan', 'halftrack', 'Tan half-tr.'], ['tan', 'tank', 'Tan tank'],
-  ];
-  let choice = 0;
   // Those of the men who can blow up scenery.
   const gunners = (men) => men.filter((u) => Kinds.UNITS[u.kind].breaks);
+  const builder = window.Builder({ view, board: () => state, say });
 
   // The battle last built by hand, if there is one.
   function savedLevel() {
@@ -139,7 +110,7 @@
   // With `playing` false the board is shown as built, with nothing of the mission on it.
   function load(playing = true) {
     state = Sim.createState(level);
-    showTools(state.theme);
+    builder.showTools(state.theme);
     if (playing) Missions.setup(state, mission.id);
     $('brief').textContent = state.mission?.error || mission.brief;
     $('start').disabled = !!state.mission?.error;
@@ -150,8 +121,7 @@
     laying = false;
     freeze(false);
     follow = true;
-    alarms = [];
-    health.clear();
+    maps.reset();
     const leader = Sim.leaderOf(state);
     // A fort is looked at as a whole, and the view stays on it.
     const fort = state.mission?.id === 'hold' && !state.mission.error && state.mission.home;
@@ -491,78 +461,6 @@
     return undefined;
   }
 
-  function paint(p) {
-    if (!p) return;
-    const i = Sim.idx(p.x, p.z), x = Math.floor(p.x) + 0.5, z = Math.floor(p.z) + 0.5;
-    if (i === lastPainted) return;
-    lastPainted = i;
-    const here = state.units.filter((u) => Sim.idx(u.x, u.z) === i);
-    const parked = state.vehicles.filter((v) => Math.hypot(v.x - x, v.z - z) < 1.3);
-    if (tool === 'erase') {
-      for (const c of Sim.remove(state, i)) view.setProp(c, null);
-      state.logs = state.logs.filter((l) => Sim.idx(l.x, l.z) !== i);
-      for (const u of here.filter((u) => u.kind !== 'leader')) {
-        view.removeUnit(u.id);
-        state.units.splice(state.units.indexOf(u), 1);
-      }
-      for (const v of parked) {
-        view.removeVehicle(v.id);
-        state.vehicles.splice(state.vehicles.indexOf(v), 1);
-      }
-      return;
-    }
-    if (tool === 'vehicle') {
-      const [team, kind] = VEHICLE_CHOICES[choice], spot = { kind, x: Math.round(p.x), z: Math.round(p.z) };
-      const clear = state.units.every((u) => Math.hypot(u.x - spot.x, u.z - spot.z) > 1.6)
-        && state.vehicles.every((v) => Math.hypot(v.x - spot.x, v.z - spot.z) >= 2);
-      if (clear && spot.x > 0 && spot.z > 0 && Vehicles.drivable(state, spot, spot.x, spot.z)) {
-        view.addVehicle(Vehicles.add(state, team, kind, spot.x, spot.z));
-      }
-      return;
-    }
-    if (here.length || parked.length || !Sim.walkable(state, x, z)) return;
-    if (UNIT_TOOLS[tool]) {
-      view.addUnit(Sim.addUnit(state, ...UNIT_TOOLS[tool], x, z));
-    } else if (tool === 'chief') {
-      const leader = Sim.leaderOf(state);
-      leader.x = x;
-      leader.z = z;
-    } else {
-      const type = turned && Sim.FOOTPRINT[`${tool}_side`] ? `${tool}_side` : tool;
-      for (const c of Sim.place(state, i, type) || []) view.setProp(c, state.props[c]);
-    }
-  }
-
-  function toggleTurn() {
-    turned = !turned;
-    $('turn').classList.toggle('on', turned);
-    say(turned ? 'Buildings now go down side on.' : 'Buildings now go down front on.');
-  }
-
-  function setTool(name) {
-    // Picking the vehicle tool again steps to the next vehicle.
-    if (name === 'vehicle' && tool === 'vehicle') choice = (choice + 1) % VEHICLE_CHOICES.length;
-    tool = name;
-    for (const b of $('tools').children) b.classList.toggle('on', b.dataset.tool === name);
-    const button = $('tools').querySelector('[data-tool="vehicle"]');
-    if (button) button.innerHTML = `<kbd>v</kbd> ${VEHICLE_CHOICES[choice][2]}`;
-  }
-
-  // The palette for the kind of ground being built on.
-  function showTools(theme) {
-    tools = toolsFor(theme);
-    $('tools').replaceChildren(...tools.map((entry, i) => {
-      const [name, label] = entry;
-      const b = document.createElement('button');
-      b.dataset.tool = name;
-      b.innerHTML = `<kbd>${toolKey(entry, i)}</kbd> ${label}`;
-      b.onclick = () => setTool(name);
-      return b;
-    }));
-    $('turn').hidden = !settingOf(theme).sideOn;
-    setTool(tools.some(([name]) => name === tool) ? tool : 'friend');
-  }
-
   const canvas = $('game');
   let hover = null; // where the pointer is over the map, in client coordinates
 
@@ -616,12 +514,6 @@
     return true;
   }
 
-  function startPainting(p) {
-    painting = true;
-    lastPainted = -1;
-    paint(p);
-  }
-
   // The middle of the first two fingers, and how far apart they are.
   function between() {
     const [a, b] = [...fingers.values()];
@@ -663,9 +555,9 @@
     view.showHold(null);
     let cursor = null;
     if (press.held && mode === 'build') {
-      if (!painting) startPainting(press.p);
+      if (!builder.painting) builder.start(press.p);
       cursor = view.pick(to.x, to.y);
-      paint(cursor);
+      builder.paint(cursor);
     } else if (press.held) view.showBox(press, to);
     else {
       const last = press.last || press;
@@ -689,13 +581,13 @@
   function lift(e) {
     const at = { x: e.clientX, y: e.clientY };
     dragPress(at); // a quick flick may lift before it is seen to move
-    painting = false;
+    builder.stop();
     const from = press;
     dropPress();
     if (mode === 'build') {
       if (!from.moved) {
-        startPainting(from.p);
-        painting = false;
+        builder.start(from.p);
+        builder.stop();
       }
     } else if (mode !== 'play' || state.over) return;
     else if (from.moved) {
@@ -715,7 +607,7 @@
     if (fingers.size > 1) {
       // Looking around, so not an order, a box or a brush stroke.
       dropPress();
-      painting = false;
+      builder.stop();
       hover = null;
       view.showCursor(null);
       pinch = { ...between(), finger: true, panning: false };
@@ -728,7 +620,7 @@
     lookAbout();
     fingers.delete(e.pointerId);
     if (pinch || !press) {
-      painting = false;
+      builder.stop();
       if (!fingers.size) pinch = null;
       return;
     }
@@ -758,7 +650,7 @@
   });
   window.addEventListener('pointerup', (e) => {
     if (fingers.has(e.pointerId)) return fingerUp(e);
-    painting = false;
+    builder.stop();
     if (press && !press.finger && e.button === 0) lift(e);
   });
   const dropPress = () => {
@@ -770,7 +662,7 @@
   window.addEventListener('pointercancel', (e) => {
     fingers.delete(e.pointerId);
     if (!fingers.size) pinch = null;
-    painting = false;
+    builder.stop();
     dropPress();
   });
   window.addEventListener('blur', () => {
@@ -787,75 +679,17 @@
   window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari's own pinch
 
-  // A finger or the mouse on a map looks there, and goes on looking while it is
-  // dragged. An attack being aimed goes where it lifts instead. Held sideways,
-  // where the minimap is small, a tap on it opens the big one.
-  const sideways = window.matchMedia('(pointer: coarse) and (orientation: landscape) and (max-height: 500px)');
-  let scrub = null; // the pointer now on a map
-  const aimingAttack = () => mode === 'play' && armed && !state.over;
-  // Where the map lies on a map canvas: a whole, even number of pixels to a tile,
-  // in the middle. It starts at tile (x0, z0) and is w by d.
-  function fit(canvas) {
-    const [x0, z0, w, d] = state.bounds || [0, 0, Sim.W, Sim.H];
-    const s = 2 * Math.floor(Math.min(canvas.width / w, canvas.height / d) / 2);
-    return { x0, z0, w, d, s, left: Math.floor((canvas.width - w * s) / 2), top: Math.floor((canvas.height - d * s) / 2) };
-  }
-  function spotOn(map, e) {
-    const r = map.getBoundingClientRect(), { x0, z0, w, d, s, left, top } = fit(map);
-    const within = (value, low, size) => Math.min(low + size - 0.5, Math.max(low + 0.5, value));
-    return {
-      x: within(x0 + (((e.clientX - r.left) / r.width) * map.width - left) / s, x0, w),
-      z: within(z0 + (((e.clientY - r.top) / r.height) * map.height - top) / s, z0, d),
-    };
-  }
-  function lookTo(p) {
-    follow = false;
-    view.lookAt(p.x, p.z);
-  }
-  for (const map of [$('minimap'), $('bigMapCanvas')]) {
-    const isBig = map.id === 'bigMapCanvas';
-    map.addEventListener('pointerdown', (e) => {
-      if (scrub && !e.isPrimary) return; // a second finger is left out
-      scrub = { id: e.pointerId, x: e.clientX, y: e.clientY, finger: e.pointerType === 'touch', moved: false, opens: !isBig && sideways.matches };
-      map.setPointerCapture(e.pointerId);
-      if (!aimingAttack() && !scrub.opens) lookTo(spotOn(map, e));
-    });
-    map.addEventListener('pointermove', (e) => {
-      if (scrub?.id !== e.pointerId) return;
-      scrub.moved = scrub.moved || dragged(scrub, { x: e.clientX, y: e.clientY });
-      if (aimingAttack() || (scrub.opens && !scrub.moved)) return;
-      lookTo(spotOn(map, e));
-      if (isBig) showBigMap(true);
-    });
-    map.addEventListener('pointerup', (e) => {
-      if (scrub?.id !== e.pointerId) return;
-      const { moved, opens } = scrub;
-      scrub = null;
-      if (opens && !moved) {
-        if (mode === 'play' || mode === 'build') showBigMap(true);
-        return;
-      }
-      if (aimingAttack()) {
-        if (e.button === 0) order('attack', spotOn(map, e));
-      } else if (isBig) lookTo(spotOn(map, e));
-      if (isBig) showBigMap(false);
-    });
-    map.addEventListener('lostpointercapture', (e) => { if (scrub?.id === e.pointerId) scrub = null; });
-  }
-  $('bigClose').onclick = () => showBigMap(false);
-  $('bigLeader').onclick = () => {
-    follow = true;
-    showBigMap(false);
-  };
-  $('bigAttack').onclick = () => {
-    $('attack').click();
-    showBigMap(true);
-  };
+  // The minimap and the big map, pressed to look about or send an attack.
+  const maps = window.Maps({
+    view, order, dragged, leaderRide,
+    follow: (on) => { follow = on; },
+    game: { get state() { return state; }, get mode() { return mode; }, get armed() { return armed; }, picked },
+  });
   $('aim').onclick = letGo;
 
   window.addEventListener('keydown', (e) => {
     // A click beside the feedback box takes the keyboard from it, while it is still up.
-    if (e.metaKey || e.ctrlKey || e.altKey || introMovie.open ||
+    if (e.metaKey || e.ctrlKey || e.altKey || intro.movie.open ||
         document.body.classList.contains('reporting')) return;
     const k = e.key.toLowerCase();
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
@@ -870,11 +704,7 @@
     else if (k === ' ' && mode !== 'build') setMode(mode === 'paused' ? 'play' : 'paused');
     else if (k === 'c') follow = true;
     else if (k === 'escape') letGo();
-    else if (mode === 'build' && k === 't') toggleTurn();
-    else if (mode === 'build') {
-      const found = tools.find((entry, i) => toolKey(entry, i) === k);
-      if (found) setTool(found[0]);
-    }
+    else if (mode === 'build') builder.key(k);
     else if (mode === 'play' && k === '1') order('follow');
     else if (mode === 'play' && k === '2') arm();
     else if (mode === 'play' && k === '3') order('defend');
@@ -898,63 +728,7 @@
 
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  const introMovie = $('introMovie'), introVideo = $('introVideo'), introChoice = $('introChoice');
-  const introTap = $('introTap');
-  let introAttempt = 0, introIsFirst = false;
-  function introWasOffered() {
-    try { return localStorage.getItem(INTRO_KEY) === '1'; }
-    catch (error) {
-      console.warn('Could not read the intro movie preference.', error);
-      return false;
-    }
-  }
-  function playIntro(attempt) {
-    introTap.hidden = true;
-    introVideo.play().catch((error) => {
-      if (!introMovie.open || attempt !== introAttempt) return;
-      // Sound needs a tap first. Ask for one rather than play it silently.
-      if (error.name === 'NotAllowedError') {
-        introTap.hidden = false;
-        introTap.focus();
-        return;
-      }
-      console.warn('Could not start the intro movie.', error);
-      if (!introVideo.error) $('introStatus').textContent = 'Press Play to watch the movie, or close it to continue.';
-    });
-  }
-  function showIntro(firstVisit) {
-    keys.clear();
-    introIsFirst = firstVisit;
-    $('introOption').hidden = !firstVisit;
-    $('introClose').textContent = firstVisit ? 'Skip intro' : mode === 'paused' ? 'Back to pause menu' : 'Close';
-    $('introStatus').textContent = '';
-    introVideo.preload = 'auto'; // so its first frame is there behind the button
-    introVideo.currentTime = 0;
-    introVideo.muted = muted;
-    introMovie.showModal();
-    playIntro(++introAttempt);
-  }
-  function showFirstIntro() {
-    if (introWasOffered() || !introChoice.checked) return;
-    try { localStorage.setItem(INTRO_KEY, '1'); }
-    catch (error) { console.warn('Could not save the intro movie preference.', error); }
-    showIntro(true);
-  }
-  introMovie.addEventListener('keydown', (event) => event.stopPropagation());
-  introMovie.onclose = () => {
-    if (introIsFirst) window.Stats?.intro(introVideo.error ? 'failed' : introVideo.ended ? 'watched' : 'skipped');
-    introVideo.pause();
-    if (mode === 'help') $('start').focus();
-  };
-  introVideo.onended = () => introMovie.close();
-  introVideo.onerror = () => {
-    if (introMovie.open) $('introStatus').textContent = 'The intro movie could not load. Close it to continue.';
-  };
-  introVideo.onplaying = () => { introTap.hidden = true; };
-  introTap.onclick = () => playIntro(introAttempt);
-  introChoice.onchange = () => { if (!introChoice.checked) introMovie.close(); };
-  $('introClose').onclick = () => introMovie.close();
-  $('watchIntro').onclick = $('replayIntro').onclick = () => showIntro(false);
+  const intro = window.Intro({ muted: () => muted, mode: () => mode, opened: () => keys.clear() });
   $('start').onclick = () => { setMode('play'); say(`${mission.title}. Keep your leader standing.`); };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');
@@ -1035,143 +809,12 @@
     build();
   };
   $('mine').disabled = !savedLevel();
-  $('turn').onclick = toggleTurn;
   $('clear').onclick = () => {
     for (const u of state.units.filter((u) => u.team === 'tan')) view.removeUnit(u.id);
     state.units = state.units.filter((u) => u.team !== 'tan');
     for (const v of state.vehicles.filter((v) => v.team === 'tan')) view.removeVehicle(v.id);
     state.vehicles = state.vehicles.filter((v) => v.team !== 'tan');
   };
-
-  // Both maps are drawn in the game's palette and on whole pixels, so they stay sharp.
-  const inks = (colours) => Object.fromEntries(Object.entries(colours).map(([name, hex]) => [name, View.css(hex)]));
-  const INK = inks({
-    out: 0x050503, white: 0xffffff, green: 0x9ccc50, idle: 0x668240, tan: 0xf0d4a0, lead: 0xffe040,
-    log: 0xe0a05a, house: 0xa05830, alarm: 0xff1c14,
-  });
-  const GROUND = [0x2c3820, 0x6c5238, 0x3c6896, 0x8a6c48, 0x7a6844, 0x585448].map(View.css);
-  // Scenery is kept dim, so that the men stand out against it.
-  const PROPS = inks(Object.fromEntries(Kinds.where((s) => s.ink !== undefined).map((type) => [type, Kinds.SCENERY[type].ink])));
-
-  // Draws the battlefield on `g`, as `fit` lays it.
-  function drawMap(g) {
-    const { x0, z0, w: wide, d: deep, s, left: inset, top: down } = fit(g.canvas);
-    const box = (x, y, w, h, colour) => {
-      g.fillStyle = colour;
-      g.fillRect(x, y, w, h);
-    };
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    box(0, 0, g.canvas.width, g.canvas.height, INK.out);
-    g.setTransform(1, 0, 0, 1, inset - x0 * s, down - z0 * s);
-    const edged = (x, y, w, h, colour, ringed) => {
-      if (ringed) box(x - 2, y - 2, w + 4, h + 4, INK.white);
-      box(x - 1, y - 1, w + 2, h + 2, INK.out);
-      box(x, y, w, h, colour);
-    };
-    const at = (thing) => [Math.round(thing.x * s), Math.round(thing.z * s)];
-    const lawn = settingOf(state.theme).grass, grass = lawn !== undefined && View.css(lawn);
-    for (let z = z0; z < z0 + deep; z++) {
-      for (let x = x0; x < x0 + wide; x++) {
-        const i = z * Sim.W + x, prop = state.props[i], ground = state.terrain[i];
-        // Anything else standing is a building.
-        box(x * s, z * s, s, s, prop ? PROPS[prop] || INK.house : grass && !ground ? grass : GROUND[ground]);
-      }
-    }
-    for (const log of state.logs) {
-      const [x, y] = at(log);
-      box(x - s / 2, y - s / 2, s, s, INK.log);
-    }
-    // Vehicles are bigger blocks, hollow while nobody is in them.
-    for (const v of state.vehicles) {
-      const [x, y] = at(v);
-      edged(x - 2 * s, y - 1.5 * s, 4 * s, 3 * s, v.team === 'tan' ? INK.tan : v.team ? INK.green : INK.idle, picked.has(v.id));
-      if (!v.team) box(x - s, y - s / 2, 2 * s, s, INK.out);
-    }
-    const leader = Sim.leaderOf(state);
-    for (const u of state.units) {
-      if (!u.alive || u.aboard || u === leader) continue;
-      const [x, y] = at(u);
-      edged(x - s, y - s, 2 * s, 2 * s, u.team === 'green' ? INK.green : INK.tan, picked.has(u.id));
-    }
-    for (const m of Missions.markers(state)) {
-      const goal = m.type === 'flag' ? m : state.units.find((u) => u.id === m.unit);
-      if (!goal || goal.alive === false) continue;
-      const [x, y] = at(goal), colour = m.team === 'tan' ? INK.tan : m.type === 'arrow' ? INK.lead : INK.green;
-      edged(x, y - 6 * s, 2, 6 * s, INK.white);
-      edged(x + 2, y - 6 * s, 4 * s, 3 * s, colour);
-    }
-    // The leader is a diamond, drawn after the rest so that they never hide him.
-    const lead = leaderRide() || (leader.alive && leader);
-    if (lead) {
-      const [x, y] = at(lead), r = s + 3;
-      const diamond = (size, colour) => {
-        for (let n = -size; n <= size; n++) box(x - size + Math.abs(n), y + n, 2 * (size - Math.abs(n)) + 1, 1, colour);
-      };
-      diamond(r + 2, INK.out);
-      diamond(r, INK.lead);
-    }
-    // Red corners round men who are being hit, blinking while the battle runs.
-    if (mode !== 'play' || Math.floor(state.time * 3) % 2 === 0) {
-      for (const alarm of alarms) {
-        const [x, y] = at(alarm), r = 4 * s, arm = 2 * s + 1;
-        for (const dx of [-1, 1]) {
-          for (const dy of [-1, 1]) {
-            const cx = x + dx * r, cy = y + dy * r;
-            const flat = [cx - (dx > 0 ? arm : 0), cy - (dy > 0 ? 2 : 0), arm, 2];
-            const tall = [cx - (dx > 0 ? 2 : 0), cy - (dy > 0 ? arm : 0), 2, arm];
-            for (const [left, top, w, h] of [flat, tall]) box(left - 1, top - 1, w + 2, h + 2, INK.out);
-            box(...flat, INK.alarm);
-            box(...tall, INK.alarm);
-          }
-        }
-      }
-    }
-    // The part in view: a white frame with a dark edge inside and out.
-    const { width, depth } = view.extent();
-    const [left, top] = at({ x: view.focus.x - width / 2, z: view.focus.z - depth / 2 });
-    const w = Math.round(width * s), h = Math.round(depth * s);
-    const frame = (inset, thick, colour) => {
-      const x = left + inset, y = top + inset, across = w - 2 * inset, down = h - 2 * inset;
-      box(x, y, across, thick, colour);
-      box(x, y + down - thick, across, thick, colour);
-      box(x, y, thick, down, colour);
-      box(x + across - thick, y, thick, down, colour);
-    };
-    frame(-1, 1, INK.out);
-    frame(0, 2, INK.white);
-    frame(2, 1, INK.out);
-  }
-
-  const drawMinimap = () => drawMap(mini);
-  const big = $('bigMapCanvas').getContext('2d');
-
-  // Notes where green men and vehicles have just lost health.
-  function watchForHits() {
-    for (const thing of [...state.units, ...state.vehicles]) {
-      if (thing.team !== 'green') continue;
-      if (thing.hp < health.get(thing.id)) {
-        const alarm = { x: thing.x, z: thing.z, until: state.time + 3 };
-        const near = alarms.find((a) => Math.hypot(a.x - alarm.x, a.z - alarm.z) < 8);
-        if (near) Object.assign(near, alarm);
-        else alarms.push(alarm);
-      }
-      health.set(thing.id, thing.hp);
-    }
-    alarms = alarms.filter((a) => a.until > state.time);
-  }
-
-  // The big map is drawn a whole number of screen pixels to each of its own.
-  function showBigMap(open) {
-    const box = $('bigMap'), map = big.canvas;
-    box.hidden = !open;
-    if (!open) return;
-    const ratio = window.devicePixelRatio || 1;
-    const k = Math.max(1, Math.floor(Math.min(((window.innerWidth - 150) * ratio) / map.width, ((window.innerHeight - 8) * ratio) / map.height)));
-    map.style.width = `${(map.width * k) / ratio}px`;
-    map.style.height = `${(map.height * k) / ratio}px`;
-    $('bigAttack').classList.toggle('on', armed);
-    drawMap(big);
-  }
 
   function updateHud() {
     const leader = Sim.leaderOf(state);
@@ -1214,8 +857,8 @@
       }));
     }
     // Held sideways it goes at the right of the bottom bar.
-    const home = $(sideways.matches ? 'kinds' : 'radioBay');
-    if (objective.parentElement !== home) home[sideways.matches ? 'append' : 'prepend'](objective);
+    const home = $(maps.sideways.matches ? 'kinds' : 'radioBay');
+    if (objective.parentElement !== home) home[maps.sideways.matches ? 'append' : 'prepend'](objective);
   }
 
   // What is left to draw goes behind a progress bar: drawn while playing, it makes
@@ -1316,11 +959,11 @@
     hudClock -= dt;
     if (hudClock <= 0) {
       hudClock = 0.1;
-      watchForHits();
+      maps.watch();
       updateHud();
-      drawMinimap();
+      maps.draw();
       // Turned upright, or with the battle over, the big map goes away.
-      if (!$('bigMap').hidden) showBigMap(sideways.matches && !state.over);
+      if (!$('bigMap').hidden) maps.showBig(maps.sideways.matches && !state.over);
     }
     requestAnimationFrame(frame);
   }
@@ -1333,7 +976,7 @@
     logo.height = baked.height;
     logo.getContext('2d').drawImage(baked, 0, 0);
   }
-  showFirstIntro();
+  intro.showFirst();
   showLogo();
   load();
   setMode('help');
