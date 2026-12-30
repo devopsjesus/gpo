@@ -43,7 +43,29 @@
   // The trapped men's calls, spoken: the owner's recording (voices.js), a
   // different take each time.
   const WORDS = { stuck: "We're stuck in the watering can!", lean: 'Find something to lean against it!' };
-  const radio = window.AudioContext ? new AudioContext() : null;
+  // A phone that is locked, or left for another app, can come back silent while
+  // still saying that it plays. So every sound, the game's own too, is noted as
+  // it is made, and is stopped and started again at the next touch.
+  const sounding = [], Native = window.AudioContext;
+  if (Native) {
+    window.AudioContext = class extends Native {
+      constructor(...options) {
+        super(...options);
+        sounding.push(this);
+      }
+    };
+  }
+  let left = false;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) left = true; });
+  // A phone also plays no sound until it is touched.
+  function wake() {
+    for (const context of sounding) {
+      if (left) context.suspend();
+      if (left || context.state !== 'running') context.resume();
+    }
+    left = false;
+  }
+  const radio = window.AudioContext ? new window.AudioContext() : null;
   const takes = { stuck: [], lean: [] }, turns = { stuck: 0, lean: 0 }, talking = [];
   let quiet = 0; // when the radio has finished
   for (const [line, spoken] of radio ? Object.entries(window.Voices) : []) {
@@ -123,7 +145,6 @@
     held = null;
     climbed = 0;
     Fog.reset();
-    Fog.stands(window.Mission1.TALL);
     const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
     // The sandbox guards and the men at the can walk no beat: they stay where
     // they are until they see one of ours.
@@ -222,8 +243,6 @@
       answer(window.game.state, e);
       hear(e);
     };
-    // A phone plays no sound until it is touched.
-    const wake = () => radio?.resume();
     window.addEventListener('pointerup', wake);
     window.addEventListener('touchend', wake);
     window.addEventListener('pointerdown', (e) => {

@@ -14,25 +14,6 @@
   });
   const at = (x, z) => Math.min(ROWS - 1, Math.max(0, Math.floor(z / CELL))) * COLS + Math.min(COLS - 1, Math.max(0, Math.floor(x / CELL)));
 
-  // A thing that stands up is drawn over the ground to its north, so once any of
-  // its foot is seen, all of it is: [x, z, wide, deep, high] each.
-  let tall = [];
-  function lookUp([x, z, wide, deep, high]) {
-    const cols = [Math.max(0, Math.floor((x - wide / 2) / CELL)), Math.min(COLS - 1, Math.floor((x + wide / 2) / CELL))];
-    const rows = (from, to) => [Math.max(0, Math.floor(from / CELL)), Math.min(ROWS - 1, Math.floor(to / CELL))];
-    const any = ([r0, r1]) => {
-      for (let r = r0; r <= r1; r++) {
-        for (let c = cols[0]; c <= cols[1]; c++) if (visible[r * COLS + c]) return true;
-      }
-      return false;
-    };
-    if (!any(rows(z - deep / 2, z + deep / 2 + 1))) return;
-    const [r0, r1] = rows(z - deep / 2 - high * 1.2, z + deep / 2 + 2);
-    for (let r = r0; r <= r1; r++) {
-      for (let c = cols[0]; c <= cols[1]; c++) visible[r * COLS + c] = explored[r * COLS + c] = 1;
-    }
-  }
-
   function look(state) {
     visible.fill(0);
     for (const u of state.units) {
@@ -45,7 +26,6 @@
         }
       }
     }
-    tall.forEach(lookUp);
   }
 
   let layer = null, stipple = null;
@@ -138,7 +118,6 @@
 
   window.Fog = {
     look, cover, coverMap, hide, reset,
-    stands: (things) => { tall = things; },
     seen: (x, z) => !!explored[at(x, z)],
     sees: (x, z) => !!visible[at(x, z)],
   };

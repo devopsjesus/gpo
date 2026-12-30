@@ -168,8 +168,5 @@
     window.Yard.layout = () => YARD;
   }
 
-  // The things that stand up, as [x, z, wide, deep, high], for the fog.
-  const TALL = THINGS.filter(([kind]) => SOLID[kind]).map(([kind, x, z]) => [x, z, ...SOLID[kind]]);
-
-  window.Mission1 = { level, install, stuck, CAN, FORK, TAN, AMBUSH, TALL };
+  window.Mission1 = { level, install, stuck, CAN, FORK, TAN, AMBUSH };
 })();
