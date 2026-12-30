@@ -14,15 +14,16 @@
   });
   const at = (x, z) => Math.min(ROWS - 1, Math.max(0, Math.floor(z / CELL))) * COLS + Math.min(COLS - 1, Math.max(0, Math.floor(x / CELL)));
 
-  function look(state) {
+  // `also` are other places seen just now: [{ x, z, sight }].
+  function look(state, also = []) {
     visible.fill(0);
-    for (const u of state.units) {
-      if (!u.alive || u.team !== 'green' || u.order === 'held') continue;
-      const reach = Math.ceil((SIGHT + 1) / CELL), cx = Math.floor(u.x / CELL), cz = Math.floor(u.z / CELL);
+    const eyes = state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held').map((u) => ({ x: u.x, z: u.z, sight: SIGHT }));
+    for (const u of [...eyes, ...also]) {
+      const reach = Math.ceil((u.sight + 1) / CELL), cx = Math.floor(u.x / CELL), cz = Math.floor(u.z / CELL);
       for (let r = Math.max(0, cz - reach); r <= Math.min(ROWS - 1, cz + reach); r++) {
         for (let c = Math.max(0, cx - reach); c <= Math.min(COLS - 1, cx + reach); c++) {
           const i = r * COLS + c;
-          if (Math.hypot((c + 0.5) * CELL - u.x, (r + 0.5) * CELL - u.z) + ragged[i] <= SIGHT) visible[i] = explored[i] = 1;
+          if (Math.hypot((c + 0.5) * CELL - u.x, (r + 0.5) * CELL - u.z) + ragged[i] <= u.sight) visible[i] = explored[i] = 1;
         }
       }
     }

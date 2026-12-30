@@ -151,6 +151,7 @@
   // `b`, where they turn a right angle toward `way` and run TINE further to their
   // points, so that it can hook over a rim.
   const TINE = 3;
+  window.Study.TINE = TINE;
   function fork(a, b, way) {
     const WOOD = 0x6e4a26, GRAIN = 0x8a6236, STEEL = 0x646c68, SHINE = 0x98a29c, BRASS = 0x8a7430, GRIP = 0x7a2418, STITCH = 0x9a4030;
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), long = dir.length();

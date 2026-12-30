@@ -11,12 +11,15 @@
   // The study's things are dressing on the yard, which a painted map goes without.
   const create = Sim.createState;
   Sim.createState = (...args) => Object.assign(create(...args), { painted: false });
-  // What carries the fork is put in its place after every step.
+  // What carries the fork, and whoever is climbing it, is put in place after
+  // every step, and the winners cheer.
   const stepBattle = Sim.step;
   Sim.step = (state, dt) => {
     if (reading) return; // the notebook is open
     stepBattle(state, dt);
-    if (bearers.length) bear(state, dt);
+    if (state.over === 'win') cheer(state, dt);
+    else if (bearers.length) bear(state, dt);
+    if (climbers.length && !state.over) climb(state, dt);
   };
   window.Missions.setup = () => {};
   // The fallen are dimmed far more than the game does, or a man lying dead reads
@@ -39,7 +42,7 @@
   const green = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
 
   // What has happened: 'stuck', 'fetching' the fork, 'carrying' it, or 'out'.
-  let battle = null, step = 'stuck', heard = false, climbed = 0, next = 0, trapped = [];
+  let battle = null, step = 'stuck', heard = false, trapped = [];
   let pests = [], ambushed = false, canCover = null, reading = false;
   // The squad's wedge: each man's place as [behind, to the side] of the leader.
   // Most go ahead of him, so that he is not the first the tan see.
@@ -152,40 +155,149 @@
   }
 
   // ---------- the boy's notebook ----------
-  // The mission as he wrote it down, over the battle, which waits until it is
-  // shut.
+  // The mission as he wrote it down, and how it came out, over the battle, which
+  // waits until it is shut.
   const NOTE = {
     title: 'Day 1: The Sandbox',
     body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', 'NOTE: Look for missing men. I *KNOW* I left more somewhere by the fence!'],
     aside: '*his* *fault!*',
     doodle: 'kite',
   };
-  function notebook() {
+  const DONE = {
+    title: 'Day 1: I got it back!',
+    body: ['*GOT* *MY* *KITE!!* Well, most of it.', 'His tan guys ran off into the flower bed.', 'Tomorrow we go after them. *ALL* of us!'],
+    aside: '*ha* *ha!*',
+  };
+  // `buttons` are [label, what it does once the page is shut].
+  function notebook(entry = NOTE, buttons = [['Let\u2019s go!']]) {
     let page = document.getElementById('notebook');
     if (!page) {
       page = document.createElement('div');
       page.id = 'notebook';
       page.style.cssText = 'position:fixed;inset:0;z-index:100;background:#141a0e;display:flex;flex-direction:column;'
         + 'align-items:center;justify-content:center;gap:8px';
-      const go = document.createElement('button');
-      go.textContent = 'Let\u2019s go!';
-      go.style.cssText = 'min-width:200px;min-height:40px';
-      page.append(document.createElement('canvas'), go);
-      page.addEventListener('click', () => {
-        page.style.display = 'none';
-        reading = false;
-      });
+      page.append(document.createElement('canvas'), document.createElement('div'));
       document.body.append(page);
     }
+    const shut = (then) => {
+      page.style.display = 'none';
+      reading = false;
+      then?.();
+    };
+    // The briefing shuts at a touch anywhere; the end of the day wants a choice.
+    page.onclick = entry === NOTE ? () => shut() : null;
+    page.lastChild.replaceChildren(...buttons.map(([label, then]) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.style.cssText = 'min-width:150px;min-height:40px;margin:0 4px';
+      button.onclick = () => shut(then);
+      return button;
+    }));
     page.style.display = 'flex';
     reading = true;
-    window.Scrawl.page(page.firstChild, Math.min(640, window.innerWidth - 16), Math.min(560, window.innerHeight - 64), 4, NOTE);
+    window.Scrawl.page(page.firstChild, Math.min(640, window.innerWidth - 16), Math.min(560, window.innerHeight - 64), 4, entry);
+  }
+
+  // ---------- climbing out ----------
+  // Up a tine from the muck, over the bend on the rim and down the handle, one
+  // man after another. Points are [x, height, z]; a man that high is drawn where
+  // a man on the ground further north would be.
+  const COT = Math.cos(0.9) / Math.sin(0.9), CLIMB = 4.5; // tiles a second
+  const ON = 0.35; // above the middle of what he walks on
+  let climbers = [];
+
+  function wayOut(unit) {
+    const on = (p) => [p[0] + LEAN.at.x, p[1] + ON, p[2] + LEAN.at.z];
+    const heel = on(LEAN.b), foot = on(LEAN.a), muck = window.Study.MUCK;
+    const tip = heel.map((v, k) => v + LEAN.way[k] * window.Study.TINE);
+    return [[unit.x, muck, unit.z + muck * COT], tip, heel, foot, [foot[0] + 1.2, 0, foot[2] + 0.4]];
+  }
+
+  function climb(state, dt) {
+    for (const c of climbers) {
+      if (state.time < c.start) continue;
+      c.done += CLIMB * dt;
+      let left = c.done, k = 1;
+      const length = (n) => Math.hypot(...c.path[n].map((v, i) => v - c.path[n - 1][i]));
+      while (k < c.path.length && left > length(k)) left -= length(k++);
+      if (k === c.path.length) {
+        c.landed = true;
+        Object.assign(c.unit, { order: 'follow', path: [], moving: false, depth: undefined });
+        Sim.command(state, 'follow', null, [c.unit.id]);
+        if (climbers.every((other) => other.landed)) tell('out', ' Three riflemen join you.');
+        continue;
+      }
+      const a = c.path[k - 1], b = c.path[k], [x, y, z] = a.map((v, i) => v + ((b[i] - v) * left) / length(k));
+      // Drawn over the can and the fork until he is off them.
+      Object.assign(c.unit, {
+        x, z: z - y * COT, moving: true, facing: Math.atan2(b[0] - a[0], b[2] - a[2]),
+        depth: k < c.path.length - 1 ? Math.round((CAN.z + 3) * PPT * SIN) : undefined,
+      });
+    }
+    climbers = climbers.filter((c) => !c.landed);
+  }
+
+  // ---------- the kite ----------
+  // Won by the leader reaching either half of it, once the men guarding it are
+  // down.
+  const KITE = [{ x: 74.5, z: 23 }, { x: 74, z: 17.5 }];
+  const onKite = (spot) => near(spot, KITE[0], 3) || (Math.abs(spot.x - 74) < 6 && spot.z > 9 && spot.z < 17.5);
+  let guards = [], cleared = false, won = 0, read = false;
+  const guarded = () => guards.some((u) => u.alive);
+  function goal(state) {
+    const leader = Sim.leaderOf(state);
+    if (guarded()) return;
+    if (!cleared) {
+      cleared = true;
+      tell('kite');
+    }
+    if (KITE.some((k) => near(leader, k, 4))) Object.assign(state, { over: 'win', verdict: 'You got your kite back!' });
+  }
+
+  // ---------- winning ----------
+  // Our men throw up their arms, in turns, facing us, and nobody else moves.
+  function cheer(state, dt) {
+    state.time += dt;
+    let k = 0;
+    for (const u of state.units) {
+      if (!u.alive) continue;
+      Object.assign(u, { moving: false, path: [] });
+      if (u.team === 'green' && u.order !== 'held') {
+        Object.assign(u, { hoist: Math.floor(state.time * 2.5 + k++ * 0.7) % 2 === 0, facing: 0, posture: null, depth: undefined });
+      }
+    }
+  }
+
+  // A bugle call of our own, as a 22 kHz sample. Returns its length in seconds.
+  function fanfare() {
+    const RATE = 22050, notes = [[392, 0.13], [523, 0.13], [659, 0.13], [784, 0.26], [659, 0.13], [784, 0.75]];
+    const total = notes.reduce((n, [, long]) => n + long + 0.02, 0);
+    if (!radio || document.getElementById('mute').textContent === 'Sound off') return total;
+    const buffer = radio.createBuffer(1, Math.ceil(total * RATE), RATE), data = buffer.getChannelData(0);
+    let from = 0;
+    for (const [pitch, long] of notes) {
+      const n = Math.floor(long * RATE);
+      for (let i = 0; i < n; i++) {
+        const t = i / RATE, fade = Math.min(1, t / 0.012, (long - t) / 0.06);
+        const phase = 2 * Math.PI * pitch * t + (long > 0.5 ? 1.5 * Math.sin(2 * Math.PI * 5.5 * t) : 0);
+        let v = 0;
+        for (let h = 1; h <= 6; h++) v += Math.sin(phase * h) / h;
+        data[from + i] = v * 0.17 * fade;
+      }
+      from += n + Math.floor(0.02 * RATE);
+    }
+    const source = radio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(radio.destination);
+    source.start();
+    talking.push(source);
+    return total;
   }
 
   // What to do next, told on the goal line.
   function clue() {
     if (step === 'carrying') return 'Tap the can';
-    if (step === 'out') return 'Get your kite';
+    if (step === 'out') return guarded() ? 'Get your kite' : 'Grab your kite';
     return heard ? 'Find a ladder' : 'Find missing men';
   }
   const status = window.Missions.status;
@@ -198,9 +310,13 @@
     while (log.children.length > 5) log.firstChild.remove();
   }
 
-  // The trapped men's calls, spoken: the owner's recording (voices.js), a
-  // different take each time.
-  const WORDS = { stuck: "We're stuck in the watering can!", lean: 'Find something to lean against it!' };
+  // What is said on the radio: the owner's recordings (voices.js), a different
+  // take each time. A line with none yet is only written.
+  const WORDS = {
+    stuck: "We're stuck in the watering can!", lean: 'Find something to lean against it!',
+    grab: 'Grab that garden fork!', got: 'Got the fork!', climb: 'Climb, boys!', out: "We're out! Thanks!",
+    look: 'Look out! Tan in the dog house!', kite: 'Now grab that kite!', won: 'We got the kite back!',
+  };
   // A phone that is locked, or left for another app, can come back silent while
   // still saying that it plays. So every sound, the game's own too, is noted as
   // it is made, and is stopped and started again at the next touch.
@@ -224,23 +340,23 @@
     left = false;
   }
   const radio = window.AudioContext ? new window.AudioContext() : null;
-  const takes = { stuck: [], lean: [] }, turns = { stuck: 0, lean: 0 }, talking = [];
+  const takes = {}, turns = {}, talking = [];
   let quiet = 0; // when the radio has finished
   for (const [line, spoken] of radio ? Object.entries(window.Voices) : []) {
+    takes[line] = [];
     spoken.forEach((data, n) => {
       const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
       radio.decodeAudioData(bytes.buffer, (buffer) => { takes[line][n] = buffer; });
     });
   }
 
-  // Puts `lines` on the radio, unless it is still talking.
-  function call(...lines) {
-    if (performance.now() < quiet) return false;
-    say(`"${lines.map((line) => WORDS[line]).join(' ')}"`);
-    if (!radio || document.getElementById('mute').textContent === 'Sound off') return true;
-    let at = 0;
+  // Speaks `lines`, after whatever the radio is saying now.
+  function voice(lines) {
+    if (!radio || document.getElementById('mute').textContent === 'Sound off') return;
+    let at = Math.max(0, (quiet - performance.now()) / 1000);
     for (const line of lines) {
-      const buffer = takes[line][turns[line]++ % 3];
+      turns[line] = (turns[line] || 0) + 1;
+      const buffer = takes[line]?.[turns[line] % takes[line].length];
       if (!buffer) continue;
       const source = radio.createBufferSource();
       source.buffer = buffer;
@@ -250,6 +366,18 @@
       at += buffer.duration + 0.15;
     }
     quiet = performance.now() + at * 1000;
+  }
+
+  function tell(line, after = '') {
+    say(`"${WORDS[line]}"${after}`);
+    voice([line]);
+  }
+
+  // The same, for a call that can wait: not while the radio is talking.
+  function call(...lines) {
+    if (performance.now() < quiet) return false;
+    say(`"${lines.map((line) => WORDS[line]).join(' ')}"`);
+    voice(lines);
     return true;
   }
 
@@ -280,7 +408,7 @@
       Object.assign(unit, { order: 'hunt', raider: true, facing: 0, goal: { x: AMBUSH.door.x, z: AMBUSH.door.z + 6 } });
       view.addUnit(unit);
     }
-    say('"Look out! Tan in the dog house!"');
+    tell('look');
   }
 
   function reset(state, view) {
@@ -288,13 +416,18 @@
     step = 'stuck';
     heard = false;
     ambushed = false;
-    climbed = 0;
     bearers = [];
+    climbers = [];
+    cleared = false;
+    won = 0;
+    read = false;
     Fog.reset();
     state.ranks = WEDGE;
+    state.goal = goal;
     canCover = window.Mission1.canFront();
     state.seeOver = window.Mission1.seeOver();
     const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
+    guards = posted(TAN.kite);
     // The sandbox guards and the men at the can walk no beat: they stay where
     // they are until they see one of ours.
     for (const unit of posted([...TAN.sandbox, ...TAN.harass])) unit.rest = 1e9;
@@ -328,7 +461,8 @@
   }
 
   function fog(state, view) {
-    Fog.look(state);
+    // While they climb, the whole can is in view, tall as it is.
+    Fog.look(state, climbers.length ? [{ x: CAN.x, z: CAN.z - 3, sight: 7 }] : []);
     Fog.hide(state, view);
     Fog.coverMap(document.getElementById('minimap'), state, view);
     if (!document.getElementById('bigMap').hidden) Fog.coverMap(document.getElementById('bigMapCanvas'), state, view);
@@ -341,7 +475,21 @@
     fog(state, view);
     const load = forkPictures();
     window.Covers = [canCover, ...load];
-    if (window.game.mode !== 'play' || state.over) return;
+    document.getElementById('result').style.display = state.over === 'win' ? 'none' : '';
+    if (window.game.mode !== 'play') return;
+    if (state.over === 'win') {
+      // The bugle, the cheering, and then the end of the day in the notebook.
+      if (!won) {
+        won = performance.now();
+        talking.splice(0).forEach((source) => source.stop());
+        quiet = performance.now() + fanfare() * 1000;
+        tell('won');
+      } else if (!read && performance.now() - won > 4500) {
+        read = true;
+        notebook(DONE, [['Play again', () => document.getElementById('again').click()], ['Look around']]);
+      }
+    }
+    if (state.over) return;
     const leader = Sim.leaderOf(state);
     pester(state, leader);
     ambush(state, view);
@@ -350,18 +498,13 @@
     } else if (step === 'fetching' && near(leader, byFork, 3)) {
       step = 'carrying';
       takeUp(state);
-      say('Got the fork! Now tap the watering can.');
+      tell('got', ' Now tap the watering can.');
     } else if (step === 'carrying' && near(leader, byCan, 2.5)) {
       step = 'out';
       setDown(state);
-      say('Fork is up against the can. Climb, boys!');
-      next = state.time + 1.2;
-    } else if (step === 'out' && climbed < trapped.length && state.time >= next) {
-      const unit = trapped[climbed++];
-      next = state.time + 0.9;
-      Object.assign(unit, { x: byCan.x + 0.6, z: CAN.z - 1 + climbed * 1.4, order: 'follow', path: [] });
-      Sim.command(state, 'follow', null, [unit.id]);
-      if (climbed === trapped.length) say('"We\'re out! Thanks!" Three riflemen join you.');
+      say('The fork is up against the can.');
+      tell('climb');
+      climbers = trapped.map((unit, k) => ({ unit, path: wayOut(unit), done: 0, start: state.time + 1 + k * 1.1 }));
     }
   }
 
@@ -373,11 +516,13 @@
     // Nobody can think of the fork until the men in the can have called.
     if (heard && (step === 'stuck' || step === 'fetching') && onFork(spot)) {
       step = 'fetching';
-      say('Grab that garden fork!');
+      tell('grab');
       march(state, byFork);
     } else if (Math.abs(spot.x - can.x) < 4.5 && spot.z > can.z - 8.5 && spot.z < can.z + 3.5) {
       if (step === 'carrying') march(state, byCan);
       else if (step === 'stuck') call('lean');
+    } else if (step !== 'carrying' && onKite(spot)) {
+      march(state, { x: KITE[0].x, z: KITE[0].z + 1.5 });
     }
   }
 
@@ -400,7 +545,7 @@
     document.getElementById('start').click();
     const again = document.createElement('button');
     again.textContent = 'Notebook';
-    again.onclick = notebook;
+    again.onclick = () => notebook();
     document.getElementById('menu').append(' ', again);
     requestAnimationFrame(tick);
   });

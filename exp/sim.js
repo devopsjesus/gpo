@@ -1697,6 +1697,7 @@
     state.rockets = state.rockets.filter((r) => r.t < r.total);
     const leader = leaderOf(state);
     if (!leader || !leader.alive) state.over = 'lose';
+    else if (state.goal) state.goal(state);
     else if (state.mission) root.Missions.step(state, dt);
     else if (state.hadEnemies && !state.units.some((u) => u.alive && u.team === 'tan')) clearedOut(state);
   }
