@@ -38,9 +38,11 @@
     const saved = localStorage.getItem(PLACE_KEY);
     if (Kinds.SETTINGS[saved]) place = saved;
   } catch (e) { /* storage may be unavailable for local files */ }
-  const newLevel = () => Sim.generate(undefined, place === 'field' ? undefined : place);
+  const newLevel = (seed) => Sim.generate(seed, place === 'field' ? undefined : place);
+  // `?map=123` in the address shows that battlefield again.
+  const askedMap = Number(new URLSearchParams(location.search).get('map')) || undefined;
 
-  let level = newLevel(), state, mode = 'help', tool = 'friend', armed = false, follow = true;
+  let level = newLevel(askedMap), state, mode = 'help', tool = 'friend', armed = false, follow = true;
   let painting = false, lastPainted = -1, muted = false, audio = null, turned = false;
   let laying = false; // choosing where to lay a bridge section
   let mission = Missions.LIST[0];
@@ -59,12 +61,12 @@
   let frozen = false; // paused to give orders
   let lastPick = { id: null, time: 0 }; // to tell a double click
   let lastMove = null; // where the ground was last tapped, to tell a double tap
-  const DRAG = 8; // pixels the pointer moves before a press is a box
+  const DRAG = 8; // pixels the mouse moves before a press is a drag
   const WOBBLE = 12; // the same for a finger, which is less steady
   const SNAP = 16; // CSS pixels a finger may miss a man by and still mean him
   const SPREAD = 1.4; // how much two fingers part or close for one zoom step
   const DOUBLE = 400; // milliseconds between the clicks of a double click
-  const HOLD = 350; // milliseconds a finger rests before dragging draws a box
+  const HOLD = 350; // milliseconds a finger or button rests before dragging draws a box
   const NAMES = Object.fromEntries(Object.entries(Kinds.UNITS).map(([kind, { name }]) => [kind, name]));
   const BOUNCES = 'Bullets bounce off armour. Use a bazooka, mortar, grenade or tank.';
   // What the build mode's vehicle tool puts down, in turn.
@@ -299,14 +301,9 @@
     return announce();
   }
 
-  // The end of a left press: a drag boxes men in, a click acts on what is under it.
-  function release(e) {
-    const from = press, to = { x: e.clientX, y: e.clientY };
-    press = null;
-    view.showBox(null);
-    view.showHold(null);
-    if (mode !== 'play' || state.over) return undefined;
-    if (dragged(from, to)) return boxIn(from, to, from.shift);
+  // A click or tap in battle that went nowhere: acts on what is under it.
+  function tap(from, e) {
+    const to = { x: e.clientX, y: e.clientY };
     if (from.shift) {
       const own = view.unitAt(to.x, to.y, 'green');
       if (!own) return undefined;
@@ -324,7 +321,7 @@
     view.showSelection([]);
   }
 
-  // A finger has no right click: tapping a picked man again lets them all go.
+  // Clicking or tapping a picked man again lets them all go.
   function tapAgain() {
     deselect();
     sound('order');
@@ -405,7 +402,7 @@
       if (soldier.order === 'held') return move(p, e);
       const twice = lastPick.id === own && e.timeStamp - lastPick.time < DOUBLE;
       lastPick = { id: own, time: e.timeStamp };
-      if (e.pointerType === 'touch' && !twice && picked.has(own)) return tapAgain();
+      if (!twice && picked.has(own)) return tapAgain();
       picked.clear();
       for (const id of twice ? allOf(soldier.kind) : [own]) picked.add(id);
       return announce();
@@ -414,7 +411,7 @@
     if (ride && ride.team !== 'tan') {
       if (climbIn(ride)) return undefined;
       if (!ride.crew.length) return say('There is no room in it for him.');
-      if (e.pointerType === 'touch' && picked.has(ride.id)) return tapAgain();
+      if (picked.has(ride.id)) return tapAgain();
       picked.clear();
       picked.add(ride.id);
       return announce();
@@ -647,10 +644,10 @@
     }
   }
 
-  // In battle a finger held still shows a ring, and then draws a box as it drags.
-  // When building it paints instead.
+  // In battle a finger or button held still shows a ring, and then draws a box as
+  // it drags. When building it paints instead.
   function noticeHold() {
-    if (!press?.finger || press.held || press.moved) return;
+    if (!press || press.held || press.moved) return;
     if (mode !== 'build' && (mode !== 'play' || state.over)) return;
     if (performance.now() - press.time < HOLD) return;
     press.held = true;
@@ -658,9 +655,9 @@
     sound('clack');
   }
 
-  // A finger moved far enough draws that box or paints, or else takes the ground
-  // with it. Either way it is no longer a tap.
-  function dragFinger(to) {
+  // A finger or button moved far enough draws that box or paints, or else takes
+  // the ground with it. Either way it is no longer a tap.
+  function dragPress(to) {
     noticeHold();
     if (!press.moved && !dragged(press, to)) return;
     view.showHold(null);
@@ -674,13 +671,41 @@
       const last = press.last || press;
       follow = false;
       view.scroll(to.x - last.x, to.y - last.y);
+      canvas.classList.add('panning');
     }
     Object.assign(press, { moved: true, last: to });
-    hover = null;
+    // The game's own sight stays on the mouse, except while the ground is moved.
+    if (press.finger || !press.held) hover = null;
     view.showCursor(cursor);
   }
 
-  // A finger does nothing until it lifts, in case it drags or a second one joins it.
+  // A press does nothing until it lifts, in case it drags.
+  function startPress(e, finger) {
+    const p = view.pick(e.clientX, e.clientY), shift = !finger && e.shiftKey;
+    // With Shift a drag boxes or paints at once.
+    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger, shift, held: shift, time: performance.now() };
+  }
+
+  function lift(e) {
+    const at = { x: e.clientX, y: e.clientY };
+    dragPress(at); // a quick flick may lift before it is seen to move
+    painting = false;
+    const from = press;
+    dropPress();
+    if (mode === 'build') {
+      if (!from.moved) {
+        startPainting(from.p);
+        painting = false;
+      }
+    } else if (mode !== 'play' || state.over) return;
+    else if (from.moved) {
+      if (from.held) boxIn(from, at, from.shift);
+    } else if (armed || laying) {
+      if (from.p) deliver(from, from.p);
+    } else tap(from, e); // held and let go again, it is still a tap
+  }
+
+  // A second finger may join the first, to look around.
   function fingerDown(e) {
     if (e.isPrimary) { // the first one down: forget any whose lifting never arrived
       fingers.clear();
@@ -696,8 +721,7 @@
       pinch = { ...between(), finger: true, panning: false };
       return;
     }
-    const p = view.pick(e.clientX, e.clientY);
-    if (mode === 'play' || (mode === 'build' && p)) press = { x: e.clientX, y: e.clientY, p, finger: true, time: performance.now() };
+    startPress(e, true);
   }
 
   function fingerUp(e) {
@@ -708,64 +732,38 @@
       if (!fingers.size) pinch = null;
       return;
     }
-    const at = { x: e.clientX, y: e.clientY };
-    dragFinger(at); // a quick flick may lift before it is seen to move
-    painting = false;
-    const from = press;
-    if (mode === 'build') {
-      dropPress();
-      if (!from.moved) {
-        startPainting(from.p);
-        painting = false;
-      }
-    } else if (mode !== 'play' || state.over) dropPress();
-    else if (from.moved) {
-      dropPress();
-      if (from.held) boxIn(from, at);
-    } else if (armed || laying) {
-      dropPress();
-      if (from.p) deliver(from, from.p);
-    } else release(e); // held and let go again, it is still a tap
+    lift(e);
   }
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerleave', () => { hover = null; });
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') return fingerDown(e);
-    const p = view.pick(e.clientX, e.clientY);
-    if (!p) return;
-    if (mode === 'build') startPainting(p);
-    else if (mode === 'play' && !state.over) {
-      // Control-click is a Mac's other right click.
-      if (e.button === 2 || (e.button === 0 && e.ctrlKey)) letGo();
-      else if (e.button !== 0) return;
-      else if (!deliver({ x: e.clientX, y: e.clientY }, p)) press = { x: e.clientX, y: e.clientY, shift: e.shiftKey };
-    }
+    // Control-click is a Mac's other right click.
+    if (e.button === 2 || (e.button === 0 && e.ctrlKey)) {
+      if (mode === 'play' && !state.over) letGo();
+    } else if (e.button === 0) startPress(e, false);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (pinch) return;
     hover = { x: e.clientX, y: e.clientY };
     const p = view.pick(e.clientX, e.clientY);
-    if (mode === 'build') {
-      view.showCursor(p);
-      if (painting) paint(p);
-    } else view.showCursor(armed || laying ? p : null);
+    view.showCursor(mode === 'build' || armed || laying ? p : null);
   });
   window.addEventListener('pointermove', (e) => {
     const to = { x: e.clientX, y: e.clientY };
-    if (fingers.has(e.pointerId)) {
-      fingers.set(e.pointerId, to);
-      if (press?.finger && (mode === 'play' || mode === 'build')) dragFinger(to);
-    }
-    if (press && !press.finger && dragged(press, to)) view.showBox(press, to);
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, to);
+    else if (press?.finger) return;
+    if (press && (mode === 'play' || mode === 'build')) dragPress(to);
   });
   window.addEventListener('pointerup', (e) => {
     if (fingers.has(e.pointerId)) return fingerUp(e);
     painting = false;
-    if (press && e.button === 0) release(e);
+    if (press && !press.finger && e.button === 0) lift(e);
   });
   const dropPress = () => {
     press = null;
+    canvas.classList.remove('panning');
     view.showBox(null);
     view.showHold(null);
   };
@@ -1010,8 +1008,8 @@
   const kindButtons = [...$('kinds').querySelectorAll('button')];
   for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
-  // With no right click, a second tap on an aiming button calls the order off.
-  $('attack').onclick = () => mode === 'play' && (coarse.matches && armed ? letGo() : arm());
+  // A second press on an aiming button calls the order off.
+  $('attack').onclick = () => mode === 'play' && (armed ? letGo() : arm());
   $('defend').onclick = () => mode === 'play' && order('defend');
   $('out').onclick = () => mode === 'play' && getOut();
   // The pause menu. A phone has no keys for it, nor for what is in it.
