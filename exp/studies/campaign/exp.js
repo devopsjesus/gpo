@@ -35,7 +35,7 @@
     localStorage.setItem('go-play-outside-exp-intro-2-started', '1');
   } catch (e) { /* storage may be blocked: the intro then shows */ }
 
-  const { CAN, FORK, TAN, AMBUSH } = window.Mission1;
+  const { CAN, FORK, TAN, AMBUSH, DOOR } = window.Mission1;
   const fork = { x: FORK.x + 5.5, z: FORK.z + 1 }, can = CAN;
   const byFork = { x: fork.x, z: fork.z + 2.5 }, byCan = { x: CAN.x + 9.5, z: CAN.z + 3 };
   const near = (a, b, far) => Math.hypot(a.x - b.x, a.z - b.z) < far;
@@ -59,9 +59,10 @@
   // heel sits on the rim and they reach down inside, for the men to climb. Each
   // from the end of the grip to the heel, about a spot on the ground.
   const LONG = BEHIND + AHEAD;
-  // Askew, so that the three tines show apart.
+  // Askew, so that the three tines show apart, and pointing toward the can, the
+  // way it will be carried and leaned, so that it never turns end over end.
   const ASKEW = [Math.cos(0.6) * (LONG / 2), Math.sin(0.6) * (LONG / 2)];
-  const LIE = { at: fork, a: [-ASKEW[0], 0.36, ASKEW[1]], b: [ASKEW[0], 0.36, -ASKEW[1]], way: [0, 1, 0] };
+  const LIE = { at: fork, a: [ASKEW[0], 0.36, -ASKEW[1]], b: [-ASKEW[0], 0.36, ASKEW[1]], way: [0, 1, 0] };
   // Whether a spot on the ground is on the lying fork.
   const onFork = (spot) => {
     const dx = spot.x - fork.x, dz = spot.z - fork.z;
@@ -91,7 +92,7 @@
 
   function takeUp(state) {
     const leader = Sim.leaderOf(state);
-    heading = leader.facing;
+    heading = Math.atan2(LIE.b[0] - LIE.a[0], LIE.b[2] - LIE.a[2]);
     was = { x: leader.x, z: leader.z };
     Object.assign(leader, { order: 'defend', path: [] });
     bearers = [leader];
@@ -131,6 +132,29 @@
     });
   }
 
+  // ---------- setting it up ----------
+  // From over their heads onto the rim, in a few frames: the tines go up first
+  // and the grip comes down after.
+  const RAISE = 0.9, FRAMES = 6; // seconds
+  let raise = null;
+
+  function startRaise(state) {
+    const leader = Sim.leaderOf(state);
+    Object.assign(leader, { order: 'defend', path: [] });
+    const along = (d) => [leader.x + Math.sin(heading) * d, RESTS, leader.z + Math.cos(heading) * d];
+    raise = { since: state.time, a: along(-BEHIND), b: along(AHEAD), key: `raise${state.time}` };
+  }
+
+  function raising(state) {
+    const n = Math.min(FRAMES, 1 + Math.floor(((state.time - raise.since) / RAISE) * FRAMES)), t = n / FRAMES;
+    const to = (p) => [p[0] + LEAN.at.x, p[1], p[2] + LEAN.at.z];
+    const mix = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
+    const a = mix(raise.a, to(LEAN.a), t * t), b = mix(raise.b, to(LEAN.b), Math.sqrt(t));
+    const way = mix([0, 1, 0], LEAN.way, t), at = { x: (a[0] + b[0]) / 2, z: (a[2] + b[2]) / 2 };
+    const about = (p) => [p[0] - at.x, p[1], p[2] - at.z];
+    return { sprite: forkSprite(`${raise.key}/${n}`, about(a), about(b), way), at };
+  }
+
   // The fork and its shadow, handed to the game to draw among the men. Lying, it
   // is under them all; carried, just behind those carrying it, so that their
   // raised hands close over it and it hides none of them.
@@ -146,6 +170,9 @@
       sprite = forkSprite(k, along(-BEHIND), along(AHEAD), [0, 1, 0]);
       at = bearers[0];
       behind = Math.min(...bearers.map((u) => Math.round(u.z * PPT * SIN))) - 1;
+    } else if (step === 'raising') {
+      ({ sprite, at } = raising(window.game.state));
+      behind = Math.round((CAN.z + 3) * PPT * SIN); // over the can
     } else if (step === 'out') {
       sprite = forkSprite('lean', LEAN.a, LEAN.b, LEAN.way);
       at = LEAN.at;
@@ -237,13 +264,12 @@
     climbers = climbers.filter((c) => !c.landed);
   }
 
-  // ---------- the kite ----------
-  // Won by the leader reaching either half of it, once the men guarding it are
-  // down.
-  const KITE = [{ x: 74.5, z: 23 }, { x: 74, z: 17.5 }];
-  const onKite = (spot) => near(spot, KITE[0], 3) || (Math.abs(spot.x - 74) < 6 && spot.z > 9 && spot.z < 17.5);
+  // ---------- the den ----------
+  // Won by the leader reaching the dog house's doorway once its guards are down.
+  const onDen = (spot) => Math.abs(spot.x - DOOR.x) < 10 && spot.z > 6 && spot.z < DOOR.z + 2.5;
+  const threshold = { x: DOOR.x, z: DOOR.z - 1.2 };
   let guards = [], cleared = false, won = 0, read = false;
-  const guarded = () => guards.some((u) => u.alive);
+  const guarded = () => !ambushed || guards.some((u) => u.alive);
   function goal(state) {
     const leader = Sim.leaderOf(state);
     if (guarded()) return;
@@ -251,17 +277,26 @@
       cleared = true;
       tell('kite');
     }
-    if (KITE.some((k) => near(leader, k, 4))) Object.assign(state, { over: 'win', verdict: 'You got your kite back!' });
+    if (near(leader, DOOR, 3)) Object.assign(state, { over: 'win', verdict: 'You got your kite back!' });
   }
 
   // ---------- winning ----------
-  // Our men throw up their arms, in turns, facing us, and nobody else moves.
+  // The leader steps into the doorway, and our men throw up their arms, in
+  // turns, facing us; nobody else moves.
   function cheer(state, dt) {
     state.time += dt;
     let k = 0;
     for (const u of state.units) {
       if (!u.alive) continue;
       Object.assign(u, { moving: false, path: [] });
+      if (u.kind === 'leader') {
+        const dx = threshold.x - u.x, dz = threshold.z - u.z, far = Math.hypot(dx, dz);
+        if (far > 0.1) {
+          const step = Math.min(far, 3 * dt);
+          Object.assign(u, { x: u.x + (dx / far) * step, z: u.z + (dz / far) * step, moving: true, facing: Math.atan2(dx, dz), hoist: false });
+          continue;
+        }
+      }
       if (u.team === 'green' && u.order !== 'held') {
         Object.assign(u, { hoist: Math.floor(state.time * 2.5 + k++ * 0.7) % 2 === 0, facing: 0, posture: null, depth: undefined });
       }
@@ -296,8 +331,8 @@
 
   // What to do next, told on the goal line.
   function clue() {
-    if (step === 'carrying') return 'Tap the can';
-    if (step === 'out') return guarded() ? 'Get your kite' : 'Grab your kite';
+    if (step === 'carrying' || step === 'raising') return 'Tap the can';
+    if (step === 'out') return guarded() ? 'Get your kite' : 'Into the den!';
     return heard ? 'Find a ladder' : 'Find missing men';
   }
   const status = window.Missions.status;
@@ -405,8 +440,9 @@
     ambushed = true;
     for (const [x, z] of AMBUSH.men) {
       const unit = Sim.addUnit(state, 'tan', 'rifle', x, z);
-      Object.assign(unit, { order: 'hunt', raider: true, facing: 0, goal: { x: AMBUSH.door.x, z: AMBUSH.door.z + 6 } });
+      Object.assign(unit, { order: 'hunt', raider: true, facing: 0, spooked: 1e9, goal: { x: AMBUSH.door.x, z: AMBUSH.door.z + 6 } });
       view.addUnit(unit);
+      guards.push(unit);
     }
     tell('look');
   }
@@ -427,7 +463,7 @@
     canCover = window.Mission1.canFront();
     state.seeOver = window.Mission1.seeOver();
     const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
-    guards = posted(TAN.kite);
+    guards = posted(TAN.den);
     // The sandbox guards and the men at the can walk no beat: they stay where
     // they are until they see one of ours.
     for (const unit of posted([...TAN.sandbox, ...TAN.harass])) unit.rest = 1e9;
@@ -464,8 +500,6 @@
     // While they climb, the whole can is in view, tall as it is.
     Fog.look(state, climbers.length ? [{ x: CAN.x, z: CAN.z - 3, sight: 7 }] : []);
     Fog.hide(state, view);
-    Fog.coverMap(document.getElementById('minimap'), state, view);
-    if (!document.getElementById('bigMap').hidden) Fog.coverMap(document.getElementById('bigMapCanvas'), state, view);
   }
 
   function tick() {
@@ -500,6 +534,9 @@
       takeUp(state);
       tell('got', ' Now tap the watering can.');
     } else if (step === 'carrying' && near(leader, byCan, 2.5)) {
+      step = 'raising';
+      startRaise(state);
+    } else if (step === 'raising' && state.time - raise.since >= RAISE) {
       step = 'out';
       setDown(state);
       say('The fork is up against the can.');
@@ -512,17 +549,19 @@
   // handlers, so that the order given here is the one that stands.
   function tapped(x, y) {
     const { state, view } = window.game, spot = view.pick(x, y);
-    if (!spot || window.game.mode !== 'play' || !Fog.seen(spot.x, spot.z)) return;
-    // Nobody can think of the fork until the men in the can have called.
-    if (heard && (step === 'stuck' || step === 'fetching') && onFork(spot)) {
+    if (!spot || window.game.mode !== 'play') return;
+    // Nobody can think of the fork until the men in the can have called. Once
+    // they have, the can counts even where the fog still covers part of it.
+    const atCan = spot.x > can.x - 6.5 && spot.x < can.x + 5 && spot.z > can.z - 8.5 && spot.z < can.z + 3.5;
+    if (heard && (step === 'stuck' || step === 'fetching') && Fog.seen(spot.x, spot.z) && onFork(spot)) {
       step = 'fetching';
       tell('grab');
       march(state, byFork);
-    } else if (Math.abs(spot.x - can.x) < 4.5 && spot.z > can.z - 8.5 && spot.z < can.z + 3.5) {
+    } else if (heard && atCan) {
       if (step === 'carrying') march(state, byCan);
       else if (step === 'stuck') call('lean');
-    } else if (step !== 'carrying' && onKite(spot)) {
-      march(state, { x: KITE[0].x, z: KITE[0].z + 1.5 });
+    } else if (step !== 'carrying' && step !== 'raising' && Fog.seen(spot.x, spot.z) && onDen(spot)) {
+      march(state, DOOR);
     }
   }
 

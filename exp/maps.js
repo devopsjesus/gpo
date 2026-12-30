@@ -123,7 +123,7 @@
       }
       const leader = Sim.leaderOf(state);
       for (const u of state.units) {
-        if (!u.alive || u.aboard || u === leader) continue;
+        if (!u.alive || u.aboard || u === leader || window.Fog?.hides(u)) continue;
         const [x, y] = at(u);
         edged(x - s, y - s, 2 * s, 2 * s, u.team === 'green' ? INK.green : INK.tan, picked.has(u.id));
       }
@@ -160,6 +160,7 @@
           }
         }
       }
+      window.FogMap?.(g, { s, left: inset - x0 * s, top: down - z0 * s, x0, z0, wide, deep });
       // The part in view: a white frame with a dark edge inside and out.
       const { width, depth } = view.extent();
       const [left, top] = at({ x: view.focus.x - width / 2, z: view.focus.z - depth / 2 });

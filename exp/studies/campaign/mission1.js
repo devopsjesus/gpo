@@ -9,48 +9,49 @@
   // The watering can's middle, and the first of the cells the lying fork is drawn
   // over: beyond the can from where the patrol sets out, so it is found after.
   const CAN = { x: 13, z: 16 }, FORK = { x: 28, z: 13 };
-  // The tan army: by group, and the men who run out of the dog house once one of
-  // ours comes within `near` of its door.
+  // The tan army: by group. `den` guard the kite, and the men who run out of the
+  // dog house join them once one of ours comes within `near` of its door.
   const TAN = {
     sandbox: [[24.8, 47], [24.8, 52]],
     harass: [[7.5, 20.5], [13, 21.5]],
     ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
-    kite: [[67, 10.5], [68, 20], [67, 24], [81, 15]],
+    den: [[76, 23.5], [85.5, 23.5], [65.5, 30.5], [78, 30.5]],
   };
-  // `?den` tries the kite thrown over the dog house, as the tan army's den.
-  const DEN = /[?&]den\b/.test(window.location?.search || '');
-  const AMBUSH = { door: { x: 52, z: 21 }, near: 10.5, men: [[51, 19.5], [53, 19.5]] };
-  // The worn way from the sandbox to the kite.
-  const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [57, 29], [64, 21], [69, 18], [88, 18]];
+  // The dog house, thrown over with the broken kite: its doorway is the goal.
+  const DEN = { x: 74, z: 14 }, DOOR = { x: 74, z: 19.5 };
+  const AMBUSH = { door: DOOR, near: 12, men: [[72.5, 19], [75.5, 19], [74, 19]] };
+  // The worn way from the sandbox to the den.
+  const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [58, 32], [66, 29], [72, 25], [74, 20]];
   const fromWay = (px, pz) => Math.min(...WAY.slice(1).map((b, k) => {
     const a = WAY[k], dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz)));
     return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
   }));
   // What is painted into the ground, in the form the game's backyard takes.
-  const YARD = { sandbox: box, patio, pool, path: (px, pz) => px > 26 && px < 68 && fromWay(px, pz) < 0.95 };
+  const YARD = { sandbox: box, patio, pool, path: (px, pz) => px > 26 && pz > 19 && fromWay(px, pz) < 0.95 };
 
   // Where everything stands, by its middle. SOLID is how wide, deep and high the
   // ones in the way are: their cells are shut, and those behind that they hide.
   const SOLID = {
     dogHouse: [20, 8, 12], wateringCan: [9, 6, 7.5], ball: [7, 5, 7], pot: [6, 5, 4.5], brickX: [6, 3, 2], brickZ: [3, 6, 2],
-    block: [2, 2, 2], sprinkler: [4, 3, 2], kiteup: [12, 6, 3], spade: [6, 2, 5], castle: [5.5, 4, 2.5], pail: [5, 3.2, 2.4],
+    block: [2, 2, 2], sprinkler: [4, 3, 2], spade: [6, 2, 5], castle: [5.5, 4, 2.5], pail: [5, 3.2, 2.4],
     cabin: [5.4, 3.6, 5], hut: [3.6, 3.6, 5], cabin_side: [3.6, 5.4, 5],
   };
   // The toy log buildings are the game's own, made bigger than it makes them, so
   // that a man fits through the door.
   const HOUSES = { cabin: 1, hut: 1, cabin_side: 1 }, BIGGER = 1.8;
   const THINGS = [
-    ['dogHouse', 52, 13], ['wateringCan', CAN.x, CAN.z], ['ball', 47, 34], ['sprinkler', 65, 26],
+    ['dogHouse', DEN.x, DEN.z], ['den', DEN.x, DEN.z], ['wateringCan', CAN.x, CAN.z], ['ball', 47, 34], ['sprinkler', 58, 24],
     ['cabin', 28.5, 10], ['hut', 28, 38], ['cabin_side', 67, 36.5],
-    ['pot', 31, 55], ['pot', 57, 40], ['pot', 76, 50],
+    ['pot', 31, 55], ['pot', 57, 40], ['pot', 76, 50], ['pot', 50, 14],
     ['brickX', 20, 34], ['brickZ', 52, 34],
     // The letters R, Y, B, E, R and G among them, scattered about the yard.
     ...[[17.5, 46.6, 'R'], [20.5, 50, '1'], [30, 43, 'Y'], [35, 39, '4'], [38, 48, 'B'], [47, 43, '2'], [59, 33, 'E'], [46, 23, '8'],
-      [76, 38, 'R'], [68, 55, '3'], [71, 56, 'G']].map(([x, z, sign]) => ['block', x, z, sign]),
-    ...[[9, 29], [7, 24], [33, 53], [64, 53], [79, 42]].map(([x, z]) => ['crayon', x, z]),
-    ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 31]].map(([x, z]) => ['dandelion', x, z]),
-    ['kiteup', 74, 14], ['kitedown', 74.5, 23], ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],      ].filter(([kind]) => !(DEN && kind.startsWith('kite'))).concat(DEN ? [['den', 52, 13]] : []);
+      [76, 38, 'R'], [68, 55, '3'], [71, 56, 'G'], [55, 19, '7']].map(([x, z, sign]) => ['block', x, z, sign]),
+    ...[[9, 29], [7, 24], [33, 53], [64, 53], [79, 42], [46, 12]].map(([x, z]) => ['crayon', x, z]),
+    ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 36]].map(([x, z]) => ['dandelion', x, z]),
+    ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],
+  ];
 
   const within = (r, px, pz) => px > r.x && px < r.x + r.w && pz > r.z && pz < r.z + r.d;
   // The pool and its fat rim: deep to the rules, so that nobody walks in.
@@ -75,23 +76,42 @@
       shut(x - wide / 2, z - deep / 2 - high * 0.6, x + wide / 2, z + deep / 2);
     }
     shut(...BOWL);
+    for (const cell of underFlap()) state.props[cell] = 'part';
+    for (const [x, z] of BAGS) shut(x - 1, z - 0.5, x + 1, z + 0.5);
     for (const [kind, x, z] of [['leader', 9.6, 49.5], ['rifle', 10.6, 47.2], ['rifle', 10.8, 51.8], ['rifle', 12.2, 48.4], ['rifle', 12.4, 50.6]]) {
       Sim.addUnit(state, 'green', kind, x, z).facing = Math.PI / 2;
     }
     for (const [x, z] of Object.values(TAN).flat()) Sim.addUnit(state, 'tan', 'rifle', x, z);
-    // Guards at the den's mouth.
-    for (const [x, z] of DEN ? [[53.5, 20.5], [57, 24.5]] : []) Sim.addUnit(state, 'tan', 'rifle', x, z).facing = 0;
     return Sim.serialize(state);
+  }
+
+  // The dog house's cells that the kite's flap hides, as it shows on the screen:
+  // nobody walks there to be drawn over it.
+  function underFlap() {
+    const COT = Math.cos(0.9) / Math.sin(0.9), W = window.Sim.W, cells = [];
+    const corners = [[-11, 13.4, 6], [0, 20.7, 5.6], [-7.5, 0.4, 13]].map(([x, y, z]) => [DEN.x + x, DEN.z + z - y * COT]);
+    const side = (p, a, b) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    for (let z = TOP; z < DEN.z + 13; z++) {
+      for (let x = DEN.x - 12; x < DEN.x + 1; x++) {
+        const s = corners.map((a, k) => side([x + 0.5, z + 0.5], a, corners[(k + 1) % 3]));
+        if (s.every((v) => v >= 0) || s.every((v) => v <= 0)) cells.push(z * W + x);
+      }
+    }
+    return cells;
   }
 
   // The cells shut only so that nobody walks behind a big thing and is drawn
   // over it, which men see and shoot across, as they do over what is low: the
-  // bricks, the sprinkler, the dog's bowl and the flat kite; and all round a
-  // spade, which is thin.
-  const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler', 'kiteup'], BOWL = [55, 17, 62, 23];
+  // bricks, the sprinkler, the dog's bowl, the den's flap and bags; and all
+  // round a spade, which is thin.
+  const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler'], BOWL = [77, 18, 84, 24];
+  // The burlap bags before the den's doorway, where `kite.js` lays them.
+  const BAGS = [[1.6, 12.2], [4.6, 12], [7.4, 11.2], [10, 9.6]].map(([x, z]) => [DEN.x + x, DEN.z + z]);
   function seeOver() {
-    const W = window.Sim.W, stands = new Set(), hides = new Set();
-    for (let z = BOWL[1]; z < BOWL[3]; z++) for (let x = BOWL[0]; x < BOWL[2]; x++) hides.add(z * W + x);
+    const W = window.Sim.W, stands = new Set(), hides = new Set(underFlap());
+    for (const [x0, z0, x1, z1] of [BOWL, ...BAGS.map(([x, z]) => [x - 1, z - 0.5, x + 1, z + 0.5])]) {
+      for (let z = Math.round(z0); z < Math.round(z1); z++) for (let x = Math.round(x0); x < Math.round(x1); x++) hides.add(z * W + x);
+    }
     for (const [kind, x, z] of THINGS) {
       if (!SOLID[kind]) continue;
       const [wide, deep, high] = SOLID[kind];
@@ -130,7 +150,7 @@
   // All that stands or lies about, as one mesh drawn into the ground: these are
   // far too big for the game's scenery pictures.
   function furniture() {
-    const { things, placed, props } = window.Study, parts = [], houses = [];
+    const { things, placed } = window.Study, parts = [], houses = [];
     const rnd = seeded(12);
     for (const [kind, x, z, sign] of THINGS) {
       if (HOUSES[kind]) {
@@ -141,14 +161,14 @@
         houses.push(house);
         continue;
       }
-      const made = kind === 'den' ? window.Study.kiteDen(rnd) : kind === 'kiteup' || kind === 'kitedown' ? placed(props[kind].make(), [0, 0, 0], [0, 0, 0], 3.3)
+      const made = kind === 'den' ? window.Study.kiteDen(rnd)
         : kind === 'brickX' ? things.brick(rnd)
           : kind === 'brickZ' ? placed(things.brick(rnd), [0, 0, 0], [0, Math.PI / 2, 0])
             : things[kind](rnd, sign);
       parts.push(...placed(made, [x, 0, z]));
     }
     parts.push(...things.frame(box), ...things.rim(pool), ...things.slabs(patio),
-      ...things.hose([[63, 3], [66, 11], [61, 17], [63, 24], [65, 26]]));
+      ...things.hose([[52, 3], [55, 11], [50, 17], [55, 22], [58, 24]]));
     const mesh = new THREE.Mesh(window.Models.kit.merge(parts.filter((p) => !p.soft)), gritty());
     mesh.castShadow = mesh.receiveShadow = true;
     // The dark under what rests on the ground: faint enough to darken it as a
@@ -302,7 +322,8 @@
       return group;
     };
     const fence = () => Study.yardFence(W, FENCE);
-    const string = () => Study.stringLine([[25.5, 50.6], [31, 48], [36, 44], [41, 43], [45, 39.6], [50, 38.2], [54, 34], [58, 28.5], [62, 22], [66, 18.6], [71, 18.5]]);
+    const string = () => Study.stringLine([[25.5, 50.6], [31, 48], [36, 44], [41, 43], [45, 39.6], [50, 38.2], [54, 34], [59, 31.5],
+      [64, 29.5], [68, 27.5], [71, 24], [73.5, 19.5]]);
     if (window.Ground) {
       // The latest ground is flat tiles. Big things are laid over it with the
       // game's other flat things, the whole map over.
@@ -323,5 +344,5 @@
     window.Yard.layout = () => YARD;
   }
 
-  window.Mission1 = { level, install, stuck, seeOver, canFront, CAN, FORK, TAN, AMBUSH };
+  window.Mission1 = { level, install, stuck, seeOver, canFront, CAN, FORK, TAN, AMBUSH, DOOR };
 })();
