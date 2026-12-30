@@ -26,7 +26,7 @@
   // as one lying down to shoot.
   const casualties = window.Casualties.create;
   window.Casualties.create = (world) => casualties({ ...world, dim: world.darken });
-  window.Missions.LIST[0].title = 'Get your kite back';
+  window.Missions.LIST[0].title = 'Get my kite back!';
   // The minimap shades whatever is in the way as a house, which for things this
   // big would be great bright blocks.
   const css = window.View.css;
@@ -201,7 +201,7 @@
   // The mission as he wrote it down, and how it came out, over the battle, which
   // waits until it is shut.
   const NOTE = {
-    title: 'Day 1: The Sandbox',
+    title: 'Day 1: Get my kite back!',
     body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', 'NOTE: Look for missing men. I *KNOW* I left more somewhere by the fence!'],
     aside: '*his* *fault!*',
     doodle: 'kite',
@@ -211,6 +211,13 @@
     body: ['*GOT* *MY* *KITE!!* Well, most of it.', 'His tan guys ran off into the flower bed.', 'Tomorrow we go after them. *ALL* of us!'],
     aside: '*ha* *ha!*',
   };
+  // Only mission 1 can be played yet.
+  const NEXT = {
+    title: 'Day 2: The flower bed',
+    body: ['Mom says stay *OUT* of her flower bed.', 'His tan guys are in there!', '*COMING* *SOON!*'],
+    aside: '*shhh!*',
+  };
+  const again = () => document.getElementById('again').click();
   // `buttons` are [label, what it does once the page is shut].
   function notebook(entry = NOTE, buttons = [['Let\u2019s go!']]) {
     let page = document.getElementById('notebook');
@@ -301,7 +308,7 @@
     if (guarded()) return;
     if (!cleared) {
       cleared = true;
-      tell('kite');
+      tell('kite', ' Walk your leader into the ring at the door.');
     }
     if (near(leader, DOOR, 3)) Object.assign(state, { over: 'win', verdict: 'You got your kite back!' });
   }
@@ -383,11 +390,30 @@
   // What to do next, told on the goal line.
   function clue() {
     if (step === 'carrying' || step === 'raising') return 'Tap the can';
-    if (step === 'out') return guarded() ? 'Get your kite' : 'Into the den!';
+    const atDen = near(Sim.leaderOf(window.game.state), DOOR, 15);
+    if (!guarded()) return 'Walk into the ring!';
+    if (ambushed && atDen) return 'Clear the den';
+    if (step === 'out') return 'Get your kite';
     return heard ? 'Find a ladder' : 'Find missing men';
   }
   const status = window.Missions.status;
   window.Missions.status = (state) => [...status(state), { text: clue() }];
+
+  // Showing the way: a flag on the den once the men are out; at the den, arrows
+  // over the guards still in sight; and once they are down, a ring round the
+  // very ground that wins, with an arrow bobbing over it.
+  const markers = window.Missions.markers;
+  window.Missions.markers = (state) => {
+    const made = markers(state), leader = Sim.leaderOf(state);
+    if (state !== battle || state.over) return made;
+    const flag = { type: 'flag', team: 'green', ...DOOR };
+    if (!guarded()) return [...made, { ...flag, zone: 3, color: 0xffe25a }, { type: 'point', ...DOOR }];
+    if (step === 'out') made.push(flag);
+    if (ambushed && leader && near(leader, DOOR, 15)) {
+      for (const u of guards) if (u.alive && Fog.sees(u.x, u.z)) made.push({ type: 'arrow', unit: u.id, mapless: true });
+    }
+    return made;
+  };
 
   function say(text) {
     const log = document.getElementById('log'), line = document.createElement('div');
@@ -404,8 +430,9 @@
     look: 'Look out! Tan in the dog house!', kite: 'Now grab that kite!', won: 'We got the kite back!',
   };
   // A phone that is locked, or left for another app, can come back silent while
-  // still saying that it plays. So every sound, the game's own too, is noted as
-  // it is made, and is stopped and started again at the next touch.
+  // still saying that it plays, and stopping and starting it does not bring the
+  // sound back. So every audio context, the game's own too, is noted as it is
+  // made, closed as the page is hidden, and made afresh at the next touch.
   const sounding = [], Native = window.AudioContext;
   if (Native) {
     window.AudioContext = class extends Native {
@@ -415,17 +442,23 @@
       }
     };
   }
-  let left = false;
-  document.addEventListener('visibilitychange', () => { if (document.hidden) left = true; });
+  function hush() {
+    for (const context of sounding.splice(0)) {
+      context.stale = true; // main.js drops its own on seeing this
+      context.close();
+    }
+    talking.length = 0;
+    quiet = 0;
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); });
+  window.addEventListener('pagehide', hush);
   // A phone also plays no sound until it is touched.
   function wake() {
-    for (const context of sounding) {
-      if (left) context.suspend();
-      if (left || context.state !== 'running') context.resume();
-    }
-    left = false;
+    if (!Native) return;
+    if (!radio || radio.stale) radio = new window.AudioContext();
+    if (radio.state !== 'running') radio.resume();
   }
-  const radio = window.AudioContext ? new window.AudioContext() : null;
+  let radio = window.AudioContext ? new window.AudioContext() : null;
   const takes = {}, turns = {}, talking = [];
   let quiet = 0; // when the radio has finished
   for (const [line, spoken] of radio ? Object.entries(window.Voices) : []) {
@@ -573,7 +606,7 @@
         tell('won');
       } else if (!read && performance.now() - won > cheering + PAUSE) {
         read = true;
-        notebook(DONE, [['Play again', () => document.getElementById('again').click()], ['Look around']]);
+        notebook(DONE, [['Play again', again], ['Next mission', () => notebook(NEXT, [['Play Day 1 again', again]])]]);
       }
     }
     if (state.over) return;

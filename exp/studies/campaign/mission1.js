@@ -12,16 +12,18 @@
   // The tan army: by group. `den` guard the kite, and the men who run out of the
   // dog house join them once one of ours comes within `near` of its door.
   const TAN = {
-    sandbox: [[24.8, 47], [24.8, 52]],
+    sandbox: [[24.8, 47]],
     harass: [[7.5, 20.5], [13, 21.5]],
     ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
-    den: [[76, 23.5], [85.5, 23.5], [65.5, 30.5], [78, 30.5]],
+    den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5], [80, 33]],
   };
   // The dog house, thrown over with the broken kite: its doorway is the goal.
+  // It and the kite are mirrored from how they are modelled, at the owner's
+  // asking, so that the flap hangs on the far side from the way in.
   const DEN = { x: 74, z: 14 }, DOOR = { x: 74, z: 19.5 };
   const AMBUSH = { door: DOOR, near: 12, men: [[72.5, 19], [75.5, 19], [74, 19]] };
   // The worn way from the sandbox to the den.
-  const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [58, 32], [66, 29], [72, 25], [74, 20]];
+  const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [58, 32], [66, 29.5], [73.5, 27.5], [74, 20]];
   const fromWay = (px, pz) => Math.min(...WAY.slice(1).map((b, k) => {
     const a = WAY[k], dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz)));
@@ -89,10 +91,10 @@
   // nobody walks there to be drawn over it.
   function underFlap() {
     const COT = Math.cos(0.9) / Math.sin(0.9), W = window.Sim.W, cells = [];
-    const corners = [[-11, 13.4, 6], [0, 20.7, 5.6], [-7.5, 0.4, 13]].map(([x, y, z]) => [DEN.x + x, DEN.z + z - y * COT]);
+    const corners = [[-11, 13.4, 6], [0, 20.7, 5.6], [-7.5, 0.4, 13]].map(([x, y, z]) => [DEN.x - x, DEN.z + z - y * COT]);
     const side = (p, a, b) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
     for (let z = TOP; z < DEN.z + 13; z++) {
-      for (let x = DEN.x - 12; x < DEN.x + 1; x++) {
+      for (let x = DEN.x - 1; x < DEN.x + 12; x++) {
         const s = corners.map((a, k) => side([x + 0.5, z + 0.5], a, corners[(k + 1) % 3]));
         if (s.every((v) => v >= 0) || s.every((v) => v <= 0)) cells.push(z * W + x);
       }
@@ -104,9 +106,9 @@
   // over it, which men see and shoot across, as they do over what is low: the
   // bricks, the sprinkler, the dog's bowl, the den's flap and bags; and all
   // round a spade, which is thin.
-  const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler'], BOWL = [77, 18, 84, 24];
+  const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler'], BOWL = [64, 18, 71, 24];
   // The burlap bags before the den's doorway, where `kite.js` lays them.
-  const BAGS = [[1.6, 12.2], [4.6, 12], [7.4, 11.2], [10, 9.6]].map(([x, z]) => [DEN.x + x, DEN.z + z]);
+  const BAGS = [[1.6, 12.2], [4.6, 12], [7.4, 11.2], [10, 9.6]].map(([x, z]) => [DEN.x - x, DEN.z + z]);
   function seeOver() {
     const W = window.Sim.W, stands = new Set(), hides = new Set(underFlap());
     for (const [x0, z0, x1, z1] of [BOWL, ...BAGS.map(([x, z]) => [x - 1, z - 0.5, x + 1, z + 0.5])]) {
@@ -147,6 +149,21 @@
     return material;
   }
 
+  // Parts turned left for right about their own middle, their triangles wound
+  // back so that they still face out.
+  function mirrored(parts) {
+    const flip = new THREE.Matrix4().makeScale(-1, 1, 1);
+    return parts.map((p) => {
+      const geo = (p.geo.index ? p.geo.toNonIndexed() : p.geo.clone()).applyMatrix4(flip.clone().multiply(p.matrix));
+      for (const { array, itemSize: n } of Object.values(geo.attributes)) {
+        for (let i = 0; i < array.length; i += 3 * n) {
+          for (let k = i + n; k < i + 2 * n; k++) [array[k], array[k + n]] = [array[k + n], array[k]];
+        }
+      }
+      return { ...p, geo, matrix: new THREE.Matrix4() };
+    });
+  }
+
   // All that stands or lies about, as one mesh drawn into the ground: these are
   // far too big for the game's scenery pictures.
   function furniture() {
@@ -165,7 +182,7 @@
         : kind === 'brickX' ? things.brick(rnd)
           : kind === 'brickZ' ? placed(things.brick(rnd), [0, 0, 0], [0, Math.PI / 2, 0])
             : things[kind](rnd, sign);
-      parts.push(...placed(made, [x, 0, z]));
+      parts.push(...placed(kind === 'den' || kind === 'dogHouse' ? mirrored(made) : made, [x, 0, z]));
     }
     parts.push(...things.frame(box), ...things.rim(pool), ...things.slabs(patio),
       ...things.hose([[52, 3], [55, 11], [50, 17], [55, 22], [58, 24]]));
@@ -323,7 +340,7 @@
     };
     const fence = () => Study.yardFence(W, FENCE);
     const string = () => Study.stringLine([[25.5, 50.6], [31, 48], [36, 44], [41, 43], [45, 39.6], [50, 38.2], [54, 34], [59, 31.5],
-      [64, 29.5], [68, 27.5], [71, 24], [73.5, 19.5]]);
+      [62, 30.5], [68, 29.2], [73, 27.5], [74, 23], [73.5, 19.5]]);
     if (window.Ground) {
       // The latest ground is flat tiles. Big things are laid over it with the
       // game's other flat things, the whole map over.

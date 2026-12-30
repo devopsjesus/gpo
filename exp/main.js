@@ -716,7 +716,8 @@
   window.addEventListener('blur', () => keys.clear());
   // Phones let sound start only as a finger lifts, and may stop it again later.
   function wake() {
-    if (!audio && window.AudioContext) audio = new AudioContext();
+    if (audio?.stale) audio = null;
+      if (!audio && window.AudioContext) audio = new AudioContext();
     if (audio && audio.state !== 'running') audio.resume();
   }
   window.addEventListener('pointerdown', wake);
