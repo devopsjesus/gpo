@@ -119,18 +119,22 @@
   // Recorded radio calls (assets/voices.js) and a bugle, on the same audio.
   const radios = new WeakMap(); // each audio context's takes, and what is talking
 
+  // A WAV from radio.py (a 44 byte header, then 8-bit samples) as a buffer at its
+  // own rate: decoded at the context's, the calls would take four times the room.
+  function spoken(audio, data) {
+    const bytes = atob(data);
+    const buffer = audio.createBuffer(1, bytes.length - 44, bytes.charCodeAt(24) | (bytes.charCodeAt(25) << 8));
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = (bytes.charCodeAt(44 + i) - 128) / 128;
+    return buffer;
+  }
+
   function radio(audio) {
     let found = radios.get(audio);
     if (found) return found;
     found = { takes: {}, turns: {}, talking: [], until: 0, bugle: null };
     radios.set(audio, found);
-    for (const [line, spoken] of Object.entries(root.Voices || {})) {
-      found.takes[line] = [];
-      spoken.forEach((data, n) => {
-        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-        audio.decodeAudioData(bytes.buffer, (buffer) => { found.takes[line][n] = buffer; });
-      });
-    }
+    for (const [line, takes] of Object.entries(root.Voices || {})) found.takes[line] = takes.map((data) => spoken(audio, data));
     return found;
   }
 
