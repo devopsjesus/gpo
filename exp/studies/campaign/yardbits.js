@@ -60,24 +60,29 @@
         for (let j = 8; j < 18 + Math.floor(hash(k, nx) * 26); j++) for (let i = 2; i < 5; i++) set(left + nx + i, y + j, 0x86583a);
       }
     }
-    // Rain-splashed mud and a little moss along the foot.
+    // Rain-splashed mud along the foot.
     for (let y = TALL - 38; y < TALL; y++) {
       for (let x = 0; x < w; x++) {
         if (!image.data[(y * w + x) * 4 + 3]) continue;
         const thick = (y - (TALL - 38)) / 38;
         if (noise(x / 4, y / 4) < thick * 0.75) set(x, y, hash(x, y) > 0.5 ? 0x5a4a34 : 0x463a2a);
-        else if (noise(x / 9 + 5, y / 7) > 0.72) set(x, y, 0x56603a);
       }
     }
-    // Grass against it, mown as high as a man.
-    for (let x = 0; x < w; x += 3) {
-      const high = 6 + Math.floor(noise(x / 17, 2) * 30 * hash(x, 5));
-      const lean = hash(x, 7) > 0.5 ? 1 : -1, hex = [0x3c5628, 0x485e2e, 0x324a24, 0x2a3e22][Math.floor(hash(x, 1) * 4)];
+    // The lawn in front of it: tufts cut out of the boards' feet, so that what
+    // grows there is the very ground, whatever the time of day. Ragged at the
+    // bottom, or it ends in a ruled line.
+    const cut = (x, y) => {
+      if (x >= 0 && x < w && y >= 0 && y < TALL) image.data[(y * w + x) * 4 + 3] = 0;
+    };
+    for (let x = 0; x < w; x++) {
+      for (let y = TALL - 4 - Math.floor(noise(x / 5, 9) * 9 * hash(x, 4)); y < TALL; y++) cut(x, y);
+    }
+    for (let x = 0; x < w; x += 4) {
+      const high = 9 + Math.floor(noise(x / 17, 2) * 34 * hash(x, 5));
+      const lean = (hash(x, 7) - 0.5) * 16, wide = 2 + hash(x, 11) * 3;
       for (let j = 0; j < high; j++) {
-        const bend = lean * Math.floor((j / high) ** 2 * 5);
-        set(x + bend, TALL - 1 - j, hex);
-        set(x + 1 + bend, TALL - 1 - j, hex);
-        if (j < high * 0.6) set(x + 2 + bend, TALL - 1 - j, hex);
+        const t = j / high, bend = Math.round(lean * t * t);
+        for (let k = 0; k < Math.ceil(wide * (1 - t)); k++) cut(x + bend + k, TALL - 1 - j);
       }
     }
     ctx.putImageData(image, 0, 0);
@@ -174,8 +179,53 @@
     }
     return parts;
   }
-  // A wooden alphabet block, 4.5 cm, a little over waist high on the men.
-  const block = (rnd) => placed(window.YardModels.PROPS.block(rnd), [0, 0, 0], [0, 0, 0], 1.7);
+  // A wooden alphabet block, 4.5 cm, a little over waist high on the men: a
+  // bright border on each face we see, and a letter or a number inside it.
+  // Strokes are [x0, y0, x1, y1] on a face one across.
+  const O = [[-0.14, 0.34, 0.14, 0.34], [0.14, 0.34, 0.27, 0.18], [0.27, 0.18, 0.27, -0.18], [0.27, -0.18, 0.14, -0.34],
+    [0.14, -0.34, -0.14, -0.34], [-0.14, -0.34, -0.27, -0.18], [-0.27, -0.18, -0.27, 0.18], [-0.27, 0.18, -0.14, 0.34]];
+  const GLYPHS = {
+    A: [[-0.28, -0.34, 0, 0.34], [0, 0.34, 0.28, -0.34], [-0.16, -0.08, 0.16, -0.08]],
+    B: [[-0.22, -0.34, -0.22, 0.34], [-0.22, 0.34, 0.12, 0.34], [0.12, 0.34, 0.24, 0.17], [0.24, 0.17, 0.12, 0.01], [-0.22, 0.01, 0.12, 0.01],
+      [0.12, 0.01, 0.26, -0.17], [0.26, -0.17, 0.12, -0.34], [0.12, -0.34, -0.22, -0.34]],
+    C: [[0.26, 0.22, 0.12, 0.34], [0.12, 0.34, -0.12, 0.34], [-0.12, 0.34, -0.27, 0.16], [-0.27, 0.16, -0.27, -0.16],
+      [-0.27, -0.16, -0.12, -0.34], [-0.12, -0.34, 0.12, -0.34], [0.12, -0.34, 0.26, -0.22]],
+    E: [[-0.2, -0.34, -0.2, 0.34], [-0.2, 0.34, 0.24, 0.34], [-0.2, 0, 0.14, 0], [-0.2, -0.34, 0.24, -0.34]],
+    K: [[-0.22, -0.34, -0.22, 0.34], [-0.22, -0.04, 0.24, 0.34], [-0.06, 0.08, 0.26, -0.34]],
+    R: [[-0.22, -0.34, -0.22, 0.34], [-0.22, 0.34, 0.12, 0.34], [0.12, 0.34, 0.25, 0.18], [0.25, 0.18, 0.12, 0], [-0.22, 0, 0.12, 0], [0, 0, 0.26, -0.34]],
+    T: [[-0.27, 0.34, 0.27, 0.34], [0, 0.34, 0, -0.34]],
+    1: [[-0.14, 0.18, 0.04, 0.34], [0.04, 0.34, 0.04, -0.34], [-0.16, -0.34, 0.22, -0.34]],
+    2: [[-0.24, 0.2, -0.1, 0.34], [-0.1, 0.34, 0.14, 0.34], [0.14, 0.34, 0.25, 0.2], [0.25, 0.2, 0.2, 0.06], [0.2, 0.06, -0.25, -0.34], [-0.25, -0.34, 0.27, -0.34]],
+    3: [[-0.23, 0.34, 0.2, 0.34], [0.2, 0.34, -0.02, 0.05], [-0.02, 0.05, 0.18, 0.02], [0.18, 0.02, 0.26, -0.14], [0.26, -0.14, 0.14, -0.33], [0.14, -0.33, -0.22, -0.3]],
+    4: [[0.12, -0.34, 0.12, 0.34], [0.12, 0.34, -0.27, -0.12], [-0.27, -0.12, 0.27, -0.12]],
+    7: [[-0.25, 0.34, 0.26, 0.34], [0.26, 0.34, -0.06, -0.34]],
+    8: [[-0.1, 0.34, 0.1, 0.34], [0.1, 0.34, 0.2, 0.18], [0.2, 0.18, 0.1, 0.02], [0.1, 0.02, -0.1, 0.02], [-0.1, 0.02, -0.2, 0.18], [-0.2, 0.18, -0.1, 0.34],
+      [0.1, 0.02, 0.24, -0.15], [0.24, -0.15, 0.1, -0.34], [0.1, -0.34, -0.1, -0.34], [-0.1, -0.34, -0.24, -0.15], [-0.24, -0.15, -0.1, 0.02]],
+    O,
+  };
+  const INKS = [0x9c2e1c, 0x2e548a, 0x2e6a3a, 0xa86410];
+  let blocksMade = 0;
+  function cube(size, at, yaw) {
+    const wood = 0xb4945a, half = size / 2, names = Object.keys(GLYPHS), n = blocksMade++;
+    const parts = [shape(kit().roundBox(size, size, size, size * 0.09, 3), [0, 0, 0], [0, 0, 0], undefined, wood)];
+    // Front, top and both sides, each with its own sign and paint.
+    [[0, 0, 0], [-PI / 2, 0, 0], [0, PI / 2, 0], [0, -PI / 2, 0]].forEach((turn, k) => {
+      const paint = INKS[(n + k) % INKS.length];
+      const stroke = (x0, y0, x1, y1, wide) => slab(Math.hypot(x1 - x0, y1 - y0) * size + wide * size, wide * size, 0.04,
+        [((x0 + x1) / 2) * size, ((y0 + y1) / 2) * size, half + 0.01], [0, 0, Math.atan2(y1 - y0, x1 - x0)], paint);
+      const face = [];
+      for (const s of [-0.41, 0.41]) face.push(stroke(-0.41, s, 0.41, s, 0.07), stroke(s, -0.41, s, 0.41, 0.07));
+      for (const [x0, y0, x1, y1] of GLYPHS[names[(n * 5 + k * 3) % names.length]]) face.push(stroke(x0 * 0.9, y0 * 0.9, x1 * 0.9, y1 * 0.9, 0.11));
+      const spin = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn));
+      parts.push(...face.map((p) => ({ ...p, matrix: spin.clone().multiply(p.matrix) })));
+    });
+    return placed(parts, at, [0, yaw, 0]);
+  }
+  function block(rnd) {
+    const parts = cube(1.5, [0, 0.75, 0], (rnd() - 0.5) * 0.9);
+    if (rnd() < 0.3) parts.push(...cube(1.15, [0.1, 2.07, 0], (rnd() - 0.5) * 0.9));
+    return parts;
+  }
   const sprinkler = () => placed(window.YardModels.PROPS.sprinkler(), [0, 0, 0], [0, 0.6, 0], 6);
   // A house brick, 21 by 10 by 6.5 cm, with its three holes and a chipped corner.
   function brick(rnd) {
@@ -187,47 +237,128 @@
     for (let k = 0; k < 14; k++) parts.push(knob(0.07 + rnd() * 0.12, [(rnd() - 0.5) * 6, 0.3 + rnd() * 1.4, 1.55], 0x5a2416, [1, 0.8, 0.3]));
     return parts;
   }
-  // One wax crayon, 9 cm, in its paper.
+  // Wax crayons, 9 cm, in their paper, each the next colour out of the box: the
+  // paper a darker shade with a black band at each end of it, the wax bare at
+  // the point.
+  const CRAYONS = [[0x9c2e1c, 0x6c1e12], [0x2e548a, 0x1e3a62], [0xbc9418, 0x84680e], [0x2e6a4a, 0x1e4832], [0xb45c14, 0x7e400c]];
+  let crayonsMade = 0;
   function crayon(rnd) {
-    const colour = [0x8c2e22, 0x3c5a80, 0xa8781e][Math.floor(rnd() * 3)];
-    const band = (a, b, r, paint) => rod([a, 0.24, 0], [b, 0.24, 0], r, r, paint);
-    return placed([...band(-1.4, 0.9, 0.24, colour), ...band(-1, -0.8, 0.255, 0x22201a), ...band(0.4, 0.6, 0.255, 0x22201a),
-      ...rod([0.9, 0.24, 0], [1.4, 0.24, 0], 0.22, 0.04, colour)], [0, 0, 0], [0, rnd() * 6.3, 0]);
+    const [wax, wrap] = CRAYONS[crayonsMade++ % CRAYONS.length];
+    const band = (a, b, r, paint) => rod([a, 0.26, 0], [b, 0.26, 0], r, r, paint);
+    return placed([...band(-1.5, 0.9, 0.24, wax), ...band(-1.15, 0.6, 0.265, wrap), ...band(-0.98, -0.86, 0.275, 0x22201a),
+      ...band(0.3, 0.42, 0.275, 0x22201a), ...rod([0.9, 0.26, 0], [1.45, 0.26, 0], 0.22, 0.05, wax)], [0, 0, 0], [0, rnd() * 6.3, 0]);
   }
-  // A dandelion: a flat rosette of toothed leaves, two ragged yellow heads and a
-  // clock of seeds, a weed taller than the men.
-  function dandelion(rnd) {
-    const parts = [];
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * PI * 2 + rnd() * 0.5, long = 2 + rnd() * 1.2, c = Math.cos(a), s = Math.sin(a);
-      parts.push(...rod([0, 0.15, 0], [c * long, 0.1, s * long], 0.09, 0.04, 0x4a6a2c));
-      for (let t = 0.25; t < 1; t += 0.2) {
-        for (const side of [-1, 1]) {
-          const wide = 0.55 * (0.5 + t * 0.7);
-          parts.push(shape(new THREE.ConeGeometry(0.2, wide, 3), [c * long * t - s * side * wide * 0.4, 0.12, s * long * t + c * side * wide * 0.4],
-            [PI / 2, 0, Math.atan2(-c * side, -s * side)], [1, 1, 0.3], 0x3c5a28));
-        }
-      }
+  // A dandelion, a weed far taller than the men: a flat rosette of jagged
+  // leaves, leggy stems, flat mop heads of yellow, a bud, and a clock of seeds.
+  function leaf(rnd, heading, long) {
+    const teeth = 4, wide = 0.55 + rnd() * 0.25, side = [], other = [];
+    // Narrow at the root and broad toward the tip, its teeth hooked back.
+    for (let k = 1; k <= teeth; k++) {
+      const t = k / (teeth + 1), w = wide * (0.3 + t * 0.8);
+      side.push([long * (t - 0.07), w * (0.75 + rnd() * 0.3)], [long * (t + 0.03), w * 0.22]);
+      other.push([long * (t - 0.04), -w * (0.75 + rnd() * 0.3)], [long * (t + 0.06), -w * 0.22]);
     }
-    for (const [x, y, z] of [[-0.8, 2.4, 0.3], [0.9, 3.2, -0.3]]) {
-      parts.push(...rod([x * 0.2, 0, z * 0.2], [x, y, z], 0.13, 0.1, 0x66703a));
-      for (let k = 0; k < 18; k++) {
-        const a = (k / 18) * PI * 2, r = 0.42 + rnd() * 0.16;
-        parts.push(...rod([x, y, z], [x + Math.cos(a) * r, y + 0.1 + rnd() * 0.12, z + Math.sin(a) * r], 0.09, 0.04, k % 3 ? 0xc49a18 : 0xa87c10));
+    const outline = new THREE.Shape([[0, 0.07], ...side, [long, 0], ...other.reverse(), [0, -0.07]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const geo = new THREE.ExtrudeGeometry(outline, { depth: 0.05, bevelEnabled: false });
+    const green = [0x3a5626, 0x45622c, 0x32491f][Math.floor(rnd() * 3)];
+    const parts = [shape(geo, [0, 0, 0], [PI / 2, 0, 0], undefined, green), ...rod([0, 0.04, 0], [long * 0.85, 0.04, 0], 0.07, 0.02, 0x5e7a3a)];
+    // Lifting a little from the root, each turned its own way.
+    return placed(placed(parts, [0, 0, 0], [0, 0, 0.12 + rnd() * 0.14]), [0, 0.12, 0], [0, -heading, 0]);
+  }
+  function stem(from, to, lean) {
+    const bend = [(from[0] + to[0]) / 2 + lean, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2 - lean * 0.5];
+    const curve = new THREE.CatmullRomCurve3([from, bend, to].map((p) => new THREE.Vector3(...p)));
+    return shape(new THREE.TubeGeometry(curve, 20, 0.11, 8), [0, 0, 0], [0, 0, 0], [1, 1, 1], 0x5e6a34);
+  }
+  // Rings of thin rays, the outer ones longest and flattest.
+  function mop(rnd, [x, y, z], r) {
+    const parts = [knob(r * 0.34, [x, y - 0.05, z], 0x4a5e28, [1, 0.8, 1])];
+    [[26, 1, 0.02, 0xc09a14], [19, 0.74, 0.14, 0xd4ac1c], [12, 0.46, 0.24, 0xc08c10], [6, 0.2, 0.3, 0xa87808]].forEach(([rays, out, up, color]) => {
+      for (let k = 0; k < rays; k++) {
+        const a = (k / rays) * PI * 2 + rnd() * 0.25, far = r * out * (0.85 + rnd() * 0.3);
+        parts.push(...rod([x, y + up * 0.5, z], [x + Math.cos(a) * far, y + up + rnd() * 0.06, z + Math.sin(a) * far], 0.05, 0.065, color));
       }
-    }
-    parts.push(...rod([0, 0, 0], [0.2, 4.2, 0.6], 0.13, 0.1, 0x66703a));
-    for (let k = 0; k < 46; k++) {
-      const v = new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().multiplyScalar(0.72);
-      parts.push(...rod([0.2, 4.2, 0.6], [0.2 + v.x, 4.2 + v.y, 0.6 + v.z], 0.015, 0.015, 0x8a887a), knob(0.09, [0.2 + v.x, 4.2 + v.y, 0.6 + v.z], 0xb4b0a0));
+    });
+    return parts;
+  }
+  // Seeds on stalks, each with its little parachute.
+  function clock(rnd, [x, y, z], r) {
+    const parts = [knob(0.17, [x, y, z], 0x54462c)];
+    for (let k = 0; k < 70; k++) {
+      const up = 1 - (k / 69) * 1.7, flat = Math.sqrt(1 - up * up), a = k * 2.4;
+      const v = [Math.cos(a) * flat * r, up * r, Math.sin(a) * flat * r], end = [x + v[0], y + v[1], z + v[2]];
+      if (rnd() < 0.12) continue; // some have blown away
+      parts.push(...rod([x, y, z], end, 0.012, 0.012, 0x6c6c62), knob(0.085 + rnd() * 0.03, end, k % 3 ? 0x8e9498 : 0xa2a8aa, [1, 0.55, 1]));
     }
     return parts;
   }
-  // A child's sand spade (25 cm) and a gardener's trowel (30 cm).
-  const spade = () => [...rod([0, 0.4, 0], [4.6, 0.4, 0], 0.34, 0.34, 0x9c2e1c, true), knob(0.62, [-0.1, 0.45, 0], 0x9c2e1c),
-    shape(kit().roundBox(2.9, 0.34, 2.6, 0.14, 2), [6, 0.2, 0], [0, 0, 0], undefined, 0x9c2e1c)];
-  const trowel = () => [...rod([0, 0.45, 0], [3.4, 0.45, 0], 0.45, 0.4, 0x7a2418, true), ...rod([3.4, 0.45, 0], [4.6, 0.3, 0], 0.18, 0.18, 0x66706a),
-    shape(new THREE.ConeGeometry(1.4, 4.6, 3), [6.8, 0.22, 0], [0, 0, -PI / 2], [0.16, 1, 1], 0x78867e)];
+  function dandelion(rnd) {
+    const parts = [], start = rnd() * 6;
+    for (let k = 0; k < 11; k++) parts.push(...leaf(rnd, start + (k / 11) * PI * 2 + rnd() * 0.45, 2 + rnd() * 1.7));
+    const tall = [-1.1 - rnd() * 0.5, 4.2 + rnd(), 0.4], mid = [1.2 + rnd() * 0.4, 2.9 + rnd(), -0.3], low = [0.3, 2 + rnd() * 0.5, 1.1];
+    parts.push(stem([-0.15, 0.2, 0], tall, 0.3), ...clock(rnd, tall, 0.85),
+      stem([0.15, 0.2, 0], mid, -0.35), ...mop(rnd, mid, 0.72), stem([0, 0.2, 0.15], low, 0.2), ...mop(rnd, low, 0.62),
+      stem([0, 0.2, -0.15], [0.9, 1.5, -1], 0.1), shape(new THREE.ConeGeometry(0.2, 0.62, 8), [0.9, 1.8, -1], [0, 0, -0.2], undefined, 0x4a6a2a),
+      knob(0.09, [0.95, 2.1, -1], 0xc09a14));
+    return parts;
+  }
+  // A scoop of sheet, dished: from 0 to `long` east, `wide` at most, its edges
+  // `deep` above its middle. `outline` gives its width along the way, 0 to 1.
+  function scoop(long, wide, deep, outline, color) {
+    const U = 20, V = 10, points = [], index = [], lip = [[], []];
+    for (let i = 0; i <= U; i++) {
+      const u = i / U, half = (wide / 2) * outline(u);
+      for (let j = 0; j <= V; j++) {
+        const v = (j / V) * 2 - 1;
+        points.push(u * long, deep * v * v, v * half);
+      }
+      lip[0].push([u * long, deep, -half]);
+      lip[1].push([u * long, deep, half]);
+    }
+    for (let i = 0; i < U; i++) {
+      for (let j = 0; j < V; j++) {
+        const a = i * (V + 1) + j, b = a + V + 1;
+        index.push(a, a + 1, b, b, a + 1, b + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    const parts = [shape(geo, [0, 0, 0], [0, 0, 0], [1, 1, 1], color)];
+    // The turned edge, which catches the light.
+    for (const edge of lip) for (let i = 0; i < U; i++) parts.push(...rod(edge[i], edge[i + 1], 0.09, 0.09, color));
+    parts.push(...rod(lip[0][0], lip[1][0], 0.09, 0.09, color), ...rod(lip[0][U], lip[1][U], 0.09, 0.09, color));
+    return parts;
+  }
+  // A child's sand spade (25 cm): red plastic, a loop to hold, a square scoop.
+  function spade() {
+    const red = 0xa03020;
+    return [
+      shape(new THREE.TorusGeometry(0.72, 0.22, 8, 24), [0, 0.3, 0], [PI / 2, 0, 0], [1, 1, 1], red),
+      ...rod([-0.6, 0.3, 0], [0.6, 0.3, 0], 0.16, 0.16, red),
+      ...rod([0.7, 0.34, 0], [4.4, 0.34, 0], 0.32, 0.3, red), ...rod([3.9, 0.36, 0], [4.7, 0.36, 0], 0.42, 0.5, red),
+      ...placed(scoop(3, 2.8, 0.75, (u) => (u > 0.86 ? 1 - (u - 0.86) * 1.6 : Math.min(1, 0.55 + u * 1.8)), red), [4.5, 0.12, 0]),
+      ...rod([4.6, 0.24, 0], [6.6, 0.18, 0], 0.12, 0.08, red),
+    ];
+  }
+  // A gardener's hand trowel (30 cm): a turned wooden grip with a brass collar,
+  // a cranked steel neck and a pointed blade with soil still in it.
+  function trowel(rnd) {
+    const wood = 0x8a5a2a, steel = 0x7c8682, brass = 0x8a7430;
+    const parts = [
+      knob(0.5, [0, 0.55, 0], wood, [0.9, 1, 1]), ...rod([0, 0.55, 0], [1.1, 0.55, 0], 0.5, 0.34, wood),
+      ...rod([1.1, 0.55, 0], [2.7, 0.55, 0], 0.34, 0.46, wood), ...rod([2.7, 0.55, 0], [3.2, 0.55, 0], 0.5, 0.5, brass, true),
+      ...rod([3.2, 0.55, 0], [3.7, 0.55, 0], 0.2, 0.2, steel), ...rod([3.7, 0.55, 0], [4.3, 0.22, 0], 0.2, 0.22, steel, true),
+      shape(new THREE.TorusGeometry(0.16, 0.05, 6, 14), [0.1, 1.04, 0], [PI / 2, 0, 0], [1, 1, 1], 0x22160c),
+      ...placed(scoop(4.6, 2.5, 0.7, (u) => (u < 0.55 ? 0.75 + Math.sin((u / 0.55) * PI * 0.5) * 0.25 : Math.max(0.02, 1 - ((u - 0.55) / 0.45) ** 1.6)), steel),
+        [4.2, 0.12, 0]),
+    ];
+    for (let k = 0; k < 40; k++) {
+      parts.push(knob(0.08 + rnd() * 0.16, [4.6 + rnd() * 2.2, 0.16 + rnd() * 0.1, (rnd() - 0.5) * 1.3], rnd() < 0.5 ? 0x4a3422 : 0x382818, [1, 0.6, 1]));
+    }
+    return parts;
+  }
 
   // The sandbox's planks and corner seats, and the rim of the kiddie pool.
   function frame({ x, z, w, d }) {

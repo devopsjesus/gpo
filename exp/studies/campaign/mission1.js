@@ -12,7 +12,7 @@
   // The tan army: by group, and the men who run out of the dog house once one of
   // ours comes within `near` of its door.
   const TAN = {
-    sandbox: [[23.6, 47], [23, 49.6]],
+    sandbox: [[24.8, 47], [24.8, 52]],
     harass: [[7.5, 20.5], [13, 21.5]],
     ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46]],
     kite: [[68, 10.5], [68, 20], [67, 24], [81, 15]],
@@ -79,6 +79,21 @@
     return Sim.serialize(state);
   }
 
+  // The cells shut only so that nobody walks behind a big thing and is drawn
+  // over it. Nothing stands there, so men see and shoot across them.
+  function seeOver() {
+    const W = window.Sim.W, stands = new Set(), hides = new Set();
+    for (const [kind, x, z] of THINGS) {
+      if (!SOLID[kind]) continue;
+      const [wide, deep, high] = SOLID[kind];
+      for (let cz = Math.max(TOP, Math.round(z - deep / 2 - high * 0.6)); cz < Math.round(z + deep / 2); cz++) {
+        const cells = cz < Math.round(z - deep / 2) ? hides : stands;
+        for (let cx = Math.round(x - wide / 2); cx < Math.round(x + wide / 2); cx++) cells.add(cz * W + cx);
+      }
+    }
+    return new Set([...hides].filter((i) => !stands.has(i)));
+  }
+
   // Three of ours up to their boots in the muck inside the can, placed on the
   // ground where their figures show at that height.
   function stuck() {
@@ -130,11 +145,45 @@
     return Math.abs(first.elements[13] - 0.05) < 0.001;
   };
 
+  // The ground as the game painted it, big things and all.
+  let painted = null;
+
+  // The front of the watering can, cut out of that picture to be drawn again
+  // over whoever is inside, so that he stands behind its rim. Being the very
+  // same pixels, it leaves no join.
+  function canFront() {
+    const PPT = 32, SIN = Math.sin(0.9), COS = Math.cos(0.9), R = 3, HIGH = 7.5;
+    const { picture, area } = painted;
+    const cx = CAN.x * PPT, cy = Math.round(CAN.z * PPT * SIN);
+    // The rim's outer and inner edges, and its height, in pixels.
+    const outer = (R + 0.17) * PPT, inner = (R - 0.25) * PPT, rim = -HIGH * PPT * COS;
+    const left = -Math.ceil(outer), top = Math.floor(rim - 0.17 * PPT * COS);
+    const w = -2 * left, h = Math.ceil(outer * SIN) - top, pix = new Uint8Array(w * h);
+    for (let u = 0; u < w; u++) {
+      const x = left + u + 0.5;
+      if (Math.abs(x) > outer) continue;
+      const from = rim + Math.sqrt(Math.max(0, inner * inner - x * x)) * SIN;
+      for (let y = Math.ceil(from); y <= Math.sqrt(outer * outer - x * x) * SIN; y++) {
+        pix[(y - top) * w + u] = picture[(cy + y - area.y) * area.w + cx + left + u - area.x];
+      }
+    }
+    // Sorted with the men as if it stood just south of the can's middle.
+    const y = Math.round((CAN.z + 0.5) * PPT * SIN);
+    return { x: cx, y, layers: [[{ pix, w, h, x: left, y: cy + top - y }, 0, 0]] };
+  }
+
   // Offers the fork and this ground to the game's renderer. Everything else big
   // is drawn with the ground, as nothing goes behind it.
   function install() {
     const Models = window.Models, Study = window.Study, base = { prop: Models.prop, ground: Models.ground };
     Object.assign(window.Sim.FOOTPRINT, Study.footprints);
+    if (window.Ground) {
+      const paint = window.Ground.paint;
+      window.Ground.paint = (terrain, options) => {
+        painted = { picture: paint(terrain, options), area: options.area };
+        return painted.picture;
+      };
+    }
     Models.prop = (type, i, ...rest) => {
       const made = Study.props[type];
       if (!made) return base.prop(type, i, ...rest);
@@ -168,5 +217,5 @@
     window.Yard.layout = () => YARD;
   }
 
-  window.Mission1 = { level, install, stuck, CAN, FORK, TAN, AMBUSH };
+  window.Mission1 = { level, install, stuck, seeOver, canFront, CAN, FORK, TAN, AMBUSH };
 })();

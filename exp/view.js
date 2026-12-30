@@ -1417,7 +1417,7 @@
       drawBridges();
 
       const seen = (x, y) => x > cx - 140 && x < cx + canvas.width + 140 && y > cy - 80 && y < cy + canvas.height + 140;
-      const scene = [];
+      const scene = [...(window.Covers || [])];
       for (const p of props.values()) {
         if (seen(p.x, p.y)) scene.push({ x: p.x, y: p.y, shadow: p.image.shadow, layers: [[p.image.body, 0, 0]] });
       }

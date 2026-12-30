@@ -3,7 +3,7 @@
   const W = 88, H = 64, OLD_W = 44, OLD_H = 32;
   const GRASS = 0, DIRT = 1, WATER = 2, BRIDGE = 3, SAND = 4, PATIO = 5;
   const { SCENERY, UNITS: STATS, SETTINGS, FOOTPRINT } = root.Kinds;
-  const SIGHT = 10, SPLASH = 1.7, GRENADE_SPLASH = 1.3, MORTAR_SPLASH = 2.1;
+  const SIGHT = 12, SPLASH = 1.7, GRENADE_SPLASH = 1.3, MORTAR_SPLASH = 2.1;
   const WINDUP = 0.35; // seconds his arm is back before the grenade leaves it
   // The tan army: how far a man walks from his post on his beat, how far he will
   // run for cover, and how near an enemy makes him stop and fight.
@@ -257,7 +257,7 @@
     for (let i = 1; i < steps; i++) {
       const c = idx(a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps);
       const prop = state.props[c];
-      if (prop && SCENERY[prop].sight && !ends.includes(c)) return false;
+      if (prop && SCENERY[prop].sight && !ends.includes(c) && !state.seeOver?.has(c)) return false;
     }
     return true;
   }

@@ -152,7 +152,10 @@
     held = null;
     climbed = 0;
     Fog.reset();
-    state.ranks = WEDGE;    const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
+    state.ranks = WEDGE;
+    window.Covers = [window.Mission1.canFront()];
+    state.seeOver = window.Mission1.seeOver();
+    const posted = (spots) => state.units.filter((u) => u.team === 'tan' && spots.some(([x, z]) => near(u, { x, z }, 0.6)));
     // The sandbox guards and the men at the can walk no beat: they stay where
     // they are until they see one of ours.
     for (const unit of posted([...TAN.sandbox, ...TAN.harass])) unit.rest = 1e9;

@@ -35,16 +35,75 @@
     return placed(half, [0, 0, -0.2], [0, 0.3, 0]);
   }
 
-  // The string lying where it fell: one line wandering through `points` ([x, z]),
-  // with a bow every few tiles. It lies flat, so it is drawn with the ground.
+  // Rags for the tail's ties, each a face and an underside, none near either
+  // army's plastic.
+  const CLOTH = [[0x7a2418, 0x4c160e], [0x6e5414, 0x46340c], [0x2e4a66, 0x1c2e40], [0x5a2a36, 0x38181f]];
+
+  // One end of a tie: a strip running out from the knot toward `heading`,
+  // wandering and twisting as it fell, with a swallowtail snipped in its end.
+  function rag(rnd, [face, back], heading, long) {
+    const parts = [], steps = 7, wide = 0.24 + rnd() * 0.12;
+    const bend = (rnd() - 0.5) * 0.6, phase = rnd() * 6, twist = 0.5 + rnd() * 1.3;
+    let x = 0, z = 0, a = heading, last = null;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps, turn = Math.cos(phase + t * twist * PI);
+      // It shows thin where it is turning over.
+      const half = wide * (0.55 + 0.6 * t) * (0.3 + 0.7 * Math.abs(turn));
+      const edge = [[x - Math.sin(a) * half, z + Math.cos(a) * half], [x + Math.sin(a) * half, z - Math.cos(a) * half]];
+      if (last) {
+        const notch = k < steps ? [] : [[x - Math.cos(a) * long / steps, z - Math.sin(a) * long / steps]];
+        parts.push(paper([last[0], edge[0], ...notch, edge[1], last[1]], turn > 0 ? face : back, 0.07 + t * 0.03));
+      }
+      last = edge;
+      a += bend * (0.2 + rnd());
+      x += (Math.cos(a) * long) / steps;
+      z += (Math.sin(a) * long) / steps;
+    }
+    return parts;
+  }
+
+  // The knot: cloth wound round the string, a loop pulled out of it and a lump
+  // on top.
+  function knot(rnd, [face, back]) {
+    const a = rnd() * PI * 2;
+    return [
+      shape(new THREE.SphereGeometry(0.25, 10, 8), [0, 0.15, 0], [0, a, 0], [1.3, 0.7, 0.85], face),
+      shape(new THREE.TorusGeometry(0.19, 0.07, 8, 16), [Math.cos(a) * 0.24, 0.12, Math.sin(a) * 0.24], [PI / 2 - 0.3, 0, a], [1.25, 0.75, 1], back),
+      shape(new THREE.SphereGeometry(0.12, 8, 6), [-Math.cos(a) * 0.07, 0.3, -Math.sin(a) * 0.07], [0, 0, 0], [1, 0.8, 1], face),
+    ];
+  }
+
+  // The string lying where it fell: a line wandering through `points` ([x, z]),
+  // looped on itself here and there, with a rag knotted on every so often, its
+  // ends each lying their own way. It lies flat, so it is drawn with the ground.
   function stringLine(points) {
-    const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0.05, z)));
-    const parts = [shape(new THREE.TubeGeometry(curve, points.length * 40, 0.045, 6), [0, 0, 0], undefined, undefined, STRING)];
-    const bows = Math.floor(curve.getLength() / 9);
-    for (let k = 1; k < bows; k++) {
-      const at = curve.getPointAt(k / bows), along = curve.getTangentAt(k / bows);
-      const bow = [-1, 1].map((side) => paper([[0, 0], [side * 0.9, -0.6], [side * 0.9, 0.6]], side < 0 ? RED : OCHRE, 0.07));
-      parts.push(...placed(bow, [at.x, 0, at.z], [0, -Math.atan2(along.z, along.x), 0]));
+    const rnd = window.Sim.seeded(31);
+    const path = [];
+    points.forEach(([x, z], k) => {
+      path.push([x, z]);
+      if (k === points.length - 1) return;
+      const dx = points[k + 1][0] - x, dz = points[k + 1][1] - z, long = Math.hypot(dx, dz) || 1;
+      const ux = dx / long, uz = dz / long;
+      const at = (t, off) => [x + dx * t - uz * off, z + dz * t + ux * off];
+      path.push(at(0.3, (rnd() - 0.5) * 1.5));
+      if (k === 2 || k === 6) { // a loop
+        const [px, pz] = at(0.5, 0);
+        for (let n = 1; n < 6; n++) {
+          const a = (n / 6) * PI * 2, out = 1 - Math.cos(a), on = Math.sin(a);
+          path.push([px + ux * on - uz * out, pz + uz * on + ux * out]);
+        }
+      }
+      path.push(at(0.7, (rnd() - 0.5) * 1.5));
+    });
+    const curve = new THREE.CatmullRomCurve3(path.map(([x, z]) => new THREE.Vector3(x, 0.05, z)));
+    const parts = [shape(new THREE.TubeGeometry(curve, path.length * 24, 0.045, 6), [0, 0, 0], undefined, undefined, STRING)];
+    const length = curve.getLength();
+    for (let s = 2 + rnd() * 3; s < length - 1; s += 4.5 + rnd() * 5) {
+      const at = curve.getPointAt(s / length), colours = CLOTH[Math.floor(rnd() * CLOTH.length)];
+      const first = rnd() * PI * 2;
+      const tie = [...rag(rnd, colours, first, 0.9 + rnd() * 1.1), ...rag(rnd, colours, first + 1.5 + rnd() * 3.3, 0.7 + rnd() * 1.2),
+        ...knot(rnd, colours)];
+      parts.push(...placed(tie, [at.x, 0, at.z]));
     }
     const mesh = new THREE.Mesh(window.Models.kit.merge(parts), window.Models.kit.solid);
     mesh.receiveShadow = true;
