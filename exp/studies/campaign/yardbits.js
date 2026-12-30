@@ -147,42 +147,51 @@
   }
 
   // ---------- the garden fork ----------
-  // A hand fork, 35 cm, from the end of its grip at `a` to the points of its
-  // tines at `b`. The tines curve toward the ground, `hook` tiles at their
-  // points.
-  function fork(a, b, hook = 0.6) {
+  // A hand fork from the end of its grip at `a` to the heel of its tines at
+  // `b`, where they turn a right angle toward `way` and run TINE further to their
+  // points, so that it can hook over a rim.
+  const TINE = 3;
+  function fork(a, b, way) {
     const WOOD = 0x6e4a26, GRAIN = 0x8a6236, STEEL = 0x646c68, SHINE = 0x98a29c, BRASS = 0x8a7430, GRIP = 0x7a2418, STITCH = 0x9a4030;
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), long = dir.length();
     dir.normalize();
     const across = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
-    // Square to the fork, up and down.
+    // The way the points turn, square to the handle.
+    const turn = new THREE.Vector3(...way).addScaledVector(dir, -new THREE.Vector3(...way).dot(dir)).normalize();
     const up = new THREE.Vector3().crossVectors(across, dir).normalize();
     if (up.y < 0) up.negate();
-    const at = (t, side = 0, lift = 0) => {
-      const bent = t > 0.72 ? hook * ((t - 0.72) / 0.28) ** 2 : 0;
-      return from.clone().addScaledVector(dir, t * long).addScaledVector(across, side).addScaledVector(up, lift - bent).toArray();
-    };
+    // `d` tiles along the handle, `side` across it, `lift` off its top.
+    const at = (d, side = 0, lift = 0) => from.clone().addScaledVector(dir, d).addScaledVector(across, side).addScaledVector(up, lift).toArray();
     const run = (points, radius, color) => points.slice(1).flatMap((p, k) => rod(points[k], p, radius, radius, color, true));
+    const t = (share) => share * (long - 1.9);
     const parts = [
       // A leather grip with its stitching, a turned ash handle and a brass ferrule.
-      ...rod(at(0), at(0.13), 0.38, 0.34, GRIP, true), ...run([at(0.01, 0, 0.36), at(0.12, 0, 0.34)], 0.05, STITCH),
-      ...rod(at(0.13), at(0.3), 0.24, 0.27, WOOD), ...rod(at(0.3), at(0.5), 0.27, 0.33, WOOD),
-      ...run([at(0.15, 0.06, 0.23), at(0.3, 0.02, 0.26), at(0.48, 0.08, 0.3)], 0.045, GRAIN),
-      ...rod(at(0.5), at(0.56), 0.38, 0.36, BRASS, true),
+      ...rod(at(0), at(t(0.2)), 0.38, 0.34, GRIP, true), ...run([at(0.1, 0, 0.36), at(t(0.19), 0, 0.34)], 0.05, STITCH),
+      ...rod(at(t(0.2)), at(t(0.48)), 0.24, 0.27, WOOD), ...rod(at(t(0.48)), at(t(0.8)), 0.27, 0.33, WOOD),
+      ...run([at(t(0.23), 0.06, 0.23), at(t(0.48), 0.02, 0.26), at(t(0.76), 0.08, 0.3)], 0.045, GRAIN),
+      ...rod(at(t(0.8)), at(t(0.88)), 0.38, 0.36, BRASS, true),
       // The steel neck and a rounded shoulder to carry the tines.
-      ...rod(at(0.56), at(0.67), 0.24, 0.2, STEEL, true), ...run([at(0.57, 0, 0.21), at(0.66, 0, 0.19)], 0.04, SHINE),
+      ...rod(at(t(0.88)), at(long - 1.5), 0.24, 0.2, STEEL, true), ...run([at(t(0.89), 0, 0.21), at(long - 1.55, 0, 0.19)], 0.04, SHINE),
     ];
     for (const side of [-1, 1]) {
-      const bow = [at(0.67), at(0.675, side * 0.45), at(0.695, side * 0.75), at(0.73, side * 0.9)];
+      const bow = [at(long - 1.5), at(long - 1.42, side * 0.45), at(long - 1.22, side * 0.75), at(long - 0.95, side * 0.9)];
       parts.push(...run(bow, 0.18, STEEL), ...run(bow.map((p) => [p[0], p[1] + 0.16, p[2]]), 0.035, SHINE));
     }
+    const BEND = 0.35;
     for (const side of [-0.9, 0, 0.9]) {
-      const start = side ? 0.73 : 0.67, steps = 7;
-      for (let k = 0; k < steps; k++) {
-        const t0 = start + ((1 - start) * k) / steps, t1 = start + ((1 - start) * (k + 1)) / steps;
-        const r = (n) => 0.18 * (1 - 0.82 * (n / steps) ** 2.2);
-        parts.push(...rod(at(t0, side), at(t1, side), r(k), r(k + 1), STEEL, true));
-        if (k < steps - 2) parts.push(...rod(at(t0, side, r(k) * 0.9), at(t1, side, r(k + 1) * 0.9), 0.035, 0.03, SHINE));
+      // Straight on to the heel, round it, and out to the point.
+      const points = [at(side ? long - 0.95 : long - 1.5, side)];
+      for (let k = 0; k <= 4; k++) {
+        const q = (k / 4) * (PI / 2);
+        points.push(new THREE.Vector3(...at(long - BEND + BEND * Math.sin(q), side)).addScaledVector(turn, BEND * (1 - Math.cos(q))).toArray());
+      }
+      const heel = new THREE.Vector3(...at(long, side)), tip = (s) => heel.clone().addScaledVector(turn, s).toArray();
+      for (let k = 1; k <= 6; k++) points.push(tip(BEND + ((TINE - BEND) * k) / 6));
+      const last = points.length - 1, thick = (k) => (k < last - 6 ? 0.18 : 0.18 * (1 - 0.82 * ((k - last + 6) / 6) ** 1.8));
+      for (let k = 0; k < last; k++) {
+        parts.push(...rod(points[k], points[k + 1], thick(k), thick(k + 1), STEEL, true));
+        if (k < last - 2) parts.push(...rod([points[k][0], points[k][1] + thick(k) * 0.9, points[k][2]],
+          [points[k + 1][0], points[k + 1][1] + thick(k + 1) * 0.9, points[k + 1][2]], 0.035, 0.03, SHINE));
       }
     }
     return parts;
@@ -727,7 +736,7 @@
   // experiment exp.js draws it, lying, carried or leaning.
   Object.assign(window.Study.footprints, { forkdown: [9, 2] });
   Object.assign(window.Study.props, {
-    forkdown: { make: () => fork([-4.75, 0.36, 0], [6.75, 0.36, 0]), variants: 1 },
+    forkdown: { make: () => fork([-4.75, 0.36, 0], [4.75, 0.36, 0], [0, 1, 0]), variants: 1 },
   });
 
   window.Study.yardFence = fence;

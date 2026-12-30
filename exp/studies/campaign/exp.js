@@ -50,22 +50,36 @@
   // ---------- the fork ----------
   // The leader and up to two more walk in single file with it on their helmets,
   // arms up, so that they cannot shoot. It goes where the leader goes.
-  const GAP = 2, BEHIND = 6.2, AHEAD = 5.3, RESTS = 1.95; // tiles: between them, the fork either side of the leader, its height
+  const GAP = 2, BEHIND = 6.2, AHEAD = 3.6, RESTS = 1.95; // tiles: between them, the fork either side of the leader, its height
   const HEADINGS = 32, PPT = 32, SIN = Math.sin(0.9);
-  // Lying in the yard, and leaning on the can: foot on the paving, its tines
-  // hooked over the rim. Each from the end of the grip to the points, about a
-  // spot on the ground.
+  // Lying in the yard and carried, its tines stick up. Leaned on the can, their
+  // heel sits on the rim and they reach down inside, for the men to climb. Each
+  // from the end of the grip to the heel, about a spot on the ground.
   const LONG = BEHIND + AHEAD;
-  const LIE = { at: fork, a: [-LONG / 2, 0.36, 0], b: [LONG / 2, 0.36, 0], hook: 0.6 };
-  const LEAN = { at: { x: CAN.x + 5, z: CAN.z + 1 }, a: [2.2, 0.36, 0.4], b: [-3.45, 10.32, -0.7], hook: 1.6 };
+  // Askew, so that the three tines show apart.
+  const ASKEW = [Math.cos(0.6) * (LONG / 2), Math.sin(0.6) * (LONG / 2)];
+  const LIE = { at: fork, a: [-ASKEW[0], 0.36, ASKEW[1]], b: [ASKEW[0], 0.36, -ASKEW[1]], way: [0, 1, 0] };
+  // Whether a spot on the ground is on the lying fork.
+  const onFork = (spot) => {
+    const dx = spot.x - fork.x, dz = spot.z - fork.z;
+    const along = Math.max(-1, Math.min(1, (dx * ASKEW[0] - dz * ASKEW[1]) / (LONG / 2) ** 2));
+    return Math.hypot(dx - along * ASKEW[0], dz + along * ASKEW[1]) < 2;
+  };
+  const LEAN = (() => {
+    const RIM = 7.85, side = -0.17, rise = RIM - 0.36, run = Math.sqrt(LONG * LONG - rise * rise);
+    const out = [Math.cos(side), Math.sin(side)], at = { x: CAN.x + 5, z: CAN.z + 1 };
+    const spot = (far, y) => [CAN.x + out[0] * far - at.x, y, CAN.z + out[1] * far - at.z];
+    // Square to the handle: in over the rim, and down.
+    return { at, a: spot(3 + run, 0.36), b: spot(3, RIM), way: [(-out[0] * rise) / LONG, -run / LONG, (-out[1] * rise) / LONG] };
+  })();
   let bearers = [], heading = 0, was = null, baker = null;
   const art = new Map();
 
   // The fork from `a` to `b` as a sprite, made the first time it is asked for.
-  function forkSprite(key, a, b, hook) {
+  function forkSprite(key, a, b, way) {
     if (!art.has(key)) {
       baker = baker || window.View.createBaker();
-      const mesh = new THREE.Mesh(window.Models.kit.merge(window.Study.fork(a, b, hook)), window.Models.kit.solid);
+      const mesh = new THREE.Mesh(window.Models.kit.merge(window.Study.fork(a, b, way)), window.Models.kit.solid);
       mesh.castShadow = mesh.receiveShadow = true;
       art.set(key, baker.sprite(mesh, 400, 420, 200, 300, 0));
     }
@@ -120,17 +134,17 @@
   function forkPictures() {
     let sprite, at, behind;
     if (step === 'stuck' || step === 'fetching') {
-      sprite = forkSprite('lie', LIE.a, LIE.b, LIE.hook);
+      sprite = forkSprite('lie', LIE.a, LIE.b, LIE.way);
       at = LIE.at;
       behind = 0;
     } else if (step === 'carrying' && bearers.length) {
       const k = ((Math.round((heading / (Math.PI * 2)) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS;
       const turn = (k / HEADINGS) * Math.PI * 2, along = (d) => [Math.sin(turn) * d, RESTS, Math.cos(turn) * d];
-      sprite = forkSprite(k, along(-BEHIND), along(AHEAD));
+      sprite = forkSprite(k, along(-BEHIND), along(AHEAD), [0, 1, 0]);
       at = bearers[0];
       behind = Math.min(...bearers.map((u) => Math.round(u.z * PPT * SIN))) - 1;
     } else if (step === 'out') {
-      sprite = forkSprite('lean', LEAN.a, LEAN.b, LEAN.hook);
+      sprite = forkSprite('lean', LEAN.a, LEAN.b, LEAN.way);
       at = LEAN.at;
     } else return [];
     const x = Math.round(at.x * PPT), y = Math.round(at.z * PPT * SIN), order = behind ?? y;
@@ -357,7 +371,7 @@
     const { state, view } = window.game, spot = view.pick(x, y);
     if (!spot || window.game.mode !== 'play' || !Fog.seen(spot.x, spot.z)) return;
     // Nobody can think of the fork until the men in the can have called.
-    if (heard && (step === 'stuck' || step === 'fetching') && Math.abs(spot.x - fork.x) < LONG / 2 + 0.5 && Math.abs(spot.z - fork.z) < 2.5) {
+    if (heard && (step === 'stuck' || step === 'fetching') && onFork(spot)) {
       step = 'fetching';
       say('Grab that garden fork!');
       march(state, byFork);
