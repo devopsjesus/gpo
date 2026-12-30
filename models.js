@@ -1,6 +1,6 @@
 // Procedural art: soldiers, scenery and terrain, all built in code.
 (function () {
-  const { W, H, GRASS, DIRT, WATER, BRIDGE } = window.Sim;
+  const { W, H } = window.Sim;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
   function seeded(seed) {
@@ -744,7 +744,7 @@
       piece(kind, (rnd() - 0.5) * reach, low + rnd() * (high - low), (rnd() - 0.5) * reach));
     if (window.YardModels && window.YardModels.PROPS[type]) return window.YardModels.shards(type, i, rnd);
     if (type === 'tree') {
-      const pine = Math.floor(seeded(i * 31 + 7)() * 6) % 2;
+      const pine = modelOf('tree', i) % 2;
       return [...[0.2, 0.45, 0.7].map((y) => piece('trunk', 0, y, 0)),
         ...scatter(pine ? 'needles' : 'leaves', 14, 0.8, 0.7, 1.8)];
     }
@@ -822,8 +822,29 @@
   // the next one.
   const spaced = (i, count) => Math.floor(((i * 0.6180339887) % 1) * count);
 
+  // The model that stands on tile i.
+  function modelOf(type, i) {
+    // A wood keeps to one kind, broadleaf or pine, as this throw has it (and
+    // `shards`), with three of that kind taking turns.
+    if (type === 'tree') return (Math.floor(seeded(i * 31 + 7)() * 6) % 2) + 2 * spaced(i, 3);
+    if (type === 'rock') return spaced(i, 4);
+    if (type === 'log') return i % 5;
+    return spaced(i, window.YardModels?.PROPS[type] ? 6 : 3);
+  }
+
+  // A tree or rock is also turned and sized, in one of a few ways: [turn, size].
+  const POSES = [[0.4, 1], [2.1, 0.86], [3.7, 1.14], [5.3, 0.93]];
+  const poseOf = (i) => Math.floor(((i * 0.7548776662) % 1) * POSES.length);
+
+  // Names how tile i's piece looks, its neighbours aside: tiles with the same
+  // name share one picture. Every building is its own.
+  function look(type, i) {
+    if (BUILDINGS[type.replace('_side', '')]) return `${type}/${i}`;
+    return `${type}/${modelOf(type, i)}/${type === 'tree' || type === 'rock' ? poseOf(i) : ''}`;
+  }
+
   function prop(type, i, props, slats, blown = []) {
-    const rnd = seeded(i * 31 + 7), group = new THREE.Group();
+    const group = new THREE.Group();
     const add = (geo, material) => {
       const m = new THREE.Mesh(geo, material);
       m.castShadow = m.receiveShadow = true;
@@ -835,22 +856,19 @@
       props[i - W] === kind, props[i + W] === kind,
     ];
     if (type === 'tree') {
-      // A wood keeps to one kind, broadleaf or pine, as this throw has it (and
-      // `shards`), with three of that kind taking turns.
-      const variant = (Math.floor(rnd() * 6) % 2) + 2 * spaced(i, 3);
+      const variant = modelOf(type, i), [turn, size] = POSES[poseOf(i)];
       const tree = cached(`tree${variant}`, () => (variant % 2 ? pine(variant + 11) : broadleaf(variant + 3)));
       add(tree.trunk, solid);
       add(tree.crown, variant % 2 ? needles : leafy);
-      group.rotation.y = rnd() * 6.3;
-      group.scale.setScalar(0.82 + rnd() * 0.36);
+      group.rotation.y = turn;
+      group.scale.setScalar(size);
     } else if (type === 'rock') {
-      rnd(); // the first throw, too alike to turn it by
-      const variant = spaced(i, 4);
+      const variant = modelOf(type, i);
       add(cached(`rock${variant}`, () => rock(variant + 1)), rocky);
-      group.rotation.y = rnd() * 6.3;
+      group.rotation.y = POSES[poseOf(i)][0];
     } else if (type === 'log') {
-      const [west, east, north, south] = joined('log');
-      add(cached(`log${i % 5}${west}${east}${north}${south}`, () => logWall(i % 5, west, east, north, south)), solid);
+      const [west, east, north, south] = joined('log'), variant = modelOf(type, i);
+      add(cached(`log${variant}${west}${east}${north}${south}`, () => logWall(variant, west, east, north, south)), solid);
     } else if (BUILDINGS[type.replace('_side', '')]) {
       const house = describe(type, i, slats), local = blown.map(house.local);
       add(cached(`${house.key}/${local.map((p) => p.map((v) => v.toFixed(2))).join(';')}`, () => {
@@ -860,7 +878,7 @@
       group.rotation.y = (house.turn * Math.PI) / 2;
     } else if (window.YardModels && window.YardModels.PROPS[type]) {
       // The variants' own seeds are far apart, since small ones begin alike.
-      const variant = spaced(i, 6), sides = type === 'fence' ? joined('fence') : [];
+      const variant = modelOf(type, i), sides = type === 'fence' ? joined('fence') : [];
       add(cached(`${type}${variant}${sides}`, () => merge(window.YardModels.PROPS[type](seeded((variant + 1) * 2654435761), sides))), solid);
       const [w, d] = window.Sim.FOOTPRINT[type] || [1, 1];
       if (type === 'brick') {
@@ -870,128 +888,13 @@
       group.position.set(x + w / 2, 0, z + d / 2);
       return group;
     } else {
-      const variant = spaced(i, 3);
+      const variant = modelOf('bag', i);
       const [west, east, north, south] = joined('bag');
       const down = (north || south) && !(west || east);
       add(cached(`bag${variant}${down}`, () => sandbags(variant + 1, down)), solid);
     }
     group.position.set(x + 0.5, 0, z + 0.5);
     return group;
-  }
-
-  // ---------- terrain ----------
-  // `yard` is the backyard's layout (`Yard.layout`), or nothing for the open field.
-  // Returns the scenery to draw and `paint`, which colours the soil under a
-  // stretch of it, given in tiles, ahead of that stretch being drawn.
-  function ground(terrain, yard) {
-    const S = 16, width = W * S, height = H * S; // Coarse texels keep the ground gritty.
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    const type = (x, z) => {
-      x = Math.min(W - 1, Math.max(0, x));
-      z = Math.min(H - 1, Math.max(0, z));
-      return terrain[z * W + x] === BRIDGE ? WATER : terrain[z * W + x];
-    };
-    const weight = (wx, wz, kind) => {
-      const x = Math.floor(wx - 0.5), z = Math.floor(wz - 0.5), fx = wx - 0.5 - x, fz = wz - 0.5 - z;
-      const at = (dx, dz) => (type(x + dx, z + dz) === kind ? 1 : 0);
-      return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fz) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fz;
-    };
-    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-    const step = (a, b, v) => smooth(Math.min(1, Math.max(0, (v - a) / (b - a))));
-
-    const group = new THREE.Group();
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.magFilter = map.minFilter = THREE.NearestFilter;
-    map.generateMipmaps = false;
-
-    function paint(west, north, east, south) {
-      paved.yard = yard;
-      // A couple of texels over, so that none at the edge is left bare.
-      const left = Math.max(0, Math.floor(west * S) - 2), right = Math.min(width, Math.ceil(east * S) + 2);
-      const top = Math.max(0, Math.floor(north * S) - 2), bottom = Math.min(height, Math.ceil(south * S) + 2);
-      const image = ctx.createImageData(right - left, bottom - top);
-      for (let py = top; py < bottom; py++) {
-        for (let px = left; px < right; px++) {
-          const x = px / S, z = py / S;
-          const wx = x + (fbm(x * 1.3 + 9, z * 1.3) - 0.5) * 1.0, wz = z + (fbm(x * 1.3, z * 1.3 + 17) - 0.5) * 1.0;
-          const patch = fbm(x * 0.33, z * 0.33), grain = noise(px * 0.45, py * 0.45), fine = hash(px, py);
-          let c;
-          if (yard) {
-            // A mown lawn, striped where the mower went up and down. Kept dark and
-            // cool, so that the bright green plastic stands off it.
-            c = mix([40, 60, 38], [52, 68, 40], step(0.35, 0.68, patch));
-            if (Math.floor((x + (fbm(x * 0.5, z * 0.5) - 0.5) * 0.3) / 2) % 2) c = mix(c, [64, 80, 48], 0.4);
-            c = mix(c, [34, 56, 36], step(0.6, 0.72, fbm(x * 0.9 + 31, z * 0.9)));
-          } else {
-            c = mix([50, 66, 38], [70, 74, 45], step(0.3, 0.72, patch));
-            c = mix(c, [36, 54, 32], step(0.52, 0.72, fbm(x * 0.8 + 31, z * 0.8)));
-            const mud = step(0.6, 0.72, fbm(x * 0.45 + 57, z * 0.45 + 11));
-            c = mix(c, [72, 60, 44], mud * 0.85);
-          }
-          const bare = step(0.3, 0.62, weight(wx, wz, DIRT) + (grain - 0.5) * 0.35);
-          if (bare) {
-            let dirt = mix([72, 58, 43], [98, 82, 60], patch);
-            if (noise(px * 0.19, py * 0.19) > 0.72) dirt = mix(dirt, [50, 42, 32], 0.7);
-            // Pale gravel washes.
-            const gravel = step(0.56, 0.7, fbm(x * 0.6 + 3, z * 0.6 + 41)) * step(0.42, 0.6, noise(px * 0.3, py * 0.3));
-            dirt = mix(dirt, [118, 110, 94], gravel * (yard ? 0.25 : 0.45));
-            c = mix(c, dirt, bare);
-          }
-          const water = yard ? 0 : weight(x + (wx - x) * 0.6, z + (wz - z) * 0.6, WATER);
-          c = mix(c, [50, 41, 29], step(0.24, 0.45, water));
-          const depth = step(0.47, 0.54, water);
-          c = mix(c, mix([40, 68, 76], [18, 36, 58], step(0.55, 0.95, water)), depth);
-          if (water > 0.49 && water < 0.56 && noise(px * 0.16, py * 0.16) > 0.6) c = mix(c, [92, 104, 98], 0.5);
-          let shade = 0.76 + grain * 0.34 + (fine - 0.5) * (depth ? 0.14 : 0.5);
-          if (yard) [c, shade] = paved(x, z, px, py, c, shade);
-          const i = ((py - top) * (right - left) + px - left) * 4;
-          for (let k = 0; k < 3; k++) image.data[i + k] = c[k] * shade;
-          image.data[i + 3] = 255;
-        }
-      }
-      ctx.putImageData(image, left, top);
-      map.needsUpdate = true;
-    }
-
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshLambertMaterial({ map }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.set(W / 2, 0, H / 2);
-    floor.receiveShadow = true;
-    group.add(floor, ...clutter(terrain, yard));
-    if (yard) group.add(window.YardModels.lying(yard));
-    return { group, paint };
-  }
-
-  // The parts of a yard with hard edges: the sandbox, the patio and the pool.
-  // Returns the colour and how much it is shaded.
-  function paved(x, z, px, py, colour, shade) {
-    const { yard } = paved;
-    const inRect = (r) => r && x >= r.x && z >= r.z && x < r.x + r.w && z < r.z + r.d;
-    if (inRect(yard.sandbox)) {
-      // Damp, raked sand, kept darker than a tan man so that he shows on it.
-      const ripple = Math.sin((x * 3 + fbm(x, z) * 5) * 2.2);
-      return [ripple > 0.5 ? [120, 102, 70] : [106, 90, 62], 0.84 + noise(px * 0.6, py * 0.6) * 0.3];
-    }
-    if (inRect(yard.patio)) {
-      // Square flags, each a shade of its own, laid with offset joints.
-      const row = Math.floor((z - yard.patio.z) / 1.5), at = x - yard.patio.x + (row % 2) * 0.75;
-      const grout = at % 1.5 < 0.07 || (z - yard.patio.z) % 1.5 < 0.09;
-      const tone = hash(Math.floor(at / 1.5) + 3, row + 7);
-      return [grout ? [52, 48, 40] : [94 + tone * 16, 92 + tone * 13, 82 + tone * 8], 0.86 + noise(px * 0.35, py * 0.35) * 0.26];
-    }
-    const { pool } = yard;
-    const out = pool ? Math.hypot((x - pool.x) / pool.rx, (z - pool.z) / pool.rz) : 2;
-    if (out < 1) {
-      // A plastic pool: flat blue floor, deeper toward the middle, with glints.
-      const glint = Math.abs(noise(x * 2.4, z * 2.4) - 0.5) < 0.04;
-      const water = out > 0.78 ? [74, 118, 142] : [52, 96, 128];
-      return [glint ? [128, 166, 176] : water, 0.96 + noise(px * 0.2, py * 0.2) * 0.08];
-    }
-    return [colour, shade];
   }
 
   // One section of bridge, built of the same toy logs: a deck of them laid across
@@ -1015,59 +918,5 @@
     return mesh;
   }
 
-  // Grass tufts, pebbles and wildflowers. A yard's lawn is mown short, with daisies.
-  function clutter(terrain, yard) {
-    const rnd = seeded(4242);
-    const pos = [], col = [];
-    for (let b = 0; b < 7; b++) {
-      const a = (b / 7) * Math.PI * 2, r = 0.02 + rnd() * 0.05, h = 0.07 + rnd() * 0.08, lean = 0.07;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      pos.push(x - 0.016, 0, z, x + 0.016, 0, z, x + Math.cos(a) * lean, h, z + Math.sin(a) * lean);
-      col.push(0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 1.35, 1.35, 1.35);
-    }
-    const blades = triangles(pos, col);
-    for (let i = 0; i < blades.attributes.normal.count; i++) blades.attributes.normal.setXYZ(i, 0, 1, 0);
-    const tuft = bothSides(blades);
-
-    // The counts below are for a 44×32 map, which had about 120 tiles of dirt; a
-    // bigger one is strewn to match. A road grows less than its map does, so
-    // what lies on dirt goes by the tiles of it.
-    const spread = (W * H) / (44 * 32);
-    const scatter = (geo, material, count, kind, colors, y, size) => {
-      // With none of that ground there is nowhere to put any.
-      const tiles = terrain.filter((t) => t === kind).length;
-      count = tiles && Math.round(count * (kind === DIRT ? tiles / 120 : spread));
-      const mesh = new THREE.InstancedMesh(geo, material, count);
-      const dummy = new THREE.Object3D(), color = new THREE.Color();
-      for (let i = 0; i < count; ) {
-        const x = rnd() * W, z = rnd() * H;
-        if (terrain[Math.floor(z) * W + Math.floor(x)] !== kind) continue;
-        dummy.position.set(x, y, z);
-        dummy.rotation.set(0, rnd() * 6.3, 0);
-        dummy.scale.setScalar(size * (0.6 + rnd() * 0.8));
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-        mesh.setColorAt(i, color.set(colors[Math.floor(rnd() * colors.length)]));
-        i++;
-      }
-      mesh.receiveShadow = true;
-      return mesh;
-    };
-    const grassy = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const stony = new THREE.MeshLambertMaterial({ flatShading: true });
-    const pebble = new THREE.IcosahedronGeometry(0.045, 0);
-    if (yard) {
-      return [
-        scatter(tuft, grassy, 4200, GRASS, [0x3c5628, 0x485e2e, 0x324a24, 0x4e5a30], 0, 0.7),
-        scatter(pebble, stony, 110, GRASS, [0x8c8a78, 0x8c8a78, 0x94742c], 0.05, 1), // daisies
-        scatter(pebble, stony, 500, DIRT, [0x6e6558, 0x4d463c, 0x7a6a52], 0.012, 1),
-      ];
-    }
-    return [
-      scatter(tuft, grassy, 3200, GRASS, [0x42562a, 0x54602f, 0x334522, 0x626238], 0, 1),
-      scatter(pebble, stony, 800, DIRT, [0x6e6558, 0x4d463c, 0x8a8272], 0.012, 1),
-    ];
-  }
-
-  window.Models = { soldier, pose, prop, ground, bridge, wreck, shards, debris, forget, kit: { part, merge, box, ball, rod, lathe, roundBox, foliage, solid } };
+  window.Models = { soldier, pose, prop, look, bridge, wreck, shards, debris, forget, kit: { part, merge, box, ball, rod, lathe, roundBox, foliage, solid } };
 })();

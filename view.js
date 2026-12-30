@@ -4,335 +4,30 @@
 (function () {
   const { W, H, WATER, BRIDGE } = window.Sim;
   const Models = window.Models;
-  const PPT = 32; // game pixels per tile
-  const PITCH = 0.9, SIN = Math.sin(PITCH), COS = Math.cos(PITCH);
+  const { PPT, PITCH, SIN, COS, BAYER, COLORS, palette, nearest, ink, css, DARKEN, DIM, HIGHLIGHT, SCREEN, TAN_SWAP,
+    unpackArt, areaOf } = window.Pixels;
+  const { facing, plate, project, bore, muzzleFlash } = window.Figures;
+  const createBaker = window.Baker;
   const DIRS = 8, WALK = 8;
   const FRAME = 1 / 12; // seconds each shooting frame is held
   const SHOT = ['kick', 'settle', 'smoke'];
-  const COLORS = { green: 0x78a83a, tan: 0xccb88c };
   const GREEN_PLASTIC = 0x66862e; // what the green men are moulded in
-  const TAN_LIGHT = 1.65; // how much paler a tan man is than a green one
-  const TAN_SHADE = 1.35; // above 1 deepens a tan man's shadows, keeping his lights
   const SIGHT_INK = { move: 0xf4f0dc, fire: 0xff3018, far: 0xffc83c };
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   const plastic = (color) =>
     new THREE.MeshPhongMaterial({ color, specular: 0x1c1c14, shininess: 16, flatShading: true, vertexColors: true });
   const MAT = { green: plastic(COLORS.green), tan: plastic(COLORS.tan) };
 
-  // ---------- palette ----------
-  // The game's own 256 colours: sixteen ramps of sixteen shades. Index 0 is clear.
-  const RAMPS = [
-    0xc8c8c0, 0xaaa290, 0x7a8a52, 0x94905a, 0x426c48, 0x668240, 0x9ccc50, 0x80a042,
-    0xe4762e, 0xb44c28, 0xa48464, 0xa2724a, 0xccb88c, 0x4a78a8, 0xffb434, 0xfff0a4,
-  ];
-  const palette = [];
-  for (const base of RAMPS) {
-    for (let s = 0; s < 16; s++) {
-      const k = (s + 0.4) / 12.5, wash = Math.max(0, k - 1) * 0.9;
-      palette.push([16, 8, 0].map((shift) => {
-        const v = Math.min(255, ((base >> shift) & 255) * Math.min(1, k));
-        return Math.round(v + (255 - v) * wash);
-      }));
-    }
-  }
-  palette[0] = [0, 0, 0];
-  // The ramps hold no true red. The darkest step of most ramps is the same
-  // near-black, so four of those become reds (for toy bricks), and one near-white
-  // becomes the pure red of the sight.
-  [[120, 14, 10], [158, 22, 14], [196, 34, 20], [228, 62, 40]].forEach((red, i) => { palette[16 * (i + 1)] = red; });
-  palette[255] = [255, 28, 20];
-
-  // Nearest palette entry for every 5-bit colour, so lookups are instant.
-  const cube = new Uint8Array(32768);
-  for (let i = 0; i < 32768; i++) {
-    const r = ((i >> 10) << 3) + 4, g = (((i >> 5) & 31) << 3) + 4, b = ((i & 31) << 3) + 4;
-    let best = 1, low = Infinity;
-    for (let p = 1; p < 256; p++) {
-      const c = palette[p];
-      const d = 3 * (r - c[0]) ** 2 + 4 * (g - c[1]) ** 2 + 2 * (b - c[2]) ** 2;
-      if (d < low) { low = d; best = p; }
-    }
-    cube[i] = best;
-  }
-  const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-  const nearest = (r, g, b) => cube[((clamp255(r) >> 3) << 10) | ((clamp255(g) >> 3) << 5) | (clamp255(b) >> 3)];
-  const ink = (hex) => nearest((hex >> 16) & 255, (hex >> 8) & 255, hex & 255);
-
-  const table = (change) => Uint8Array.from(palette, (c, i) => (i ? nearest(...c.map(change)) : 0));
-  const DARKEN = table((v) => Math.round(v * 0.55));
-  const DIM = table((v) => Math.round(v * 0.8));
-  const HIGHLIGHT = table((v, k) => Math.round(v * 0.6 + [255, 240, 140][k] * 0.4));
-  // Little-endian RGBA for putImageData.
-  const SCREEN = Uint32Array.from(palette, ([r, g, b]) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0);
-
-  // Tan men are the green men recoloured step for step, so they are moulded
-  // alike. Pale plastic washes its own shading out, so theirs is stretched.
-  const TAN_SWAP = (() => {
-    const first = 16 * RAMPS.indexOf(COLORS.tan), tans = palette.slice(first, first + 16);
-    const bright = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b;
-    const PEAK = 200; // about the brightest a tan man gets
-    return Uint8Array.from(palette, (c, i) => {
-      if (!i) return 0;
-      const want = PEAK * Math.min(1, (bright(c) * TAN_LIGHT) / PEAK) ** TAN_SHADE;
-      const gap = (tan) => Math.abs(bright(tan) - want);
-      return first + tans.reduce((best, tan, k) => (gap(tan) < gap(tans[best]) ? k : best), 0);
-    });
-  })();
-
-  // Converts rendered RGBA to palette indices with a little ordered dithering.
-  // The pattern is fixed to the image, so it moves with the picture.
-  function toIndices(data, w, h, dither = 14) {
-    const out = new Uint8Array(w * h);
-    for (let y = 0, i = 0; y < h; y++) {
-      for (let x = 0; x < w; x++, i++) {
-        const j = i * 4;
-        if (!data[j + 3]) continue;
-        const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * dither;
-        const l = 0.299 * data[j] + 0.587 * data[j + 1] + 0.114 * data[j + 2];
-        const tone = (v) => Math.round(l + (v - l) * 0.85 + t);
-        out[i] = nearest(tone(data[j]), tone(data[j + 1]), tone(data[j + 2]));
-      }
-    }
-    return out;
-  }
-
-  // Tidies a sprite as a pixel artist would: no loose specks, one-pixel whiskers,
-  // pinholes or lone pixels that are far lighter or darker than their neighbours.
-  function tidy(pix, w, h) {
-    const around = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
-    const sides = [-1, 1, -w, w];
-    const inner = (i) => i % w > 0 && i % w < w - 1 && i >= w && i < w * (h - 1);
-    const seen = new Uint8Array(w * h);
-    for (let i = 0; i < pix.length; i++) {
-      if (!pix[i] || seen[i]) continue;
-      const group = [i];
-      seen[i] = 1;
-      for (let k = 0; k < group.length; k++) {
-        if (!inner(group[k])) continue;
-        for (const d of around) {
-          const j = group[k] + d;
-          if (pix[j] && !seen[j]) {
-            seen[j] = 1;
-            group.push(j);
-          }
-        }
-      }
-      if (group.length < 8) for (const j of group) pix[j] = 0;
-    }
-    for (let i = 0; i < pix.length; i++) {
-      if (!pix[i] || !inner(i)) continue;
-      let friends = 0;
-      for (let k = 0; k < 8 && friends < 2; k++) if (pix[i + around[k]]) friends++;
-      if (friends < 2) pix[i] = 0;
-    }
-    const near = [0, 0, 0, 0];
-    for (let i = w; i < w * (h - 1); i++) {
-      if (!pix[i - 1] || !pix[i + 1] || !pix[i - w] || !pix[i + w] || !inner(i)) continue;
-      // The four beside it, from darkest to lightest.
-      for (let k = 0; k < 4; k++) {
-        const c = pix[i + sides[k]];
-        let at = k;
-        while (at && LUMA[near[at - 1]] > LUMA[c]) { near[at] = near[at - 1]; at--; }
-        near[at] = c;
-      }
-      const own = pix[i] ? LUMA[pix[i]] : null;
-      if (own === null || own > LUMA[near[3]] + 150 || own < LUMA[near[0]] - 150) pix[i] = near[1];
-    }
-    return pix;
-  }
-  const LUMA = Uint16Array.from(palette, ([r, g, b]) => 3 * r + 6 * g + b);
-
-  // Cuts a layer down to its used pixels and remembers the anchor offset.
-  function crop(pixels, w, h, ax, ay) {
-    let x0 = w, y0 = h, x1 = -1, y1 = -1;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (!pixels[y * w + x]) continue;
-        x0 = Math.min(x0, x);
-        y0 = Math.min(y0, y);
-        x1 = Math.max(x1, x);
-        y1 = Math.max(y1, y);
-      }
-    }
-    if (x1 < 0) return null;
-    const cw = x1 - x0 + 1, ch = y1 - y0 + 1, pix = new Uint8Array(cw * ch);
-    for (let y = 0; y < ch; y++) pix.set(pixels.subarray((y + y0) * w + x0, (y + y0) * w + x0 + cw), y * cw);
-    return { pix, w: cw, h: ch, x: x0 - ax, y: y0 - ay };
-  }
-
-  // Reads pictures packed by tools/bake.py: each cache's entries as JSON, with
-  // their pixels gathered in one block.
-  function unpackArt({ maps, pixels }) {
-    const raw = atob(pixels), block = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) block[i] = raw.charCodeAt(i);
-    return JSON.parse(maps, (key, v) => (v && v.$ ? block.subarray(v.$[0], v.$[0] + v.$[1]) : v));
-  }
-
-  // ---------- baking ----------
-  function createBaker() {
-    const SS = 2; // supersampling before reducing to game resolution
-    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.BasicShadowMap;
-    renderer.setClearColor(0x000000, 0);
-
-    function studio(span, fill = 1.7, key = 2.7, from = [-17, 26, 4]) {
-      const scene = new THREE.Scene();
-      scene.add(new THREE.HemisphereLight(0xb6c0cc, 0x463c2a, fill));
-      const sun = new THREE.DirectionalLight(0xeee2c2, key);
-      sun.position.set(...from);
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(512, 512);
-      Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span, far: 80 });
-      sun.shadow.bias = -0.002;
-      sun.shadow.normalBias = 0.02; // no speckled self-shadowing on figures
-      scene.add(sun, sun.target);
-      return scene;
-    }
-
-    // The picture is shrunk on one canvas, used again for every sprite.
-    const shrunk = document.createElement('canvas');
-    const shrink = shrunk.getContext('2d', { willReadFrequently: true });
-    // Three.js holds every geometry it has drawn until told to let go. Only the
-    // figures, drawn over and over, are worth holding.
-    const release = (root) => root.traverse((m) => {
-      const geometry = m.geometry;
-      if (geometry && !geometry.userData.kept) {
-        // A cut of a figure shares its points with the whole, which is kept.
-        if (geometry.userData.cut) for (const name of Object.keys(geometry.attributes)) geometry.deleteAttribute(name);
-        geometry.dispose();
-      }
-      if (m.isInstancedMesh) m.dispose();
-    });
-
-    function shoot(scene, w, h, ax, ay, target) {
-      const camera = new THREE.OrthographicCamera(-ax / PPT, (w - ax) / PPT, ay / PPT, -(h - ay) / PPT, 0.1, 200);
-      camera.position.set(target.x, target.y + SIN * 60, target.z + COS * 60);
-      camera.lookAt(target);
-      renderer.setSize(w * SS, h * SS, false);
-      renderer.render(scene, camera);
-      shrunk.width = w;
-      shrunk.height = h;
-      shrink.imageSmoothingQuality = 'high';
-      shrink.drawImage(renderer.domElement, 0, 0, w, h);
-      return shrink.getImageData(0, 0, w, h).data;
-    }
-
-    // Figures get a harder, lower light than the ground so their shapes read.
-    const SPRITE_SUN = [-15, 20, 13];
-    const stage = studio(4, 0.95, 3.7, SPRITE_SUN);
-    const key = stage.children.find((child) => child.isDirectionalLight);
-    // Where the light on sprites comes from; with no argument, the game's own sun.
-    const light = (from = SPRITE_SUN) => key.position.set(...from);
-    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ opacity: 0.45 })); // stays below the solid cut-off
-    catcher.rotation.x = -Math.PI / 2;
-    catcher.receiveShadow = true;
-    stage.add(catcher);
-    const origin = new THREE.Vector3();
-
-    // One object at the origin becomes a hard-edged body and a shadow mask.
-    function sprite(object, w, h, ax, ay, dither) {
-      stage.add(object);
-      const d = shoot(stage, w, h, ax, ay, origin);
-      stage.remove(object);
-      release(object);
-      const shadow = new Uint8Array(w * h);
-      for (let i = 0; i < w * h; i++) {
-        const a = d[i * 4 + 3];
-        d[i * 4 + 3] = a >= 128 ? 255 : 0;
-        if (a < 128 && a >= 45) shadow[i] = 1;
-      }
-      const body = tidy(toIndices(d, w, h, dither), w, h);
-      // Shade only the edges away from the light, so thin parts survive.
-      const rim = [];
-      for (let i = 0; i < w * h; i++) {
-        if (body[i] && !(body[i + 1] && body[i + w])) rim.push(i);
-      }
-      for (const i of rim) body[i] = DARKEN[body[i]];
-      return { body: crop(body, w, h, ax, ay), shadow: crop(tidy(shadow, w, h), w, h, ax, ay) };
-    }
-
-    // The ground is one picture, drawn a square at a time as it is wanted, so that
-    // a new map does not keep the player waiting for parts he cannot see yet.
-    const CELL = 256, EDGE = 4; // the edge keeps shrinking and dithering seamless
-    function landscape(terrain, yard) {
-      let scene = studio(30);
-      let land = Models.ground(terrain.slice(), yard);
-      scene.add(land.group);
-      const w = W * PPT, h = Math.round(H * PPT * SIN), middle = new THREE.Vector3(W / 2, 0, H / 2);
-      const picture = new Uint8Array(w * h);
-      const across = Math.ceil(w / CELL), down = Math.ceil(h / CELL);
-      const drawn = new Uint8Array(across * down);
-      let left = across * down;
-
-      // Once nothing more is wanted of it, the whole scene goes.
-      function dispose() {
-        if (!scene) return;
-        release(scene);
-        scene.traverse((m) => {
-          m.material?.map?.dispose();
-          m.shadow?.dispose();
-        });
-        scene = land = null; // and the canvas its soil was painted on
-      }
-
-      function draw(col, row) {
-        if (drawn[row * across + col]) return;
-        drawn[row * across + col] = 1;
-        const x0 = Math.max(0, col * CELL - EDGE), x1 = Math.min(w, (col + 1) * CELL + EDGE);
-        const y0 = Math.max(0, row * CELL - EDGE), y1 = Math.min(h, (row + 1) * CELL + EDGE);
-        land.paint(x0 / PPT, y0 / (PPT * SIN), x1 / PPT, y1 / (PPT * SIN));
-        const wide = x1 - x0, tall = y1 - y0;
-        const square = toIndices(shoot(scene, wide, tall, w / 2 - x0, h / 2 - y0, middle), wide, tall);
-        for (let y = row * CELL; y < Math.min(h, (row + 1) * CELL); y++) {
-          const from = (y - y0) * wide + col * CELL - x0;
-          picture.set(square.subarray(from, from + Math.min(CELL, w - col * CELL)), y * w + col * CELL);
-        }
-        if (!--left) dispose();
-      }
-
-      return {
-        picture, dispose,
-        get done() { return !left; },
-        get left() { return left; },
-        // Draws whatever is still blank in a rectangle of the picture.
-        need(x0, y0, x1, y1) {
-          for (let row = Math.max(0, Math.floor(y0 / CELL)); row < Math.min(down, Math.ceil(y1 / CELL)); row++) {
-            for (let col = Math.max(0, Math.floor(x0 / CELL)); col < Math.min(across, Math.ceil(x1 / CELL)); col++) draw(col, row);
-          }
-        },
-        // Draws one more square, the blank one nearest to (x, y).
-        next(x, y) {
-          let best = null, low = Infinity;
-          for (let i = 0; i < drawn.length; i++) {
-            const far = Math.hypot(((i % across) + 0.5) * CELL - x, (Math.floor(i / across) + 0.5) * CELL - y);
-            if (!drawn[i] && far < low) { low = far; best = i; }
-          }
-          if (best !== null) draw(best % across, Math.floor(best / across));
-        },
-      };
-    }
-
-    // The whole picture at once.
-    function ground(terrain, yard) {
-      const land = landscape(terrain, yard);
-      land.need(0, 0, Infinity, Infinity);
-      return land.picture;
-    }
-
-    return { sprite, ground, landscape, light };
-  }
-
   function create(canvas) {
     const ctx = canvas.getContext('2d', { alpha: false });
     const baker = createBaker();
+    const light = window.Daylight.create(SCREEN, ink); // the time of day
     const cache = new Map();
     const units = new Map(), props = new Map();
     const holes = new Map(); // wall sections blown out of each damaged building
-    let groundSeed = null, land = null, floor = null, layout = [];
-    let terrain = null, logs = [], sites = []; // from the game: the land, loose logs, planned bridge sections
-    const landed = [], splashes = [], noises = [];
+    let groundSeed = null, floor = null, layout = [];
+    let terrain = null, logs = [], flying = [], sites = []; // from the game: the land, loose logs, planned bridge sections
+    const splashes = [], noises = [];
     let litter = []; // helmets, weapons and bases lying about
     const bridges = new Map(); // a sprite for each way a section can join its neighbours
     let particles = [], rockets = [], flagAt = null, cursorAt = null, sight = null, marked = null, selection = [], box = null, held = null;
@@ -340,7 +35,8 @@
     let mark = null; // where an order was just given, and what it was
     let markers = [], markerClock = 0; // mission flags, and arrows over particular men
     // The 8-bit screen: palette indices, then expanded to RGBA once per frame.
-    let screen, shaded, image, rgba, cx = 0, cy = 0;
+    let screen, shaded, toys, image, rgba, cx = 0, cy = 0;
+    let drawnAt = null; // where the camera was for the picture on screen
 
     // ---------- camera ----------
     const focus = { x: 8, z: 23 };
@@ -348,14 +44,17 @@
     let factor = 3, offset = 0;
     let wheel = 0, wheelAt = -Infinity, wheelLast = 0, steppedAt = 0, spent = false, pinching = false;
 
-    const mapW = W * PPT, mapH = Math.round(H * PPT * SIN);
+    let area = areaOf(); // the part of the field the map covers, in its pixels
     const toX = (x) => Math.round(x * PPT);
     const toY = (z, y = 0) => Math.round(z * PPT * SIN - y * PPT * COS);
+    // Where a pixel of the field lies in the ground picture, or -1 off the map.
+    const floorAt = (x, y) => (x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h
+      ? (y - area.y) * area.w + x - area.x : -1);
 
     function clampCamera() {
       const within = (v, view, size) => (view >= size ? (size - view) / 2 : Math.min(size - view, Math.max(0, v)));
-      cam.x = within(cam.x, canvas.width, mapW);
-      cam.y = within(cam.y, canvas.height, mapH);
+      cam.x = area.x + within(cam.x - area.x, canvas.width, area.w);
+      cam.y = area.y + within(cam.y - area.y, canvas.height, area.h);
       focus.x = (cam.x + canvas.width / 2) / PPT;
       focus.z = (cam.y + canvas.height / 2) / (PPT * SIN);
     }
@@ -428,7 +127,7 @@
       const ratio = window.devicePixelRatio || 1;
       const space = room(), width = space.width * ratio, height = space.height * ratio;
       fitted = `${space.width}x${space.height}`;
-      const smallest = Math.max(1, Math.ceil(Math.max(width / mapW, height / mapH)));
+      const smallest = Math.max(1, Math.ceil(Math.max(width / area.w, height / area.h)));
       factor = Math.min(8, Math.max(smallest, usualSize(height, space.beside) + offset));
       const centre = { ...focus };
       canvas.width = Math.floor(width / factor);
@@ -437,8 +136,11 @@
       canvas.style.height = `${(canvas.height * factor) / ratio}px`;
       screen = new Uint8Array(canvas.width * canvas.height);
       shaded = new Uint8Array(canvas.width * canvas.height);
+      // Which screen pixels show a toy, for the light to tell them from the rest.
+      toys = new Uint8Array(canvas.width * canvas.height);
       image = ctx.createImageData(canvas.width, canvas.height);
       rgba = new Uint32Array(image.data.buffer);
+      drawnAt = null; // a resized canvas is blank
       lookAt(centre.x, centre.z);
       return factor;
     }
@@ -486,7 +188,8 @@
       const r = canvas.getBoundingClientRect();
       const x = (((clientX - r.left) / r.width) * canvas.width + Math.round(cam.x)) / PPT;
       const z = (((clientY - r.top) / r.height) * canvas.height + Math.round(cam.y)) / (PPT * SIN);
-      return x >= 0 && z >= 0 && x < W && z < H ? { x, z } : null;
+      const inMap = toX(x) >= area.x && toX(x) < area.x + area.w && toY(z) >= area.y && toY(z) < area.y + area.h;
+      return inMap ? { x, z } : null;
     }
 
     // ---------- sprites ----------
@@ -506,12 +209,12 @@
       const type = layout[i];
       const x = i % W;
       // Walls and sandbags change shape to suit their neighbours.
-      const joins = ['log', 'bag', 'brick', 'fence'].includes(type)
+      const joins = window.Kinds.SCENERY[type]?.joins
         ? [x > 0 && layout[i - 1], x < W - 1 && layout[i + 1], layout[i - W], layout[i + W]].map((n) => +(n === type)).join('')
         : '';
       const footprint = window.Sim.FOOTPRINT[type];
       const blown = holes.get(i);
-      const key = `${type}/${i}/${joins}/${blown || ''}`;
+      const key = `${Models.look(type, i)}/${joins}/${blown || ''}`;
       let found = cache.get(key);
       if (!found) {
         const mesh = Models.prop(type, i, layout, undefined, blown);
@@ -586,18 +289,12 @@
     let unpacking = false;
     // Sprites are drawn ahead of need in spare moments, so that nothing stalls the
     // first time it is wanted. The game calls this with the time it can spare.
-    let turns = 0, undrawn = [], soilTurn = false; // scenery not yet looked at
-    // Draws one more piece of the map that is out of view, nearest first, ground
-    // and scenery by turns. False once there is none left.
+    let turns = 0, undrawn = []; // scenery not yet looked at
+    // Draws one more piece of scenery that is out of view, the nearest first.
+    // False once there is none left.
     function drawMap() {
+      if (!undrawn.length) return false;
       const x = cam.x + canvas.width / 2, y = cam.y + canvas.height / 2;
-      const soil = land && !land.done;
-      if (!soil && !undrawn.length) return false;
-      soilTurn = !soilTurn;
-      if (soil && (soilTurn || !undrawn.length)) {
-        land.next(x, y);
-        return true;
-      }
       const far = (i) => { const p = props.get(i); return p ? Math.hypot(p.x - x, p.y - y) : 0; };
       const next = undrawn.reduce((best, i, k) => (far(i) < far(undrawn[best]) ? k : best), 0);
       props.get(undrawn.splice(next, 1)[0])?.image;
@@ -620,7 +317,7 @@
     }
     // How much is still to be drawn ahead: art, the map, and the figures of
     // fallen men, which may still be on their way.
-    const waiting = () => unmade.length + (land ? land.left : 0) + undrawn.length + (window.CasualtyFrames ? 0 : 1);
+    const waiting = () => unmade.length + undrawn.length + (window.CasualtyFrames ? 0 : 1);
     // Every pose of the kinds of soldier on the map comes before anything else.
     function prepareSoldiers(men) {
       const walk = Array.from({ length: WALK }, (_, n) => `walk${n}`);
@@ -641,12 +338,13 @@
       unmade.unshift(...tasks);
     }
     // The backyard's pieces are only made once a yard is played.
-    let yardReady = false;
-    function prepareYard() {
-      if (yardReady) return;
-      yardReady = true;
-      unmade.push(...[...Object.keys(window.YardModels.DEBRIS), 'slat-dog', 'gable-dog']
-        .flatMap((kind) => Array.from({ length: YAWS * SPINS }, (_, n) => () => looseSprite(kind, n % YAWS, Math.floor(n / YAWS)))));
+    // A place's own pieces are only made once it is played.
+    const readied = new Set();
+    function prepareSetting(theme) {
+      const { debris } = window.Kinds.SETTINGS[theme || 'field'];
+      if (!debris || readied.has(theme)) return;
+      readied.add(theme);
+      unmade.push(...debris.flatMap((kind) => Array.from({ length: YAWS * SPINS }, (_, n) => () => looseSprite(kind, n % YAWS, Math.floor(n / YAWS)))));
     }
 
     // Sends a piece flying. One landing within `inside` (west, north, east, south)
@@ -674,17 +372,13 @@
       floor[at] = color;
     }
 
-    // A landed piece becomes part of the ground. Logs stay loose, to be collected,
-    // and whatever lands in the water is gone with a splash.
+    // A landed piece becomes part of the ground, and whatever lands in the water is
+    // gone with a splash. (Logs are the rules' own, as they can be collected.)
     function settle(p) {
       const box = p.inside;
       if (box && p.x > box[0] && p.z > box[1] && p.x < box[2] && p.z < box[3]) return;
       if (wetAt(p.x, p.z)) {
         splashes.push([p.x, p.z]);
-        return;
-      }
-      if (p.kind === 'log') {
-        landed.push({ x: p.x, z: p.z, yaw: p.yaw });
         return;
       }
       if (p.sprite) { // gear stays lying where it fell, even on a bridge
@@ -694,20 +388,17 @@
       const sprite = looseSprite(p.kind, yawOf(p.yaw), 0);
       if (!sprite) return;
       const left = toX(p.x) + sprite.x, top = toY(p.z) - Math.round((0.1 - LIFT) * PPT * COS) + sprite.y;
-      land.need(left, top, left + sprite.w + 2, top + sprite.h + 2);
       // Its shadow first, a little down and to the side.
       for (const [offset, shadow] of [[2, true], [0, false]]) {
         for (let j = 0; j < sprite.h; j++) {
           for (let i = 0; i < sprite.w; i++) {
-            const c = sprite.pix[j * sprite.w + i], x = left + offset + i, y = top + offset + j;
-            if (c && x >= 0 && y >= 0 && x < mapW && y < mapH) stain(y * mapW + x, shadow ? DARKEN[floor[y * mapW + x]] : c);
+            const c = sprite.pix[j * sprite.w + i], at = c ? floorAt(left + offset + i, top + offset + j) : -1;
+            if (at >= 0) stain(at, shadow ? DARKEN[floor[at]] : c);
           }
         }
       }
     }
 
-    // Logs that have come to rest since this was last asked.
-    const takeLogs = () => landed.splice(0);
     const takeSounds = () => noises.splice(0);
 
     const wetAt = (x, z) => x >= 0 && z >= 0 && x < W && z < H && terrain[Math.floor(z) * W + Math.floor(x)] === WATER;
@@ -783,7 +474,7 @@
       // One of a half-track's men stands at the gun.
       const seated = v.kind === 'tank' ? 0 : v.kind === 'halftrack' ? Math.max(0, men - 1) : Math.min(3, men);
       const hull = motor(team, 'hull', v.kind, dir, seated);
-      const image = { x: r.x, y: r.y, ride: r, dir, shadow: hull.shadow, layers: [[hull.body, 0, 0]] };
+      const image = { x: r.x, y: r.y, ride: r, toy: true, dir, shadow: hull.shadow, layers: [[hull.body, 0, 0]] };
       const mount = window.VehicleModels.MOUNT[v.kind];
       if (mount) {
         image.dir = headingOf(v.turret);
@@ -850,6 +541,7 @@
       const d = Math.hypot(cx - e.x, cz - e.z) || 1, ix = (cx - e.x) / d, iz = (cz - e.z) / d;
       const standing = [];
       for (const piece of Models.wreck(e.prop, e.i, holes.get(e.i))) {
+        if (piece.kind === 'log') continue; // the rules throw those
         if (left.has(piece.id)) standing.push(piece);
         else if (piece.kind.startsWith('slat') || piece.kind.startsWith('gable')) {
           fling(piece, spread(3.5) - ix, 3 + Math.random() * 3.5, spread(3.5) - iz);
@@ -940,15 +632,21 @@
     }
 
     function reset(state) {
-      // The ground is painted once for each map, and building sprites with it.
-      const map = `${state.theme || 'field'}/${state.mapVersion}/${state.seed}`;
+      // The ground is painted once for each map, and building sprites with it. A
+      // map painted by hand has no number, so it goes by its ground.
+      const map = `${state.theme || 'field'}/${state.mapVersion}/${state.seed}`
+        + (state.painted ? `/${state.bounds}/${state.terrain.join('')}` : '');
       if (map !== groundSeed) {
         groundSeed = map;
-        land?.dispose();
-        land = baker.landscape(state.terrain, state.theme === 'yard' ? window.Yard.layout(state.seed, state.mapVersion === 1) : null);
-        floor = land.picture;
+        // A hand-painted map is dressed with only what its ground says is there.
+        const theme = state.theme || 'field', { layout: dress } = window.Kinds.SETTINGS[theme];
+        const dressing = dress ? (state.painted ? {} : dress(state.seed, state.mapVersion === 1)) : null;
+        area = areaOf(state.bounds);
+        floor = window.Ground.paint(state.terrain, { theme, yard: dressing, props: state.props, area, ink: nearest });
+        if (dressing?.hose) baker.lay(floor, area, window.YardModels.lying(dressing), window.YardModels.lyingBoxes(dressing));
+        resize(); // a small map may want bigger pixels to fill the screen
         cache.clear();
-        if (state.theme === 'yard') prepareYard();
+        prepareSetting(state.theme);
       } else {
         for (const [run, was] of spoiled) floor.set(was, run * RUN);
       }
@@ -964,8 +662,8 @@
       markers = [];
       terrain = state.terrain;
       logs = state.logs;
+      flying = state.flying;
       sites = [];
-      landed.length = 0;
       noises.length = 0;
       litter = [];
       holes.clear();
@@ -978,6 +676,7 @@
       state.vehicles.forEach(addVehicle);
       prepareVehicles(state.vehicles);
       prepareSoldiers(state.units);
+      drawnAt = null;
     }
 
     // ---------- effects ----------
@@ -1047,13 +746,12 @@
 
     function scorch(x, z) {
       const px = toX(x), py = toY(z);
-      land.need(px - 23, py - 17, px + 23, py + 18);
       for (let dy = -17; dy <= 17; dy++) {
         const y = py + dy;
-        if (y < 0 || y >= mapH) continue;
         const half = Math.floor(22 * Math.sqrt(1 - (dy / 17) ** 2) * (0.8 + Math.random() * 0.3));
-        for (let i = Math.max(0, px - half); i < Math.min(mapW, px + half); i++) {
-          if (!wetAt(i / PPT, y / (PPT * SIN))) stain(y * mapW + i, DARKEN[floor[y * mapW + i]]); // water does not scorch
+        for (let x = px - half; x < px + half; x++) {
+          const at = floorAt(x, y);
+          if (at >= 0 && !wetAt(x / PPT, y / (PPT * SIN))) stain(at, DARKEN[floor[at]]); // water does not scorch
         }
       }
     }
@@ -1087,6 +785,7 @@
     }
 
     function onEvent(e) {
+      light.hear(e);
       if (e.type === 'windup' || e.type === 'load') {
         const v = units.get(e.id);
         if (v) v.engaged = 2.5;
@@ -1146,8 +845,10 @@
         v.corpse = casualties.down(v.unit, facingOf(v.unit), e.blast, e.from);
         if (e.blast) debris(v.unit.x, v.unit.z, COLORS[e.team], 6, 4);
       } else if (e.type === 'shatter') {
-        for (const piece of Models.shards(e.prop, e.i, layout)) burst(piece, e, 1.3);
+        for (const piece of Models.shards(e.prop, e.i, layout)) if (piece.kind !== 'log') burst(piece, e, 1.3);
         for (const i of e.cells || [e.i]) setProp(i, null); // a big thing covers several
+      } else if (e.type === 'scenery') { // put down or taken away by a mission
+        for (const [i, type] of e.cells) setProp(i, type);
       } else if (e.type === 'wrecked') {
         // It flies apart into its own pieces.
         const team = e.team === 'tan' ? 'tan' : 'green';
@@ -1162,8 +863,9 @@
         rides.delete(e.id);
       } else if (e.type === 'sunk') {
         litter = litter.filter((g) => Math.floor(g.z) * W + Math.floor(g.x) !== e.i);
-        for (const piece of Models.shards('bridge', e.i, layout)) burst(piece, e, 0.7);
         for (let k = 0; k < 6; k++) splash((e.i % W) + Math.random(), Math.floor(e.i / W) + Math.random());
+      } else if (e.type === 'splash') {
+        splash(e.x, e.z);
       } else if (e.type === 'breach') {
         breach(e);
         holes.set(e.i, e.blown);
@@ -1208,6 +910,7 @@
       }
       rockets = state.rockets;
       logs = state.logs;
+      flying = state.flying;
       sites = state.units.filter((u) => u.alive && u.order === 'build').flatMap((u) => u.sites);
       const after = []; // things to add once the list has been gone through
       particles = particles.filter((p) => {
@@ -1285,21 +988,30 @@
       }
     }
 
-    // Darkens as it goes, so only the shadowed pixels are visited. The mask, cleared
-    // before each lot, keeps overlapping shadows from darkening twice.
-    const castShadow = (at) => {
-      if (shaded[at]) return;
-      shaded[at] = 1;
-      screen[at] = DARKEN[screen[at]];
-    };
-    const drawPixel = (at, color) => { screen[at] = color; };
+    // Shadows are soft, and overlapping ones darken the ground only once: first
+    // each pixel's depth is found, from [sprite, x, y] spots, then it is darkened.
+    function castShadows(spots) {
+      for (const [layer, x, y] of spots) {
+        if (layer) each(light.soften(layer), x, y, (at, depth) => { if (depth > shaded[at]) shaded[at] = depth; });
+      }
+      for (const [layer, x, y] of spots) {
+        if (!layer) continue;
+        each(light.soften(layer), x, y, (at) => {
+          if (!shaded[at]) return;
+          screen[at] = light.shadows[shaded[at]][screen[at]];
+          shaded[at] = 0;
+        });
+      }
+    }
+    let toy = 0; // 1 while what is being drawn is a toy
+    const drawPixel = (at, color) => { screen[at] = color; toys[at] = toy; };
 
     function drawGround() {
       screen.fill(0);
-      land.need(cx, cy, cx + canvas.width, cy + canvas.height);
-      const x0 = Math.max(0, cx), x1 = Math.min(mapW, cx + canvas.width);
-      for (let y = Math.max(0, cy); y < Math.min(mapH, cy + canvas.height); y++) {
-        screen.set(floor.subarray(y * mapW + x0, y * mapW + x1), (y - cy) * canvas.width + x0 - cx);
+      const x0 = Math.max(area.x, cx), x1 = Math.min(area.x + area.w, cx + canvas.width);
+      for (let y = Math.max(area.y, cy); y < Math.min(area.y + area.h, cy + canvas.height) && x1 > x0; y++) {
+        const from = floorAt(x0, y);
+        screen.set(floor.subarray(from, from + x1 - x0), (y - cy) * canvas.width + x0 - cx);
       }
     }
 
@@ -1319,8 +1031,7 @@
         }
       }
       if (!tiles.length) return;
-      shaded.fill(0);
-      for (const [sprite, x, y] of tiles) each(sprite.shadow, x, y, castShadow);
+      castShadows(tiles.map(([sprite, x, y]) => [sprite.shadow, x, y]));
       for (const [sprite, x, y] of tiles) each(sprite.body, x, y, drawPixel);
     }
 
@@ -1398,12 +1109,18 @@
       if (space.width > 0 && space.height > 0 && fitted !== `${space.width}x${space.height}`) resize();
     }
 
-    function render() {
+    // With `still`, nothing on the board is stirring, so it is drawn again only if
+    // the view or the board has changed.
+    function render(still) {
       refit();
       if (!floor) return;
       cx = Math.round(cam.x);
       cy = Math.round(cam.y);
+      const where = `${cx},${cy}`;
+      if (still && where === drawnAt) return;
+      drawnAt = where;
       drawGround();
+      light.water(screen, canvas.width, canvas.height, cx, cy, terrain);
       drawBridges();
 
       const seen = (x, y) => x > cx - 140 && x < cx + canvas.width + 140 && y > cy - 80 && y < cy + canvas.height + 140;
@@ -1421,6 +1138,7 @@
           if (!seen(image.x, image.y)) continue;
           if (image.height !== undefined) disc(image.x, image.y, 6, ink(0x0a0805), 0.45);
           else if (wetAt(v.corpse.x, v.corpse.z)) Object.assign(image, { sink: 5, shadow: null });
+          image.toy = true;
           scene.push(image);
           continue;
         }
@@ -1444,7 +1162,7 @@
           const [mx, my] = image.mouth[image.mouth.length >> 1];
           v.muzzle = [v.x + mx, v.y + (image.sink || 0) + my];
         }
-        v.image = { x: v.x, y: v.y, view: v, ...image };
+        v.image = { x: v.x, y: v.y, view: v, toy: true, ...image };
         scene.push(v.image);
         if (v.unit.kind === 'leader') leader = v;
       }
@@ -1456,15 +1174,24 @@
 
       // Loose logs waiting to be collected, and gear that men have lost.
       const lift = Math.round((LIFT - 0.1) * PPT * COS);
-      const lying = (thing, sprite) => {
+      const lying = (thing, sprite, toy) => {
         const x = toX(thing.x), y = toY(thing.z);
-        if (sprite) scene.push({ x, y, shadow: { ...sprite, x: sprite.x + 2, y: sprite.y + lift + 2 }, layers: [[sprite, 0, lift]] });
+        if (sprite) scene.push({ x, y, toy, shadow: { ...sprite, x: sprite.x + 2, y: sprite.y + lift + 2 }, layers: [[sprite, 0, lift]] });
       };
       for (const log of logs) if (seen(toX(log.x), toY(log.z))) lying(log, looseSprite('log', yawOf(log.yaw), 0));
+      for (const p of flying) {
+        if (p.wait > 0 || !seen(toX(p.x), toY(p.z))) continue;
+        const spin = ((Math.floor(p.spin) % SPINS) + SPINS) % SPINS;
+        scene.push({
+          x: toX(p.x), y: toY(p.z),
+          layers: [[looseSprite('log', yawOf(p.yaw), spin), 0, -Math.round((p.y - LIFT) * PPT * COS)]],
+        });
+        if (p.y > 0.3) disc(toX(p.x), toY(p.z), 3, ink(0x0a0805), 0.45);
+      }
       for (const gear of litter) {
         if (!seen(toX(gear.x), toY(gear.z))) continue;
-        if (gear.stand) scene.push({ x: toX(gear.x), y: toY(gear.z), shadow: gear.stand.shadow, layers: [[gear.stand.body, 0, 0]] });
-        else lying(gear, gear.image);
+        if (gear.stand) scene.push({ x: toX(gear.x), y: toY(gear.z), toy: true, shadow: gear.stand.shadow, layers: [[gear.stand.body, 0, 0]] });
+        else lying(gear, gear.image, true);
       }
       // What is thrown up out of a mortar pointing away from the camera is behind
       // its man.
@@ -1487,7 +1214,7 @@
         } else if (p.type === 'shard' && seen(toX(p.x), toY(p.z))) {
           const spin = ((Math.floor(p.spin) % SPINS) + SPINS) % SPINS;
           scene.push({
-            x: toX(p.x), y: toY(p.z),
+            x: toX(p.x), y: toY(p.z), toy: !!p.sprite,
             layers: [[p.sprite ? p.sprite(yawOf(p.yaw), spin) : looseSprite(p.kind, yawOf(p.yaw), spin), 0,
               -Math.round((p.y - LIFT) * PPT * COS)]],
           });
@@ -1503,9 +1230,7 @@
         if (seen(x, y)) scene.push({ x, y: y + (bearer ? 1 : 0), draw: () => flag(x, y - (bearer ? 14 : 0), m.team, !bearer) });
       }
 
-      // Overlapping shadows darken the ground only once.
-      shaded.fill(0);
-      for (const s of scene) each(s.shadow, s.x, s.y, castShadow);
+      castShadows(scene.map((s) => [s.shadow, s.x, s.y]));
 
       // Rings go round a man's base, far enough out that it never covers them.
       const around = (v) => (v.vehicle ? Math.round(v.vehicle.radius * PPT) + 13 : troops[v.unit.team].half + 3);
@@ -1565,14 +1290,16 @@
       }
 
       scene.sort((a, b) => a.y - b.y);
+      toys.fill(0);
       for (const s of scene) {
         if (s.draw) {
           s.draw();
           continue;
         }
+        toy = s.toy ? 1 : 0;
         // A man in the water sinks a little and is cut off at the surface.
         const sink = s.sink || 0, surface = s.sink ? (s.y + 1 - cy) * canvas.width : Infinity;
-        const paint = s.sink ? (at, color) => { if (at < surface) screen[at] = color; } : drawPixel;
+        const paint = s.sink ? (at, color) => { if (at < surface) drawPixel(at, color); } : drawPixel;
         const flash = () => {
           const at = (mouth) => mouth.map(([x, y]) => [s.x + x, s.y + sink + y]);
           if (s.mouth) muzzleFlash(dot, at(s.mouth), s.dir, s.age);
@@ -1588,6 +1315,7 @@
         if (!behind) flash();
         if (s.sink) ripple(s.x, s.y, true);
       }
+      toy = 0;
 
       for (const s of scene) {
         const u = s.ride ? s.ride.vehicle : s.view && s.view.unit;
@@ -1625,7 +1353,7 @@
         if (v) drawSight(v.x, v.y - 14, flash.kind);
       }
 
-      for (let i = 0; i < screen.length; i++) rgba[i] = SCREEN[screen[i]];
+      light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys);
       ctx.putImageData(image, 0, 0);
     }
 
@@ -1676,8 +1404,9 @@
 
     // Sprites for use off the battlefield: pixels as [dx, dy, colour] from the
     // spot the thing stands on, and its shadow.
-    const spots = (layer) => [...layer.pix.keys()].filter((i) => layer.pix[i])
-      .map((i) => [(i % layer.w) + layer.x, Math.floor(i / layer.w) + layer.y, layer.pix[i]]);
+    // The noon sun can hide a shadow altogether.
+    const spots = (layer) => (layer ? [...layer.pix.keys()].filter((i) => layer.pix[i])
+      .map((i) => [(i % layer.w) + layer.x, Math.floor(i / layer.w) + layer.y, layer.pix[i]]) : []);
     const rgb = (index) => {
       const abgr = SCREEN[index];
       return ((abgr & 255) << 16) | (abgr & 0xff00) | ((abgr >> 16) & 255);
@@ -2032,12 +1761,13 @@
       for (const [name, entries] of Object.entries(unpackArt(window.Art))) {
         for (const [key, picture] of entries) caches[name].set(key, picture);
       }
+      window.Art = null; // unpacked, so the packed text is let go
     }
     // Draws all of it, for tools/bake.py to keep.
     function drawAll() {
       const teams = Object.keys(troops);
       prepareSoldiers(teams.flatMap((team) => ['rifle', 'rocket', 'grenade', 'mortar'].map((kind) => ({ team, kind }))));
-      prepareYard();
+      Object.keys(window.Kinds.SETTINGS).forEach(prepareSetting);
       prepareVehicles(teams.flatMap((team) => Object.keys(window.Vehicles.TYPES).map((kind) => ({ kind, team: team === 'tan' ? team : null }))));
       for (const set of Object.values(troops)) for (let dir = 0; dir < DIRS; dir++) set.planted(dir);
       for (let n = 0; n < 16; n++) {
@@ -2050,185 +1780,8 @@
 
     window.addEventListener('resize', resize);
     resize();
-    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeLogs, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
+    return { reset, sync, render, prepare, waiting, drawAll, onEvent, setProp, addUnit, removeUnit, addVehicle, removeVehicle, vehicleAt, pick, pan, scroll, zoomBy, zoomStep, lookAt, follow, showFlag, showCursor, showSight, flashSight, showOrder, showSelection, showMarkers, showBox, showHold, unitAt, unitNear, unitsIn, sceneryAt, takeSounds, extent, focus, portrait, building, fragment, explosion, moulding };
   }
-
-  // Model rotation for each of 8 facings. The tilted camera flattens ground
-  // angles, so diagonals are turned to land on a true 45 degrees on screen,
-  // where straight parts such as rifles step evenly.
-  const DIAGONAL = Math.atan(SIN);
-  const facing = (dir) => [0, DIAGONAL, Math.PI / 2, Math.PI - DIAGONAL,
-    Math.PI, Math.PI + DIAGONAL, Math.PI * 1.5, Math.PI * 2 - DIAGONAL][dir];
-
-  // The moulded octagon a soldier stands on. It is measured in screen pixels so
-  // its sides land on flat, upright and 45 degree pixel lines. It never turns
-  // with him, so it looks the same in every facing and simply slides along.
-  function plate(half, material, top = 0.62) {
-    const deep = Math.round(half * SIN), cut = Math.round(half * 0.5), RISE = 2;
-    const ring = (inset, rise) => {
-      // The extra fifth of a pixel keeps edge pixels from falling either way.
-      const a = half + 0.2 - inset, b = deep + 0.2 - inset, c = cut - inset * 0.6;
-      return [[a, b - c], [a - c, b], [c - a, b], [-a, b - c], [-a, c - b], [c - a, -b], [a - c, -b], [a, c - b]]
-        .map(([x, z]) => [x / PPT, rise / (PPT * COS), z / (PPT * SIN)]);
-    };
-    const rings = [ring(0, 0), ring(0, RISE / 2), ring(1, RISE)];
-    const position = [], color = [];
-    // Vertex shades: the flat top is darkest, so boots stand out against it.
-    const face = (points, shade) => {
-      for (let i = 1; i < points.length - 1; i++) {
-        for (const p of [points[0], points[i + 1], points[i]]) {
-          position.push(...p);
-          color.push(shade, shade, shade);
-        }
-      }
-    };
-    for (let level = 0; level < 2; level++) {
-      for (let i = 0; i < 8; i++) {
-        const j = (i + 1) % 8;
-        face([rings[level][i], rings[level][j], rings[level + 1][j], rings[level + 1][i]], level ? 1 : 0.8);
-      }
-    }
-    face(rings[2], top);
-    face([...rings[0]].reverse(), 0.8); // underside, seen once he is knocked over
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
-  }
-
-  // Muzzle flash, drawn pixel by pixel: a burst, a breaking flame, then smoke.
-  // The flame is drawn pointing east and south-east; quarter turns give the other
-  // six facings. It is a ragged, forked tongue: pinched at the muzzle and uneven.
-  const FLASH_INK = {
-    W: 0xfff6c8, Y: 0xffd030, O: 0xff8a1e, R: 0xc4401a, s: 0x9c9684, d: 0x726c5e,
-  };
-  const FLASH = [
-    {
-      east: { left: 0, top: -3, rows: [
-        '......R.......',
-        '...OO..OOR....',
-        '.OYYYOOO......',
-        'WWWWYYYYOOOOOR',
-        '.OYWYYOO......',
-        '..ROO.OOOR....',
-        '...R..........',
-      ] },
-      diagonal: { left: 0, top: 0, rows: [
-        'W..........',
-        '.WO........',
-        '.OWYO.O....',
-        '..YWYO.O...',
-        '..OYYYO.R..',
-        '..O.YYOO...',
-        '...O.OOOO..',
-        '....O..OOO.',
-        '.....R..OO.',
-        '.........O.',
-        '..........R',
-      ] },
-    },
-    {
-      east: { left: 1, top: -1, rows: [
-        '......OOR..',
-        'O...YYOOOOR',
-        '.....ROO...',
-      ] },
-      diagonal: { left: 1, top: 1, rows: [
-        'O........',
-        '.........',
-        '..YO.O...',
-        '..OYO....',
-        '...OYO...',
-        '..R.OOO..',
-        '.....OOR.',
-        '......O..',
-        '........R',
-      ] },
-    },
-  ];
-  // Smoke hangs ahead of the muzzle and does not turn with the barrel.
-  const SMOKE = { left: -2, top: -2, rows: ['.ss..', '.ds.s', 'sdd..', '..d..'] };
-  const RANK = { d: 1, s: 2, R: 3, O: 4, Y: 5, W: 6 };
-
-  // Screen step along a levelled barrel for each facing, from south (0)
-  // anticlockwise on screen: SE, E, NE, N and so on.
-  const STEP = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
-
-  // Screen offset, in game pixels, of a model point from a sprite's anchor.
-  const project = (p) => [p.x * PPT, p.z * PPT * SIN - p.y * PPT * COS];
-
-  // Finds the end of a barrel on the finished sprite, so the flash sits on it
-  // however the pixels fell. `near` is roughly where the muzzle projects to.
-  // Returns the first pixel past each pixel-wide line of the barrel.
-  function bore(sprite, near, dir) {
-    const [dx, dy] = STEP[dir], diagonal = dx !== 0 && dy !== 0, turn = dx * dy;
-    const lane = (x, y) => (diagonal ? x - turn * y : dx ? y : x);
-    const along = (x, y) => x * dx + y * dy;
-    const unit = diagonal ? 2 : 1; // how much `along` grows per pixel of a line
-    const nx = near[0] - 0.5, ny = near[1] - 0.5, end = along(nx, ny), middle = lane(nx, ny);
-    const lines = new Map();
-    for (let j = 0; j < sprite.h; j++) {
-      for (let i = 0; i < sprite.w; i++) {
-        if (!sprite.pix[j * sprite.w + i]) continue;
-        const x = sprite.x + i, y = sprite.y + j, l = lane(x, y), a = along(x, y), past = a - end;
-        if (Math.abs(l - middle) > 3.5 || past < -7 * unit || past > 1.5 * unit) continue;
-        const line = lines.get(l) || lines.set(l, { behind: 0, tip: a }).get(l);
-        if (past < -2 * unit) line.behind++;
-        line.tip = Math.max(line.tip, a);
-      }
-    }
-    // A barrel line runs on behind the muzzle; stray pixels do not.
-    const found = [...lines].filter(([, line]) => line.behind >= 3).sort((a, b) => a[0] - b[0]);
-    if (!found.length) return [[Math.floor(near[0]), Math.floor(near[1])]];
-    const tip = Math.max(...found.map(([, line]) => line.tip));
-    return found.map(([l]) => {
-      let a = tip + 1;
-      if (!diagonal) return dx ? [a * dx, l] : [l, a * dy];
-      if ((a + l) % 2 !== 0) a++;
-      return [(dx * a + l) / 2, (turn * (dx * a - l)) / 2];
-    });
-  }
-
-  // `mouth` is what `bore` returned, moved to where the sprite is drawn.
-  function muzzleFlash(plot, mouth, dir, age) {
-    const smoke = age === 2;
-    const art = smoke ? SMOKE : FLASH[age] && FLASH[age][dir % 2 ? 'diagonal' : 'east'];
-    if (!art) return;
-    const turns = smoke ? 0 : dir % 2 ? ((9 - dir) / 2) % 4 : ((10 - dir) / 2) % 4;
-    const [dx, dy] = STEP[dir], reach = smoke ? (dir % 2 ? 5 : 7) : 0;
-    const pixels = new Map();
-    const put = (x, y, c) => {
-      const key = `${x},${y}`, old = pixels.get(key);
-      if (!old || RANK[c] > RANK[old[2]]) pixels.set(key, [x, y, c]);
-    };
-    // Centred on the barrel's middle line, or both middle lines when it is an
-    // even number of pixels wide.
-    const centre = mouth.slice((mouth.length - 1) >> 1, (mouth.length >> 1) + 1);
-    for (const [x, y] of centre) {
-      art.rows.forEach((row, j) => {
-        for (let i = 0; i < row.length; i++) {
-          if (row[i] === '.') continue;
-          let px = art.left + i, py = art.top + j;
-          for (let t = 0; t < turns; t++) [px, py] = [-py, px];
-          put(x + dx * reach + px, y + dy * reach + py, row[i]);
-        }
-      });
-    }
-    // The root of the flame is exactly as wide as the barrel.
-    if (age === 0) {
-      for (const [x, y] of mouth) {
-        put(x, y, 'Y');
-        put(x + dx, y + dy, 'O');
-      }
-    }
-    for (const [x, y, c] of pixels.values()) plot(x, y, ink(FLASH_INK[c]));
-  }
-
-  // The palette colour nearest a given one, for drawing outside the 8-bit screen.
-  const css = (hex) => `rgb(${palette[ink(hex)].join()})`;
 
   window.View = { create, materials: MAT, createBaker, facing, ink, css, plate, project, bore, muzzleFlash, SCREEN, DARKEN };
 })();
