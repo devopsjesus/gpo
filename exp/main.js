@@ -885,14 +885,24 @@
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
-  // Phones let sound start only as a finger lifts, and may stop it again later.
+  // iOS lets sound start only as a finger lifts, so it is made and started then,
+  // ahead of whatever that lift orders: one made as the finger lands may never
+  // be heard. Nor may one iOS has interrupted, so that one is made afresh.
   function wake() {
-    if (!audio && window.AudioContext) audio = new AudioContext();
-    if (audio && audio.state !== 'running') audio.resume();
+    if (!window.AudioContext) return;
+    if (audio?.state === 'interrupted') hush();
+    if (!audio) {
+      audio = new AudioContext();
+      // A moment of silence, which some phones want to hear first.
+      const silence = audio.createBufferSource();
+      silence.buffer = audio.createBuffer(1, 1, 22050);
+      silence.connect(audio.destination);
+      silence.start();
+    }
+    if (audio.state !== 'running') audio.resume();
   }
-  window.addEventListener('pointerdown', wake);
-  window.addEventListener('pointerup', wake);
-  window.addEventListener('touchend', wake);
+  window.addEventListener('pointerup', wake, true);
+  window.addEventListener('touchend', wake, true);
   // A phone locked, or left for another app, can come back silent while still
   // saying that it plays, so the sound is closed as the page is hidden and made
   // afresh at the next touch.
@@ -1002,6 +1012,12 @@
   $('attack').onclick = () => mode === 'play' && (armed ? letGo() : arm());
   $('defend').onclick = () => mode === 'play' && order('defend');
   $('out').onclick = () => mode === 'play' && getOut();
+  for (const [id, step] of [['zoomIn', 1], ['zoomOut', -1]]) {
+    $(id).onclick = () => {
+      view.zoomStep(step);
+      did('pinch');
+    };
+  }
   // The pause menu. A phone has no keys for it, nor for what is in it.
   $('thaw').onclick = () => freeze(false);
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
@@ -1213,6 +1229,7 @@
   setMode('help');
   window.game = {
     get state() { return state; }, get mode() { return mode; }, view,
+    get sound() { return muted ? 'off' : audio?.state || 'not started'; },
     // Pauses a running battle; call the result to carry on.
     hold() {
       if (mode !== 'play') return () => {};

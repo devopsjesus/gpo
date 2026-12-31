@@ -45,6 +45,7 @@
   // A hit on a friend this near is answered, for this long after the last one,
   // and no further than this after whoever did it.
   const EARSHOT = 10, AID = 8, CHASE = 18;
+  const SETTLE = 2; // seconds a follower stays where he last had a shot
   // Loose ranks of three behind the leader: how far back and to the side.
   const rank = (slot) => [2 + Math.floor(slot / 3) * 1.8, ((slot % 3) - 1) * 1.8];
 
@@ -953,9 +954,12 @@
   }
 
   // A green soldier or vehicle is shot at: the men following nearby, and vehicles
-  // not told to hold, go after whoever did it.
+  // not told to hold, go after whoever did it. One already after someone stays
+  // on him, or a few shooters would have him turning this way and that.
   function rally(state, friend, source) {
     const help = (who) => {
+      const on = aidFoe(state, who);
+      if (on && on !== source) return;
       who.aid = { id: source.id, until: state.time + AID, back: who.aid?.back || { x: who.x, z: who.z } };
     };
     for (const u of state.units) {
@@ -1520,17 +1524,22 @@
       // nobody to shoot closes up on that enemy until he has, and afterwards takes
       // his rank again.
       const foe = marching && (aidFoe(state, unit) || leaderFoe(state));
-      // A man who can hit the enemy he was set on stops to do it.
+      // A man who can hit the enemy he was set on stops to do it, and stays a
+      // moment if nudged out of sight, or he would shuffle in and out of it.
       if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (target && (foe || (unit.focus && target === chosen))) {
         const arriving = unit.path.length > 0;
         unit.path = [];
+        unit.settled = state.time + SETTLE;
         if (arriving && foe) takeCover(state, unit, target);
       } else if (foe && !(foe.vehicle && !root.Vehicles.hurts(unit.kind, foe.kind))) {
         if (crowded) unit.path = [];
-        else if (unit.repath <= 0) {
+        else if (unit.repath <= 0 && !(state.time < unit.settled)) {
           unit.repath = 0.5;
           unit.closing = true;
-          moveTo(state, unit, foe);
+          // A way already leading to him is kept: found again, it starts back at
+          // the middle of this tile and can turn the man round.
+          const end = unit.path[unit.path.length - 1];
+          if (!end || dist(end, foe) > 1) moveTo(state, unit, foe);
         }
       } else if (marching && leaderOf(state)) formUp(state, unit, leaderOf(state), slot);
     } else if (unit.order === 'build') {

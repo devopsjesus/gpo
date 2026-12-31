@@ -1054,22 +1054,19 @@
       return behind > 0.85 * all;
     }
 
-    // Paints for something on ground row `row`, leaving out what a thing covers;
-    // with `ghost`, a stipple of that shows, so that a man of ours is not lost.
-    const covered = (paint, row, ghost) => (at, color) => {
-      const x = (at % canvas.width) + cx, y = Math.floor(at / canvas.width) + cy;
-      if (!cover.hides(x, y, row) || (ghost && (x + y) & 1)) paint(at, color);
+    // Paints for something on ground row `row`, leaving out what a thing covers.
+    const covered = (paint, row) => (at, color) => {
+      if (!cover.hides((at % canvas.width) + cx, Math.floor(at / canvas.width) + cy, row)) paint(at, color);
     };
 
     // The edge of as much of a hidden man as a thing covers, two pixels wide.
-    function outline(s, row) {
+    function outline(s, row, colour) {
       const width = area.x + area.w, figure = new Set();
       solid(s, (x, y) => figure.add(y * width + x));
-      const sand = ink(0xf0d4a0);
       const trace = (x, y) => {
         const sx = x - cx, sy = y - cy;
         if (sx < 0 || sy < 0 || sx >= canvas.width || sy >= canvas.height || !cover.hides(x, y, row)) return;
-        screen[sy * canvas.width + sx] = sand;
+        screen[sy * canvas.width + sx] = colour;
         toys[sy * canvas.width + sx] = 1;
       };
       for (const key of figure) {
@@ -1428,7 +1425,7 @@
         let paint = s.sink ? (at, color) => { if (at < surface) drawPixel(at, color); } : drawPixel;
         const row = rowOf(s), cut = !!cover && row < Infinity && cover.near(...bounds(s));
         const man = s.view?.unit;
-        if (cut) paint = covered(paint, row, man?.team === 'green' && man.order !== 'held');
+        if (cut) paint = covered(paint, row);
         const flash = () => {
           const at = (mouth) => mouth.map(([x, y]) => [s.x + x, s.y + sink + y]);
           if (s.mouth) muzzleFlash(dot, at(s.mouth), s.dir, s.age);
@@ -1443,7 +1440,11 @@
         });
         if (!behind) flash();
         if (s.sink) ripple(s.x, s.y, true);
-        if (cut && man?.team === 'tan' && s.view.fired) outline(s, row);
+        // What a thing hides of one of ours, or of a tan man who has fired, is
+        // outlined.
+        if (cut && man && man.order !== 'held' && (man.team === 'green' || s.view.fired)) {
+          outline(s, row, ink(man.team === 'green' ? 0x8fdc4a : 0xf0d4a0));
+        }
       }
       toy = 0;
 
