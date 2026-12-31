@@ -12,7 +12,7 @@
   };
   const BRIEF = {
     title: 'Day 1: Get my kite back!',
-    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', 'NOTE: Look for missing men. I *KNOW* I left more somewhere by the fence!'],
+    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', '_NOTE:_ Look for missing men. I ^KNOW^ I left more somewhere by the fence!'],
     aside: '*his* *fault!*',
     doodle: 'kite',
   };
@@ -102,7 +102,7 @@
       }));
       page.style.display = 'flex';
       reading = true;
-      sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
+      sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~^_]/g, ''));
       draw();
       paper.scrollTop = 0;
     }

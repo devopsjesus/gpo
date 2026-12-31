@@ -73,8 +73,8 @@
     };
   }
 
-  // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'`. The
-  // page is `width` by `height` CSS pixels on a screen of `dpr` of its own to
+  // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'` (the
+  // broken kite, and whose fault it was). The page is `width` by `height` CSS pixels on a screen of `dpr` of its own to
   // each, and a page pixel a whole number of those. The writing shrinks to fit,
   // but not past what can be read: then the page grows longer.
   function page(canvas, width, height, seed = 9, entry = {}, { dpr = 1 } = {}) {
@@ -136,13 +136,15 @@
 
     const widthOf = (word, u, big = 1) => [...word].reduce((sum, ch) => sum + ((G[ch] || G['?'])[0] + 1.25) * u * big, 0);
 
-    // Lays out words, *shouted* ones in red crayon and ~wrong~ ones scribbled out.
+    // Lays out words: *shouted* ones in red crayon and underlined twice, ^loud^
+    // ones in red crayon alone, _noted_ ones underlined in pencil and ~wrong~
+    // ones scribbled out.
     function write(text, left, right, base, u, lead, draw) {
       let x = left, y = base, slope = (rnd() - 0.5) * 0.008;
       for (const raw of text.split(' ')) {
-        const shout = raw.startsWith('*'), wrong = raw.startsWith('~');
-        const word = raw.replace(/[*~]/g, '');
-        const big = shout ? 1.3 : 1;
+        const shout = raw.startsWith('*'), loud = shout || raw.startsWith('^'), noted = raw.startsWith('_'), wrong = raw.startsWith('~');
+        const word = raw.replace(/[*~^_]/g, '');
+        const big = loud ? 1.3 : 1;
         const need = widthOf(word, u, big);
         if (x + need > right) {
           x = left + (rnd() - 0.3) * u * 3;
@@ -152,8 +154,9 @@
         const startX = x, wordLift = (rnd() - 0.5) * u * 0.5;
         const drift = () => y + wordLift + (x - left) * slope;
         if (draw) {
-          for (const ch of word) x += glyph(ch, x, drift(), u, shout ? RED : PENCIL, big) + u * (0.8 + rnd() * 0.9);
+          for (const ch of word) x += glyph(ch, x, drift(), u, loud ? RED : PENCIL, big) + u * (0.8 + rnd() * 0.9);
           if (shout) for (const under of [1.8, 3.4]) stroke([[startX, drift() + under * u], [x - u, drift() + (under - 0.6) * u]], RED, u * 0.4, false);
+          if (noted) stroke([[startX, drift() + 2 * u], [x - u, drift() + 1.5 * u]], PENCIL, u * 0.45, false);
           if (wrong) {
             const points = [];
             for (let k = 0; k <= 14; k++) points.push([startX + ((x - startX) * k) / 14, drift() - (k % 2 ? 1 : 5.5) * u + (rnd() - 0.5) * u]);
@@ -174,6 +177,30 @@
       line([[6, -3], [9, 1.6], [13, -2.8], [11, -2], [9, -4], [6, -3]], RED);
       line([[9, 1], [9.6, -2.4]], BROWN);
       line([[9, 1.6], [13, -0.4], [16, 1.6], [20, -0.4], [23, 1]], PENCIL, true);
+    }
+
+    // Whose fault it is, crossed out: a red arrow arches from the words at
+    // (`sx`, `sy`) down onto a mean face of radius `r` about (`x`, `y`).
+    function culprit(sx, sy, x, y, r, d) {
+      const line = (points, inks, curved, thick = 0.45) => stroke(points.map(([a, b]) => [x + a * r, y + b * r]), inks, d * thick, curved);
+      line(Array.from({ length: 11 }, (_, k) => [Math.sin(k * Math.PI / 5), -Math.cos(k * Math.PI / 5)]), PENCIL, true);
+      line([[-0.7, -0.7], [-0.6, -1.2], [-0.35, -0.95], [-0.15, -1.3], [0.1, -1], [0.35, -1.27], [0.5, -0.9], [0.75, -1.1], [0.72, -0.68]], PENCIL);
+      // The features lie between the strokes of the X, so that he still scowls.
+      for (const side of [-1, 1]) {
+        line([[side * 0.7, -0.34], [side * 0.14, -0.02]], PENCIL, false, 0.7);
+        line([[side * 0.46, -0.02], [side * 0.47, 0.2]], PENCIL, false, 0.7);
+      }
+      line([[-0.45, 0.77], [-0.25, 0.54], [0, 0.48], [0.25, 0.54], [0.45, 0.77]], PENCIL, true);
+      line([[-0.45, 0.77], [-0.2, 0.72], [0, 0.71], [0.2, 0.72], [0.45, 0.77]], PENCIL, true);
+      for (const tooth of [-0.2, 0, 0.2]) line([[tooth, 0.53], [tooth, 0.71]], PENCIL);
+      line([[-0.85, -0.82], [0.83, 0.86]], RED, false, 0.75);
+      line([[0.84, -0.84], [-0.86, 0.83]], RED, false, 0.75);
+      const tx = x - r * 0.2, ty = y - r * 1.48, cx = sx + (tx - sx) * 0.72, cy = ty - d * 6;
+      stroke([[sx, sy], [sx + (tx - sx) * 0.2, sy + (cy - sy) * 0.7], [cx, cy], [tx, ty]], RED, d * 0.55, true);
+      // The head of the arrow lies along the way it arrives.
+      const way = Math.atan2(ty - cy, tx - cx);
+      const barb = (turn) => [tx - Math.cos(way + turn) * d * 4.5, ty - Math.sin(way + turn) * d * 4.5];
+      stroke([barb(-0.55), [tx, ty], barb(0.55)], RED, d * 0.55, false);
     }
 
     // Stick men and a fence, as a boy draws them.
@@ -221,10 +248,16 @@
       }
     }
     const lead = Math.round(15 * u); // the ruled lines, and every line of writing rests on one
+    // The broken kite, whose fault it was and his face are drawn wherever they
+    // come, the page growing longer to hold them.
+    const blame = entry.doodle === 'kite';
+    const aside = entry.aside || '*dont* *tell!!*';
+    const said = aside.split(' ').reduce((sum, word) => sum + widthOf(word.replace(/\*/g, ''), u * 0.85, 1.3) + u * 2, 0);
+    const d = blame ? Math.min(u * 1.5, (width - margin - u * 5 - said) / 56) : 0;
 
     // Writing can run a line past its measure, so it is drawn on more page than
     // is shown, then the page is cut to fit it.
-    let rows = Math.round(Math.max(height, end || measure(u, from))) + lead * 4;
+    let rows = Math.round(Math.max(height, (end || measure(u, from)) + d * 34)) + lead * 4;
     const ctx = canvas.getContext('2d');
     img = ctx.createImageData(width, rows);
     for (let y = 0; y < rows; y++) for (let x = 0; x < width; x++) set(x, y, PAPER);
@@ -254,12 +287,21 @@
     for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, true) + lead;
     height = Math.max(height, Math.round(y - lead + u * 4));
     // What is left of the page gets drawn on, standing on the lowest line.
-    const foot = Math.floor((height - u * 3) / lead) * lead;
-    const du = Math.min(u * 1.25, (foot - (y - lead) - u * 4) / 14.5);
-    if (du > 1.6 * s) {
-      (entry.doodle === 'kite' ? brokenKite : doodle)(margin + u * 2, foot - du * 1.4, du);
-      const at = margin + du * 30;
-      if (at + widthOf('dont tell', u) < width) write(entry.aside || '*dont* *tell!!*', at, width, foot, u * 0.85, lead, true);
+    let foot = Math.floor((height - u * 3) / lead) * lead;
+    if (blame) {
+      foot = Math.max(foot, Math.ceil((y - lead + u * 4 + d * 33) / lead) * lead);
+      height = Math.max(height, Math.round(foot + u * 3));
+      const left = margin + u * 2, at = left + d * 27;
+      brokenKite(left, foot - d * 1.4, d);
+      write(aside, at, width, foot, u * 0.85, lead, true);
+      culprit(at + said * 0.6, foot - u * 10 - d, at + said + d * 17, foot - d * 12, d * 12, d);
+    } else {
+      const du = Math.min(u * 1.25, (foot - (y - lead) - u * 4) / 14.5);
+      if (du > 1.6 * s) {
+        doodle(margin + u * 2, foot - du * 1.4, du);
+        const at = margin + du * 30;
+        if (at + widthOf('dont tell', u) < width) write(aside, at, width, foot, u * 0.85, lead, true);
+      }
     }
     canvas.width = width;
     canvas.height = height;
