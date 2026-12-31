@@ -11,7 +11,11 @@
   // other browsers ask for themselves, if they can at all.
   function steps() {
     const agent = navigator.userAgent;
-    if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return 'ios';
+    if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) {
+      // Firefox hands iOS an empty page to add, so the icon has no picture and
+      // opens in a browser; its players are sent to Safari.
+      return /FxiOS/.test(agent) ? 'firefox' : 'ios';
+    }
     // Safari on a Mac adds to the Dock from version 17.
     const safari = /Macintosh.* Version\/(\d+)[\d.]* Safari/.exec(agent);
     return safari && +safari[1] >= 17 ? 'mac' : null;
@@ -106,6 +110,7 @@
       $('keepWhere').textContent = how === 'mac' ? 'Dock' : 'Home Screen';
       for (const at of document.querySelectorAll('[data-steps]')) at.hidden = at.dataset.steps !== how;
       for (const at of document.querySelectorAll('.yourWord')) at.textContent = word;
+      $('gameAddress').textContent = `${location.host}${location.pathname.replace(/index\.html$/, '')}`;
       return show('keep');
     };
 
