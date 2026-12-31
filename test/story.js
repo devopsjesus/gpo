@@ -48,8 +48,9 @@
     }
 
     // The page lies in the game's window, clear of the panel and the squad's
-    // buttons, in whole pixels enlarged as far as its writing fits; where even
-    // small ones do not, it scrolls. The end of the day is a smaller page.
+    // buttons. On a phone it is the same note however the phone is held, drawn
+    // for its upright width, and scrolls where it is taller than the room. The
+    // end of the day is a smaller page on a bigger screen.
     function draw() {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
       const panel = box('panel'), kinds = box('kinds');
@@ -57,12 +58,17 @@
       const left = beside ? panel.right : 0;
       const under = window.innerHeight - Math.min(beside ? window.innerHeight : panel.top, kinds.height ? kinds.top : window.innerHeight);
       page.style.padding = `0 0 ${under}px ${left}px`;
-      const small = shown !== BRIEF && shown !== DRILL;
-      const wide = window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
-      const [width, height] = small ? (wide ? [520, 300] : [340, 400]) : [wide ? 760 : 640, 560];
-      const dpr = window.devicePixelRatio || 1;
-      window.Notebook.page(sheet, Math.min(width, window.innerWidth - left - 36),
-        Math.max(120, Math.min(height, window.innerHeight - under - (wide ? 70 : 84))), 4, shown, { dpr });
+      const across = window.innerWidth - left - 36, upright = Math.min(window.screen.width, window.screen.height);
+      let width, height;
+      if (upright < 600) {
+        width = Math.min(upright - 36, across);
+        height = Math.round(width * 0.89); // as much as shows upright, inside a browser's bars
+      } else {
+        const small = shown !== BRIEF && shown !== DRILL;
+        width = Math.min(small ? 340 : 640, across);
+        height = Math.max(120, Math.min(small ? 400 : 560, window.innerHeight - under - 84));
+      }
+      window.Notebook.page(sheet, width, height, 4, shown, { dpr: window.devicePixelRatio || 1 });
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
