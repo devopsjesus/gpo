@@ -136,15 +136,13 @@
 
     const widthOf = (word, u, big = 1) => [...word].reduce((sum, ch) => sum + ((G[ch] || G['?'])[0] + 1.25) * u * big, 0);
 
-    // Lays out words: *shouted* ones in red crayon and underlined twice, ^loud^
-    // ones in red crayon alone, _noted_ ones underlined in pencil and ~wrong~
-    // ones scribbled out.
+    // Lays out words, *shouted* ones in red crayon and ~wrong~ ones scribbled out.
     function write(text, left, right, base, u, lead, draw) {
       let x = left, y = base, slope = (rnd() - 0.5) * 0.008;
       for (const raw of text.split(' ')) {
-        const shout = raw.startsWith('*'), loud = shout || raw.startsWith('^'), noted = raw.startsWith('_'), wrong = raw.startsWith('~');
-        const word = raw.replace(/[*~^_]/g, '');
-        const big = loud ? 1.3 : 1;
+        const shout = raw.startsWith('*'), wrong = raw.startsWith('~');
+        const word = raw.replace(/[*~]/g, '');
+        const big = shout ? 1.3 : 1;
         const need = widthOf(word, u, big);
         if (x + need > right) {
           x = left + (rnd() - 0.3) * u * 3;
@@ -154,9 +152,8 @@
         const startX = x, wordLift = (rnd() - 0.5) * u * 0.5;
         const drift = () => y + wordLift + (x - left) * slope;
         if (draw) {
-          for (const ch of word) x += glyph(ch, x, drift(), u, loud ? RED : PENCIL, big) + u * (0.8 + rnd() * 0.9);
+          for (const ch of word) x += glyph(ch, x, drift(), u, shout ? RED : PENCIL, big) + u * (0.8 + rnd() * 0.9);
           if (shout) for (const under of [1.8, 3.4]) stroke([[startX, drift() + under * u], [x - u, drift() + (under - 0.6) * u]], RED, u * 0.4, false);
-          if (noted) stroke([[startX, drift() + 2 * u], [x - u, drift() + 1.5 * u]], PENCIL, u * 0.45, false);
           if (wrong) {
             const points = [];
             for (let k = 0; k <= 14; k++) points.push([startX + ((x - startX) * k) / 14, drift() - (k % 2 ? 1 : 5.5) * u + (rnd() - 0.5) * u]);

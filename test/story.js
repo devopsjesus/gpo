@@ -12,7 +12,7 @@
   };
   const BRIEF = {
     title: 'Day 1: Get my kite back!',
-    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', '_NOTE:_ Look for missing men. I ^KNOW^ I left more somewhere by the fence!'],
+    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', '*NOTE:* Look for missing men. I KNOW I left more somewhere by the fence!'],
     aside: '*his* *fault!*',
     doodle: 'kite',
   };
@@ -54,11 +54,14 @@
     function draw() {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
       const panel = box('panel'), kinds = box('kinds');
-      const beside = panel.width < window.innerWidth; // the panel runs down the side
+      // The page fills the window and is measured like the panel: just after a
+      // phone turns, `window.innerWidth` may still be the old one.
+      const whole = page.getBoundingClientRect();
+      const beside = panel.width < whole.width; // the panel runs down the side
       const left = beside ? panel.right : 0;
-      const under = window.innerHeight - Math.min(beside ? window.innerHeight : panel.top, kinds.height ? kinds.top : window.innerHeight);
+      const under = whole.height - Math.min(beside ? whole.height : panel.top, kinds.height ? kinds.top : whole.height);
       page.style.padding = `0 0 ${under}px ${left}px`;
-      const across = window.innerWidth - left - 36, upright = Math.min(window.screen.width, window.screen.height);
+      const across = whole.width - left - 36, upright = Math.min(window.screen.width, window.screen.height);
       let width, height;
       if (upright < 600) {
         width = Math.min(upright - 36, across);
@@ -66,11 +69,10 @@
       } else {
         const small = shown !== BRIEF && shown !== DRILL;
         width = Math.min(small ? 340 : 640, across);
-        height = Math.max(120, Math.min(small ? 400 : 560, window.innerHeight - under - 84));
+        height = Math.max(120, Math.min(small ? 400 : 560, whole.height - under - 84));
       }
       window.Notebook.page(sheet, width, height, 4, shown, { dpr: window.devicePixelRatio || 1 });
     }
-    window.addEventListener('resize', () => reading && draw()); // a phone turned
 
     // A page over the battlefield, shut only by its `buttons`, of [label, what it
     // does once the page is shut]: a stray touch must not lose the briefing.
@@ -89,6 +91,11 @@
         card.append(paper, row);
         page.append(card);
         document.body.append(page);
+        // Drawn again whenever the window or the panel changes size, as when a
+        // phone is turned, however late the new layout comes.
+        const turned = new ResizeObserver(() => reading && draw());
+        turned.observe(page, { box: 'border-box' });
+        turned.observe(document.getElementById('panel'), { box: 'border-box' });
       }
       shown = entry;
       row.replaceChildren(...buttons.map(([label, then]) => {
@@ -102,7 +109,7 @@
       }));
       page.style.display = 'flex';
       reading = true;
-      sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~^_]/g, ''));
+      sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
       draw();
       paper.scrollTop = 0;
     }
