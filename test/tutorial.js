@@ -22,17 +22,18 @@
     { id: 'follow', done: (d) => d.follow,
       say: ['Tap Follow and they come back.', 'Click Follow and they come back.'] },
     { id: 'map', done: (d) => d.map,
-      say: ['Tap the little map to find the tan.', 'Click the little map to find the tan.'] },
-    { id: 'push', done: (d) => d.push,
-      say: ['They stop to shoot. Tap the ground again to push on.', 'They stop to shoot. Click the ground again to push on.'] },
+      say: ['Use the minimap to look around quickly.', 'Use the minimap to look around quickly.'] },
     { id: 'attack', done: (d) => d.attack,
       say: ['Tap a tan man to attack him.', 'Click a tan man to attack him.'] },
+    // Said only once men have stopped to fight, and for GRACE after.
+    { id: 'push', done: (d) => d.push, when: (lesson) => lesson.stopped > 0,
+      say: ['They stop to shoot. Tap the ground again to push on.', 'They stop to shoot. Click the ground again to push on.'] },
   ];
-  // Every step done, but tan still standing.
+  // Nothing to say but that tan are still standing.
   const FINISH = { id: 'finish', say: ['Knock out the rest of them.', 'Knock out the rest of them.'] };
 
   // What has been done and ticked off, kept when the level starts again.
-  const create = () => ({ did: {}, ticked: {}, since: {}, step: null, idle: 0, complete: false });
+  const create = () => ({ did: {}, ticked: {}, since: {}, step: null, idle: 0, stopped: 0, complete: false });
 
   const men = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.kind !== 'leader' && u.order !== 'held');
   const tans = (state) => state.units.filter((u) => u.alive && u.team === 'tan');
@@ -43,7 +44,10 @@
   // sent, and Follow calls back men told to hold.
   function did(state, action) {
     const lesson = state.lesson;
-    if (!lesson || lesson.did[action]) return;
+    if (!lesson) return;
+    // Marching on while told to push counts, even if they are on the move again.
+    if (lesson.step === 'push' && ['march', 'run', 'send'].includes(action)) lesson.did.push = true;
+    if (lesson.did[action]) return;
     if ((action === 'letgo' && !lesson.did.send) || (action === 'follow' && !lesson.did.hold)) return;
     lesson.did[action] = true;
     lesson.idle = 0;
@@ -55,12 +59,14 @@
     // What can no longer be done is taken as done, so that nobody gets stuck.
     if (!men(state).length) for (const a of ['pick', 'send', 'letgo', 'box', 'buttons', 'hold', 'follow']) lesson.did[a] = true;
     if (!tans(state).length) lesson.did.push = lesson.did.attack = true;
+    const stopped = state.units.some((u) => u.alive && u.team === 'green' && u.order === 'move' && u.halted);
+    lesson.stopped = stopped ? GRACE : Math.max(0, lesson.stopped - dt);
     for (const s of STEPS) {
       if (s.enough?.(lesson.did)) lesson.since[s.id] = (lesson.since[s.id] || 0) + dt;
       if (s.done(lesson.did) || lesson.since[s.id] >= GRACE) lesson.ticked[s.id] = true;
     }
     lesson.complete = STEPS.every((s) => lesson.ticked[s.id]);
-    const now = STEPS.find((s) => !lesson.ticked[s.id]) || FINISH;
+    const now = STEPS.find((s) => !lesson.ticked[s.id] && (!s.when || s.when(lesson))) || FINISH;
     if (now.id !== lesson.step) Object.assign(lesson, { step: now.id, idle: 0 });
     else lesson.idle += dt;
   }
@@ -93,7 +99,8 @@
         ? behindWall : { el: '#defend' };
       case 'follow': return { el: '#follow' };
       case 'map': return { el: '#minimap' };
-      case 'push':
+      // Open ground on the way there: an arrow on a man would have him attacked.
+      case 'push': return tan.length ? spot((leader.x + nearest(tan).x) / 2, (leader.z + nearest(tan).z) / 2) : null;
       case 'attack':
       case 'finish': return man(nearest(tan));
       default: return null;

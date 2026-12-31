@@ -126,7 +126,7 @@
   // With `playing` false the board is shown as built, with nothing of the mission on it.
   function load(playing = true) {
     state = campaign ? window.Levels.state(campaign) : Sim.createState(level);
-    if (campaign === SETUP) state.lesson = carried ? { ...carried, step: null, said: null } : window.Tutorial.create();
+    if (campaign === SETUP) state.lesson = carried ? { ...carried, step: null, said: null, stopped: 0 } : window.Tutorial.create();
     carried = null;
     waited = shout = 0;
     builder.showTools(state.theme);
@@ -284,8 +284,10 @@
     window.Tutorial.step(state, frozen || $('helpDialog').open ? 0 : dt);
     shout -= dt;
     const text = window.Tutorial.line(state, !coarse.matches);
-    if (taught.said !== taught.step) {
-      taught.said = taught.step;
+    // Each line goes to the radio once, though the strip may come back to it.
+    taught.said = taught.said || new Set();
+    if (!taught.said.has(taught.step)) {
+      taught.said.add(taught.step);
       say(text);
     }
     lesson.say(shout > 0 ? 'Set them up again!' : text);
