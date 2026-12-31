@@ -83,11 +83,10 @@
   #brief { min-height: 1.35em; margin: 8px 0; }
   #go { gap: 10px; margin: 0 0 8px; flex-wrap: wrap; }
   #start { padding-left: 28px; padding-right: 28px; }
-  /* The campaign's notebook: a bordered page over the game, centred on the
-     battlefield with the panel left in view. It takes every click and tap, and
-     one with too little room scrolls. */
-  #notebook { position: fixed; inset: 0; z-index: 100; display: none; overflow-y: auto; box-sizing: border-box;
-    padding: 0 0 var(--panel) var(--rail); }
+  /* The campaign's notebook: a bordered page centred over the game and its
+     panel. It takes every click and tap, and one too tall for the window
+     scrolls. */
+  #notebook { position: fixed; inset: 0; z-index: 100; display: none; overflow-y: auto; }
   #notebook > .card { display: flex; flex-direction: column; align-items: center; gap: 8px; width: auto; margin: auto; padding: 8px; }
   #notebook canvas { flex: none; image-rendering: pixelated; }
   #notebook .card > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -291,7 +290,6 @@
       }
       /* Dialogs are centred on what is left beside the column. */
       #help, #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
-      #notebook { padding-bottom: 40px; } /* the bar */
       #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #perf { left: var(--rail); }
       @media (max-height: 349px) { /* leave the radio a line */
@@ -426,6 +424,7 @@
     #startHelp { left: 8px; bottom: 8px; min-height: 34px; }
     .card { padding: 6px 10px; font-size: 11px; line-height: 1.2; }
     .card p { margin: 3px 0; }
+    #notebook > .card { gap: 6px; padding: 6px; }
     #select { width: calc(100% - 12px); }
     .bar { margin-bottom: 4px; }
     .chapter { gap: 3px; padding: 4px; }
@@ -724,7 +723,7 @@
 <script src="sounds.js?v=bd52deb2"></script>
 <script src="assets/voices.js?v=fc77929e"></script>
 <script src="notebook.js?v=99b507cc"></script>
-<script src="story.js?v=55476e01"></script>
+<script src="story.js?v=43920673"></script>
 <script src="lesson.js?v=5d618c54"></script>
 <script src="builder.js?v=4a063d6a"></script>
 <script src="maps.js?v=35fb17af"></script>
@@ -734,6 +733,6 @@
 <script src="main.js?v=d53ab206"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=7e2a9fda"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 4b6088a</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 5fb32f5</button>
 </body>
 </html>

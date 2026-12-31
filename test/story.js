@@ -47,15 +47,16 @@
       reading = false;
     }
 
-    // The page as big as the battlefield allows, but no smaller than can be read:
-    // one with less room scrolls. The end of the day is a smaller page.
+    // The page as big as the window allows, over the panel where it must, so the
+    // writing is not squeezed; but no smaller than can be read, or it scrolls.
+    // Sideways on a phone it is wide rather than tall. The end of the day is a
+    // smaller page.
     function draw() {
       const small = shown !== BRIEF && shown !== DRILL;
-      const [width, height, least] = small ? [300, 250, 216] : [640, 560, 216];
-      const style = getComputedStyle(page); // padded clear of the panel
-      const across = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const down = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      window.Notebook.page(sheet, Math.min(width, across - 36), Math.max(least, Math.min(height, down - 84)), 4, shown);
+      const wide = window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
+      const [width, height] = small ? (wide ? [480, 280] : [300, 250]) : [wide ? 760 : 640, 560];
+      window.Notebook.page(sheet, Math.min(width, window.innerWidth - 36),
+        Math.max(216, Math.min(height, window.innerHeight - (wide ? 70 : 84))), 4, shown);
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
