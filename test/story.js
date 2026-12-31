@@ -43,17 +43,13 @@
     let won = 0, cheering = 0, ended = false, clock = 0;
 
     function close() {
-      if (page) {
-        page.style.display = 'none';
-        sheet.width = sheet.height = 0; // a sharp page is big to keep
-      }
+      if (page) page.style.display = 'none';
       reading = false;
     }
 
     // The page lies in the game's window, clear of the panel and the squad's
-    // buttons, and is drawn at the screen's own pixels. Its writing shrinks to fit,
-    // but not past what can be read: then it scrolls. The end of the day is a
-    // smaller page.
+    // buttons, in whole pixels enlarged as far as its writing fits; where even
+    // small ones do not, it scrolls. The end of the day is a smaller page.
     function draw() {
       const box = (id) => document.getElementById(id).getBoundingClientRect();
       const panel = box('panel'), kinds = box('kinds');
@@ -64,9 +60,14 @@
       const small = shown !== BRIEF && shown !== DRILL;
       const wide = window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
       const [width, height] = small ? (wide ? [520, 300] : [340, 400]) : [wide ? 760 : 640, 560];
+      const dpr = window.devicePixelRatio || 1;
       window.Notebook.page(sheet, Math.min(width, window.innerWidth - left - 36),
-        Math.max(120, Math.min(height, window.innerHeight - under - (wide ? 70 : 84))), 4, shown,
-        { scale: Math.min(3, window.devicePixelRatio || 1), least: 1.6 });
+        Math.max(120, Math.min(height, window.innerHeight - under - (wide ? 70 : 84))), 4, shown, { dpr });
+      // Onto the screen's own pixel grid, or some rows are drawn thicker.
+      sheet.style.left = sheet.style.top = '0px';
+      const at = sheet.getBoundingClientRect();
+      sheet.style.left = `${Math.round(at.left * dpr) / dpr - at.left}px`;
+      sheet.style.top = `${Math.round(at.top * dpr) / dpr - at.top}px`;
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
