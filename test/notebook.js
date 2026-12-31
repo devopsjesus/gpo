@@ -138,8 +138,9 @@
   const COOL = (points) => points.map(([a, b]) => [a * 1.3, b * 1.2 - 1]);
   const RING = [[[1.5, 0], [4.5, 0], [6, 2], [6, 8], [4.5, 10], [1.5, 10], [0, 8], [0, 2]], [[2, 3], [4, 3], [4, 7], [2, 7]]];
   const STAMP = [
-    [5.2, [COOL([[2, 0], [4, 2], [4, 4], [3, 5], [4, 6], [4, 8], [2, 10], [0, 8], [0, 6], [1, 5], [0, 4], [0, 2]])],
-      [[[2, 2], [2, 4]], [[2, 6], [2, 8]], [[0, 4], [2, 6]], [[2, 4], [4, 6]]].map(COOL)],
+    // Its two ends are cut flat, level with the middle of each row of strokes.
+    [5.2, [COOL([[2, 0], [4, 2], [4, 4], [2, 4], [4, 6], [4, 8], [2, 10], [0, 8], [0, 6], [2, 6], [0, 4], [0, 2]])],
+      [[[2, 2], [2, 4]], [[2, 6], [2, 8]]].map(COOL)],
     [6, RING], [6, RING],
     [6, [[[0, 0], [2, 0], [4, 5], [4, 0], [6, 0], [6, 10], [4, 10], [2, 5], [2, 10], [0, 10]]]],
     [2.2, [[[0, 0], [2.2, 0], [1.7, 6.5], [0.5, 6.5]], [[0.2, 7.8], [2, 7.8], [2, 10], [0.2, 10]]]],
@@ -153,8 +154,7 @@
     for (const [wide, shapes, inner = []] of STAMP) {
       const move = (points) => points.map(([a, b]) => [x + a * k, y + (b + 1) * k]);
       const outlines = shapes.map(move);
-      // The S is coloured more lightly, or the lines that make it one are lost.
-      fill(outlines, RED[0], gap && inner.length ? Math.max(3, gap - 2) : gap);
+      fill(outlines, RED[0], gap);
       for (const p of outlines) stroke([...p, p[0]], DARK, r, false);
       for (const p of inner) stroke(move(p), DARK, r, false);
       x += (wide + 1.1) * k;
