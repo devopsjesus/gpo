@@ -20,8 +20,8 @@
     wall: [15, 11, 7],
     props: [['brick', 15, 11, 1, 7], ['pot', 4, 4], ['pot', 21, 5], ['pot', 33, 3], ['block', 11, 6], ['block', 27, 6],
       ['block', 35, 18], ['block', 35, 19], ['flower', 8, 23, 3, 1], ['flower', 24, 22, 3, 1], ['crayon', 19, 20], ['crayon', 30, 13]],
-    men: [['green', 'leader', 6, 14], ['green', 'rifle', 7, 12], ['green', 'rifle', 7, 16], ['green', 'rifle', 9, 13],
-      ['green', 'rifle', 9, 15], ['tan', 'rifle', 27, 11, 'drill'], ['tan', 'rifle', 37, 18, 'drill'], ['tan', 'rifle', 37, 20, 'drill']],
+    men: [...root.Mission1.formed(6, 14).map(([kind, x, z]) => ['green', kind, x, z]),
+      ['tan', 'rifle', 27, 11, 'drill'], ['tan', 'rifle', 37, 18, 'drill'], ['tan', 'rifle', 37, 20, 'drill']],
     still: ['drill'],
     goals: [[{ type: 'lesson' }]],
   };

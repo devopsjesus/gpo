@@ -25,10 +25,11 @@
   // The squad's wedge: each man's place as [behind, to the side] of the leader.
   // Most go ahead of him, so that he is not the first the tan see.
   const WEDGE = [[-1.2, -0.8], [-1.2, 0.8], [-0.2, -1.6], [-0.2, 1.6], [-2.2, 0], [0.9, -0.9], [0.9, 0.9]];
-  // The patrol sets out already in its wedge, facing east, so that nobody
-  // shuffles about as it moves off.
+  // The squad in its wedge behind (x, z), facing east, the leader first: how a
+  // campaign battle starts, so that nobody shuffles about as it moves off.
+  const formed = (x, z) => [['leader', x, z], ...WEDGE.slice(0, 4).map(([back, side]) => ['rifle', x - back, z - side])];
   const START = { x: 9.6, z: 49.5 };
-  const PATROL = [['leader', START.x, START.z], ...WEDGE.slice(0, 4).map(([back, side]) => ['rifle', START.x - back, START.z - side])];
+  const PATROL = formed(START.x, START.z);
   // While some carry the fork, the rest keep clear of it on either side.
   const GUARDS = [[0.5, -2.2], [0.5, 2.2], [2.5, -2.2], [2.5, 2.2], [4.5, -2.2], [4.5, 2.2], [6, 0]];
 
@@ -149,7 +150,7 @@
   };
 
   root.Mission1 = {
-    W, H, FENCE, TOP, box, patio, pool, path, CAN, FORK, DEN, DOOR, TAN, AMBUSH, PATROL, WEDGE, GUARDS,
+    W, H, FENCE, TOP, box, patio, pool, path, CAN, FORK, DEN, DOOR, TAN, AMBUSH, PATROL, formed, WEDGE, GUARDS,
     GAP, BEHIND, AHEAD, RESTS, TINE, LONG, MUCK, ASKEW, LIE, LEAN, fork, byFork, byCan, SOLID, THINGS, ground, shut, seeOver, stuck,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
