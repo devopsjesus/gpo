@@ -17,8 +17,8 @@
   const RESTS = [FLAT, FLAT, 1.57, 2.45, -FLAT]; // odd angles he may land at
 
   // world: troops, toX, toY, wet(x, z), blocked(x, z), fling(piece, vx, vy, vz),
-  // leave(team, x, z, dir), splash(x, z), puff(...), thud(x, z), darken and dim
-  // (palette tables) and sound(name).
+  // leave(team, x, z, dir), splash(x, z), puff(...), thud(x, z), darken (a
+  // palette table) and sound(name).
   function create(world) {
     const pick = (list) => list[Math.floor(Math.random() * list.length)];
     const any = (spread) => (Math.random() - 0.5) * spread;
@@ -176,14 +176,15 @@
       }
       return found;
     }
-    // Blotches of soot, and the slight dulling that sets the fallen apart.
+    // Blotches of soot, and the darkening that sets the fallen apart.
     const sooted = new WeakMap(), dulled = new WeakMap();
     const soot = (color, x, y) => {
       const v = Math.sin(Math.floor(x / 4) * 127.1 + Math.floor(y / 4) * 311.7) * 43758.5453, n = v - Math.floor(v);
       if (n > 0.55) return color;
       return n < 0.28 ? world.darken[world.darken[color]] : world.darken[color];
     };
-    const dull = (color) => world.dim[color];
+    // Darkened well down, or a man lying dead reads as one lying down to shoot.
+    const dull = (color) => world.darken[color];
 
     // What to draw for him now; `height` is set while he is in the air.
     function image(c) {

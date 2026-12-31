@@ -21,7 +21,19 @@
   const askedMap = Number(new URLSearchParams(location.search).get('map')) || undefined;
 
   let level = newLevel(askedMap), state, mode = 'help', armed = false, follow = true;
+  let campaign = null; // the campaign level being played, or null for Quick Play
+  // All sound, turned off and kept off like the clicks.
+  const SOUND_KEY = 'go-play-outside-exp-sound';
   let muted = false, audio = null;
+  try {
+    muted = localStorage.getItem(SOUND_KEY) === 'off';
+  } catch (e) { /* storage may be unavailable for local files */ }
+  // The blips of taps and orders, which the player may turn off and it is kept.
+  const CLICKS_KEY = 'go-play-outside-exp-clicks';
+  let clicks = true;
+  try {
+    clicks = localStorage.getItem(CLICKS_KEY) !== 'off';
+  } catch (e) { /* storage may be unavailable for local files */ }
   let laying = false; // choosing where to lay a bridge section
   let mission = Missions.LIST[0];
   try {
@@ -34,6 +46,8 @@
   const fingers = new Map(); // where each finger on the map is
   let pinch = null; // the middle and spread of two fingers, while they look around
   let loading = 0; // pieces of art a phone has to draw before going on
+  let barFrom = 0; // the share of the progress bar filled before those
+  let opening = false; // drawing a campaign battle's ground, piece by piece
   let frozen = false; // paused to give orders
   let lastPick = { id: null, time: 0 }; // to tell a double click
   let lastMove = null; // where the ground was last tapped, to tell a double tap
@@ -48,6 +62,13 @@
   // Those of the men who can blow up scenery.
   const gunners = (men) => men.filter((u) => Kinds.UNITS[u.kind].breaks);
   const builder = window.Builder({ view, board: () => state, say });
+  // Level 0, Setting Up, run before mission 1 while the Tutorial box is ticked.
+  const SETUP = window.Levels.TUTORIAL.id;
+  const lesson = window.Lesson({ view, skip: () => graduate() });
+  const did = (action) => { if (mode === 'play' && state.lesson) window.Tutorial.did(state, action); };
+  let carried = null; // what has been learned, when level 0 starts again
+  let waited = 0, shout = 0; // seconds since level 0 was decided, and left of its shout
+  const DECIDED = 2.5, SHOUTED = 4;
 
   // The battle last built by hand, if there is one.
   function savedLevel() {
@@ -70,17 +91,19 @@
 
   function sound(kind) {
     if (muted || !audio) return;
+    const click = kind === 'order' || kind === 'clack';
+    if (click && !clicks) return;
     const now = audio.currentTime;
     // Plastic on plastic: 'drop' is a round rattling down a mortar tube.
     if (kind === 'thump' || kind === 'whistle' || kind === 'knock' || kind === 'fall' || kind === 'drop') return ToySounds.play(audio, kind);
     const gain = audio.createGain();
     gain.connect(audio.destination);
-    if (kind === 'order' || kind === 'clack') {
+    if (click) {
       const o = audio.createOscillator();
       o.type = 'square';
       o.frequency.setValueAtTime(kind === 'order' ? 420 : 190, now);
       o.frequency.setValueAtTime(kind === 'order' ? 630 : 110, now + 0.06);
-      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.setValueAtTime(0.03, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       o.connect(gain);
       o.start(now);
@@ -109,12 +132,19 @@
 
   // With `playing` false the board is shown as built, with nothing of the mission on it.
   function load(playing = true) {
-    state = Sim.createState(level);
+    state = campaign ? window.Levels.state(campaign) : Sim.createState(level);
+    if (campaign === SETUP) state.lesson = carried ? { ...carried, step: null, said: null, stopped: 0 } : window.Tutorial.create();
+    carried = null;
+    waited = shout = 0;
     builder.showTools(state.theme);
-    if (playing) Missions.setup(state, mission.id);
+    $('log').replaceChildren(); // the last battle's radio
+    if (playing && !campaign) Missions.setup(state, mission.id);
+    document.body.classList.toggle('campaign', !!campaign);
     $('brief').textContent = state.mission?.error || mission.brief;
     $('start').disabled = !!state.mission?.error;
     view.reset(state);
+    story.reset();
+    if (audio) ToySounds.quiet(audio);
     loading = 0;
     picked.clear();
     armed = false;
@@ -131,13 +161,17 @@
     } else view.lookAt(leader.x + 3, leader.z - 2);
   }
 
-  function setMode(next) {
+  // What the visit counts call the battle being fought.
+  const playing = () => (campaign ? `campaign-${campaign === SETUP ? 0 : 1}` : mission.id);
+
+  // With `drawn` of the progress bar already filled.
+  function setMode(next, drawn = 0) {
     mode = next;
     document.body.dataset.mode = next;
     // Once for each battle, however often it is paused and taken up again.
     if (next === 'play' && !state.counted) {
       state.counted = true;
-      window.Stats?.started(mission.id, state.theme || 'field');
+      window.Stats?.started(playing(), state.theme || 'field');
     }
     view.showCursor(null);
     view.showFlag(null);
@@ -147,6 +181,7 @@
     // A phone finishes drawing the map before the battle, which has usually been
     // done behind the start screen. Anyone waits for the figures of fallen men.
     loading = next === 'play' && (coarse.matches || !window.CasualtyFrames) ? view.waiting() : 0;
+    barFrom = drawn;
     if (loading) drawArt();
   }
 
@@ -169,6 +204,7 @@
 
   let unbuilt = ''; // the board as the editor was opened, to tell if it changed
   function build() {
+    if (campaign) return;
     load(false);
     unbuilt = JSON.stringify(Sim.serialize(state));
     setMode('build');
@@ -178,20 +214,118 @@
   // The start screen, keeping anything changed in the editor. An untouched board
   // is not saved over the player's own battle.
   function home() {
-    const built = Sim.serialize(state);
-    if (mode === 'build' && JSON.stringify(built) !== unbuilt) {
-      level = built;
-      saveLevel();
-      say('Layout saved.');
+    let saved = false;
+    if (mode === 'build') {
+      const built = Sim.serialize(state);
+      if (JSON.stringify(built) !== unbuilt) {
+        level = built;
+        saveLevel();
+        saved = true;
+      }
     }
+    campaign = null;
     load();
-    showManual(false);
+    if (saved) say('Layout saved.');
     setMode('help');
+  }
+
+  function showProgress(done) {
+    $('loadingDone').style.width = `${Math.round(100 * done)}%`;
+    $('loadingBar').hidden = false;
+    $('loading').hidden = false;
+  }
+
+  // The campaign's first mission, from the start screen, or level 0 before it. A
+  // phone takes a few seconds to draw a big yard, so it is drawn a piece a frame,
+  // with a progress bar, and the figures left after it fill the rest of the bar.
+  const GROUND = 0.9;
+  function openCampaign(id) {
+    campaign = id;
+    opening = true;
+    showProgress(0);
+    const pieces = view.paintGround(window.Levels.state(campaign));
+    const next = () => requestAnimationFrame(() => setTimeout(() => {
+      const { value, done } = pieces.next();
+      if (!done) {
+        showProgress(GROUND * value);
+        return next();
+      }
+      load();
+      opening = false;
+      setMode('play', GROUND);
+      return story.brief(campaign);
+    }));
+    next();
+  }
+  const startCampaign = () => openCampaign(tutorial ? SETUP : window.Levels.levelFor(1));
+
+  // The campaign's progress, or a new player's where storage is blocked.
+  function progress() {
+    try {
+      return window.Campaign.load(localStorage);
+    } catch (e) { /* storage may be unavailable for local files */
+      return window.Campaign.fresh();
+    }
+  }
+  function keepProgress(next) {
+    try { window.Campaign.save(localStorage, next); } catch (e) { /* ignore */ }
+  }
+  let tutorial = progress().tutorial;
+  function setTutorial(on) {
+    tutorial = on;
+    $('tutorialChoice').checked = on;
+    keepProgress({ ...progress(), tutorial: on });
+  }
+
+  // Level 0 done with, finished or skipped: mission 1 follows.
+  function graduate() {
+    setTutorial(false);
+    state.lesson = null;
+    openCampaign(window.Levels.levelFor(1));
+  }
+
+  // Level 0's nudge and arrow, and how it ends.
+  function teach(dt) {
+    const taught = state.lesson;
+    if (!taught || mode !== 'play' || story.reading) {
+      lesson.say('');
+      return lesson.point(null);
+    }
+    if (state.over) {
+      lesson.point(null);
+      if (!waited) say(state.over === 'win' ? state.verdict : 'Set them up again!');
+      waited += dt;
+      if (state.over === 'win') {
+        lesson.say(`${state.verdict} Tutorial's unticked now.`, false);
+        if (waited < DECIDED) return undefined;
+        window.Stats?.learned();
+        return graduate();
+      }
+      lesson.say('Set them up again!');
+      if (waited < DECIDED) return undefined;
+      carried = taught;
+      load();
+      setMode('play');
+      shout = SHOUTED;
+      return undefined;
+    }
+    window.Tutorial.step(state, frozen || $('helpDialog').open ? 0 : dt);
+    shout -= dt;
+    const text = window.Tutorial.line(state, !coarse.matches);
+    // Each line goes to the radio once, though the strip may come back to it.
+    taught.said = taught.said || new Set();
+    if (!taught.said.has(taught.step)) {
+      taught.said.add(taught.step);
+      say(text);
+    }
+    lesson.say(shout > 0 ? 'Set them up again!' : text);
+    return lesson.point($('bigMap').hidden ? window.Tutorial.target(state, picked) : null);
   }
 
   function restart() {
     load();
     setMode('play');
+    if (campaign) story.brief(campaign);
     say('Battle reset.');
   }
 
@@ -248,6 +382,7 @@
     if (!adding) picked.clear();
     inside.forEach((id) => picked.add(id));
     announce();
+    if (chosen().length) did('box');
     return true;
   }
 
@@ -265,6 +400,7 @@
     if (mode !== 'play' || state.over) return undefined;
     const men = ofKind(kind);
     if (!men.length) return undefined;
+    did('buttons');
     if (allPicked(men)) return tapAgain();
     picked.clear();
     men.forEach((u) => picked.add(u.id));
@@ -286,8 +422,15 @@
 
   const dragged = (from, to) => Math.hypot(to.x - from.x, to.y - from.y) >= (from.finger ? WOBBLE : DRAG);
 
+  // Letting go of picked men calls them back to following, except any told to
+  // Hold, who stay where they are.
+  function rejoin() {
+    const back = chosen().filter((u) => u.kind !== 'leader' && !u.stay && u.order !== 'follow' && (!u.vehicle || u.crew.length));
+    if (back.length && mode === 'play' && !state.over) Sim.command(state, 'follow', null, back.map((u) => u.id));
+  }
+
   function deselect() {
-    window.Rejoin?.(state, chosen());
+    rejoin();
     picked.clear();
     view.showSelection([]);
   }
@@ -295,6 +438,7 @@
   // Clicking or tapping a picked man again lets them all go.
   function tapAgain() {
     deselect();
+    did('letgo');
     sound('order');
     say('Let go.');
   }
@@ -306,7 +450,10 @@
     armed = false;
     laying = false;
     view.showCursor(null);
-    if (!aiming) deselect();
+    if (!aiming) {
+      deselect();
+      did('letgo');
+    }
   }
 
   function order(name, point) {
@@ -326,6 +473,7 @@
     view.showFlag(name === 'attack' ? point : null);
     if (!n) return say('No squad left to hear you.');
     sound('order');
+    if (name === 'follow') did('follow');
     if (name === 'attack') view.showOrder('attack', point);
     const who = men.length ? calling(men) : 'Squad';
     say(`${who}: ${{ follow: 'falling in behind you.', attack: 'moving on the marker!', defend: 'holding here.' }[name]}`);
@@ -344,6 +492,7 @@
     const able = squad.filter((u) => Sim.engage(state, enemy, u.id));
     sound('order');
     if (!able.length) return say(BOUNCES);
+    did('attack');
     view.flashSight(enemy, seen);
     view.showOrder('attack', enemy);
     return say(`${men.length ? calling(men) : 'Squad'}: attacking!`);
@@ -370,12 +519,13 @@
     const soldier = own && state.units.find((u) => u.id === own);
     // A captive cannot be picked out: clicking him sends men to him.
     if (soldier) {
-      if (soldier.order === 'held') return move(p, e);
+      if (soldier.order === 'held') return rescue(p) || move(p, e);
       const twice = lastPick.id === own && e.timeStamp - lastPick.time < DOUBLE;
       lastPick = { id: own, time: e.timeStamp };
       if (!twice && picked.has(own)) return tapAgain();
       picked.clear();
       for (const id of twice ? allOf(soldier.kind) : [own]) picked.add(id);
+      if (chosen().length) did('pick');
       return announce();
     }
     const ride = target.kind === 'move' && view.vehicleAt(at.x, at.y);
@@ -387,7 +537,7 @@
       picked.add(ride.id);
       return announce();
     }
-    if (target.kind === 'move') return move(p, e);
+    if (target.kind === 'move') return rescue(p) || move(p, e);
     const men = chosen(), ids = men.map((u) => u.id);
     if (target.kind === 'blast') {
       // Only the gunners picked out fire on scenery.
@@ -402,6 +552,7 @@
     view.showFlag(null);
     sound('order');
     if (!able.length) return say(BOUNCES);
+    did('attack');
     view.flashSight(target.id, target.kind);
     view.showOrder('attack', target.id);
     if (target.kind !== 'far') return undefined;
@@ -418,6 +569,20 @@
     return state.units.filter((u) => seen.includes(u.id) && u.kind === kind && u.order !== 'held').map((u) => u.id);
   }
 
+  // In the rescue of campaign mission 1, a tap on the fork, the watering can or
+  // the dog house means more than a move: the leader and the whole squad go.
+  function rescue(p) {
+    const to = state.ladder && window.Ladder.tap(state, p);
+    if (!to) return false;
+    deselect();
+    const squad = state.units.filter((u) => u.alive && u.team === 'green' && u.kind !== 'leader' && u.order !== 'held');
+    Sim.moveLeader(state, to);
+    if (squad.length) Sim.command(state, 'follow', null, squad.map((u) => u.id));
+    view.showOrder('move', to);
+    sound('order');
+    return true;
+  }
+
   // The picked men go to the spot, or else the leader; with `run`, without
   // stopping to fight on the way.
   function move(p, e, run = false) {
@@ -425,6 +590,10 @@
     const ids = chosen().map((u) => u.id);
     // Nobody stirs while paused, so a flag shows where they will go.
     view.showFlag(frozen ? p : null);
+    // Men stopped to fight on the way, sent on again.
+    if (state.units.some((u) => u.alive && u.team === 'green' && u.order === 'move' && u.halted)) did('push');
+    if (run) did('run');
+    else did(ids.length ? 'send' : 'march');
     if (ids.length) Sim.command(state, 'move', p, ids, run);
     else Sim.moveLeader(state, p, run);
     view.showOrder('move', p);
@@ -529,11 +698,13 @@
       follow = false;
       view.scroll(now.x - pinch.x, now.y - pinch.y);
       Object.assign(pinch, { x: now.x, y: now.y, panning: true });
+      did('drag');
     }
     const spread = now.apart / pinch.apart;
     if (spread >= SPREAD || spread <= 1 / SPREAD) {
       view.zoomStep(spread > 1 ? 1 : -1, now);
       pinch.apart = now.apart;
+      did('pinch');
     }
   }
 
@@ -565,6 +736,7 @@
       follow = false;
       view.scroll(to.x - last.x, to.y - last.y);
       canvas.classList.add('panning');
+      did('drag');
     }
     Object.assign(press, { moved: true, last: to });
     // The game's own sight stays on the mouse, except while the ground is moved.
@@ -675,6 +847,7 @@
     e.preventDefault();
     const distance = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
     view.zoomBy(distance, e.timeStamp, e.ctrlKey); // browsers report a pinch as Ctrl + wheel
+    did('pinch');
   }, { passive: false });
   // A pinch over the panel or a dialog would magnify the whole page, off the pixel grid.
   window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
@@ -682,7 +855,7 @@
 
   // The minimap and the big map, pressed to look about or send an attack.
   const maps = window.Maps({
-    view, order, dragged, leaderRide,
+    view, order, dragged, leaderRide, looked: () => did('map'),
     follow: (on) => { follow = on; },
     game: { get state() { return state; }, get mode() { return mode; }, get armed() { return armed; }, picked },
   });
@@ -695,10 +868,7 @@
     const k = e.key.toLowerCase();
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     keys.add(k);
-    if (k === 'm') {
-      muted = !muted;
-      showMute();
-    }
+    if (k === 'm') toggleMute();
     if (mode === 'help') return;
     if (k === 'b') mode === 'build' ? play() : build();
     else if (k === 'r' && mode !== 'build') restart();
@@ -717,21 +887,63 @@
   window.addEventListener('blur', () => keys.clear());
   // Phones let sound start only as a finger lifts, and may stop it again later.
   function wake() {
-    if (audio?.stale) audio = null;
-      if (!audio && window.AudioContext) audio = new AudioContext();
+    if (!audio && window.AudioContext) audio = new AudioContext();
     if (audio && audio.state !== 'running') audio.resume();
   }
   window.addEventListener('pointerdown', wake);
+  window.addEventListener('pointerup', wake);
   window.addEventListener('touchend', wake);
+  // A phone locked, or left for another app, can come back silent while still
+  // saying that it plays, so the sound is closed as the page is hidden and made
+  // afresh at the next touch.
+  function hush() {
+    audio?.close();
+    audio = null;
+  }
+  // Leaving the app also opens the pause menu, so the battle waits for the
+  // player. The notebook and Help hold it already.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    hush();
+    if (mode === 'play' && !opening && !state.over && !story.reading && !$('helpDialog').open) setMode('paused');
+  });
+  window.addEventListener('pagehide', hush);
+
+  const story = window.Story({
+    say,
+    replay: () => restart(),
+    leave: () => home(),
+    fanfare() {
+      const loud = audio && !muted;
+      const length = ToySounds.fanfare(loud ? audio : null);
+      if (loud) ToySounds.speak(audio, ['won']);
+      try {
+        window.Campaign.save(localStorage, window.Campaign.won(window.Campaign.load(localStorage), 1));
+      } catch (e) { /* storage may be unavailable for local files */ }
+      return length;
+    },
+  });
 
   function showMute() {
     $('mute').textContent = muted ? 'Sound off' : 'Sound on';
+  }
+  function toggleMute() {
+    muted = !muted;
+    try { localStorage.setItem(SOUND_KEY, muted ? 'off' : 'on'); } catch (e) { /* ignore */ }
+    showMute();
   }
 
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   const intro = window.Intro({ muted: () => muted, mode: () => mode, opened: () => keys.clear() });
-  $('start').onclick = () => { setMode('play'); say(`${mission.title}. Keep your leader standing.`); };
+  $('start').onclick = () => {
+    setMode('play');
+    if (!campaign) say(`${mission.title}. Keep your leader standing.`);
+  };
+  $('campaignButton').onclick = startCampaign;
+  $('tutorialChoice').checked = tutorial;
+  $('tutorialChoice').onchange = (e) => setTutorial(e.target.checked);
+  $('menuNotebook').onclick = () => { setMode('play'); story.brief(campaign); };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');
     b.dataset.mission = entry.id;
@@ -745,8 +957,9 @@
     $('brief').textContent = mission.brief;
   }
   function chooseMission(entry) {
-    if (entry === mission) return;
+    if (entry === mission && !campaign) return;
     mission = entry;
+    campaign = null;
     try { localStorage.setItem(MISSION_KEY, mission.id); } catch (e) { /* ignore */ }
     showMission();
     load();
@@ -763,8 +976,9 @@
     for (const b of $('places').children) b.classList.toggle('on', b.dataset.place === place);
   }
   function choosePlace(id) {
-    if (id === place) return;
+    if (id === place && !campaign) return;
     place = id;
+    campaign = null;
     try { localStorage.setItem(PLACE_KEY, place); } catch (e) { /* ignore */ }
     showPlace();
     level = newLevel();
@@ -772,15 +986,15 @@
   }
   showPlace();
   $('choose').onclick = $('home').onclick = $('mainMenu').onclick = home;
-  $('helpButton').onclick = $('menuHelp').onclick = () => { if (mode === 'build' && !play()) return; showManual(true); setMode('help'); };
-  // The start screen keeps to the basics; Help shows everything.
-  function showManual(all) {
-    $('manual').hidden = !all;
-    $('basics').hidden = all;
-    $('help').classList.toggle('all', all);
-    $('more').textContent = all ? 'Basics' : 'All instructions';
-  }
-  $('more').onclick = () => showManual($('manual').hidden);
+  // Help opens over whatever is on screen, and holds the battle until shut.
+  const help = $('helpDialog');
+  help.addEventListener('keydown', (e) => e.stopPropagation()); // typing there does not drive the game
+  $('startHelp').onclick = $('helpButton').onclick = $('menuHelp').onclick = () => {
+    keys.clear();
+    help.showModal();
+    $('helpBody').scrollTop = 0;
+  };
+  $('helpClose').onclick = () => help.close();
   const kindButtons = [...$('kinds').querySelectorAll('button')];
   for (const b of kindButtons) b.onclick = () => pickKind(b.dataset.kind);
   $('follow').onclick = () => mode === 'play' && order('follow');
@@ -793,15 +1007,23 @@
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
   $('resume').onclick = () => setMode('play');
   $('restartButton').onclick = restart;
-  $('mute').onclick = () => { muted = !muted; showMute(); };
+  $('mute').onclick = toggleMute;
   showMute();
+  const showClicks = () => { $('clicks').textContent = clicks ? 'Clicks on' : 'Clicks off'; };
+  $('clicks').onclick = () => {
+    clicks = !clicks;
+    try { localStorage.setItem(CLICKS_KEY, clicks ? 'on' : 'off'); } catch (e) { /* ignore */ }
+    showClicks();
+    sound('order'); // heard at once, when turned on
+  };
+  showClicks();
   $('buildButton').onclick = $('menuBuild').onclick = build;
   $('play').onclick = play;
   $('again').onclick = restart;
   $('rebuild').onclick = build;
   // A fresh battlefield, shown behind whichever screen asked for it.
   const newMap = () => { level = newLevel(); };
-  $('shuffle').onclick = () => { newMap(); load(); };
+  $('shuffle').onclick = () => { campaign = null; newMap(); load(); };
   $('fresh').onclick = () => { newMap(); restart(); };
   $('defaults').onclick = () => { newMap(); build(); };
   $('mine').onclick = () => {
@@ -825,6 +1047,7 @@
     $('squad').textContent = squad.length;
     $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length
       + state.vehicles.filter((v) => v.alive && v.team === 'tan').length;
+    $('enemies').parentElement.hidden = !!state.fog; // it would tell what the fog hides
     $('attack').classList.toggle('on', armed);
     // What there is to pick of each kind; and for phones, whether there is
     // anything to get out of, and what is being aimed.
@@ -841,10 +1064,12 @@
     if (aiming) $('aim').textContent = `${aiming} Tap here to cancel.`;
     $('thaw').hidden = !(frozen && mode === 'play' && !state.over);
     $('thaw').textContent = `Paused: give orders. ${click()} here to resume.`;
-    if (state.over && !overSince) window.Stats?.ended(mission.id, state.over === 'win', state.time);
-    // The verdict waits a moment, so that the last man is seen to fall.
+    if (state.over && !overSince) window.Stats?.ended(playing(), state.over === 'win', state.time);
+    // The verdict waits a moment, so that the last man is seen to fall. A
+    // campaign mission won ends in the notebook instead.
     overSince = state.over ? overSince || performance.now() : 0;
-    $('result').hidden = !state.over || mode === 'build' || mode === 'help' || performance.now() - overSince < 1800;
+    $('result').hidden = !state.over || (campaign && state.over === 'win') || !!state.lesson || mode === 'build' || mode === 'help'
+      || performance.now() - overSince < 1800;
     $('resultText').textContent = state.verdict || (state.over === 'win' ? 'Tabletop secured!' : 'Your leader got knocked over.');
     const goals = mode === 'play' || mode === 'paused' ? Missions.status(state) : [];
     const objective = $('objective'), said = JSON.stringify(goals);
@@ -869,16 +1094,15 @@
     const start = performance.now();
     for (let n = 0; n < 200 && view.waiting() && performance.now() - start < 80; n++) view.prepare(40);
     const left = view.waiting();
-    $('loadingDone').style.width = `${Math.max(0, Math.round(100 * (1 - left / loading)))}%`;
+    showProgress(barFrom + (1 - barFrom) * Math.max(0, 1 - left / loading));
     if (!left) loading = 0;
-    $('loadingBar').hidden = false;
     $('loading').hidden = !loading;
   }
 
   let last = performance.now(), pending = 0, hudClock = 0;
   function frame(now) {
     if (loading) drawArt();
-    if (loading) {
+    if (loading || opening) {
       last = now;
       requestAnimationFrame(frame);
       return;
@@ -893,13 +1117,16 @@
     if ((right || up) && mode !== 'help') {
       follow = false;
       view.pan(right * dt, up * dt);
+      did('drag');
     }
+    const held = frozen || story.reading || $('helpDialog').open;
     if (mode === 'play') {
-      pending = frozen ? 0 : pending + dt;
+      pending = held ? 0 : pending + dt;
       while (pending >= 1 / 30) {
         pending -= 1 / 30;
         Sim.step(state, 1 / 30);
       }
+      if (campaign && campaign !== SETUP && !held) story.frame(state, dt);
       for (const e of state.events.splice(0)) {
         view.onEvent(e);
         if (e.type === 'arrive') view.addUnit(e.unit);
@@ -914,9 +1141,10 @@
           say(`Pinned down! Wait for the fire to ease, or ${click().toLowerCase()} twice to run.`);
         }
         if (e.type === 'push') say('Here they come! The tan are on the move.');
-        if (e.type === 'radio') {
+        if (e.type === 'radio' && !(e.aside && audio && ToySounds.busy(audio))) {
           say(e.text);
           sound('order');
+          if (e.voice && audio && !muted) ToySounds.speak(audio, e.voice);
         }
         if (e.type === 'shot' || e.type === 'launch') sound('shot');
         if (e.type === 'boom' || e.type === 'collapse') sound('boom');
@@ -952,11 +1180,12 @@
       if (follow && leader.alive) view.follow(leader.x, leader.z);
     }
     // Effects freeze while paused; unit placement still updates in build mode.
-    view.sync(state, mode === 'play' && !frozen ? dt : 0);
+    view.sync(state, mode === 'play' && !held ? dt : 0);
     for (const noise of view.takeSounds()) sound(noise);
     view.showMarkers(Missions.markers(state), state.time);
     updateSight(); // enemies and the camera move under a still pointer
     view.render(mode === 'help'); // the start screen covers it, and nothing there moves
+    teach(dt); // after the camera has moved, for the arrow
     view.prepare(mode === 'play' ? 3 : 14); // draw ahead more while nothing moves
     hudClock -= dt;
     if (hudClock <= 0) {

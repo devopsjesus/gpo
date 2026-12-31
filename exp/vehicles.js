@@ -282,6 +282,7 @@
     v.cooldown = s.delay * (0.85 + state.random() * 0.3);
     if (v.kind === 'tank') {
       if (v.moving) return;
+      Sim.shotAt(state, v, target);
       Sim.launch(state, { id: v.id, team: v.team, x: v.x, z: v.z },
         target.x + (state.random() - 0.5) * 0.9, target.z + (state.random() - 0.5) * 0.9);
       state.rockets[state.rockets.length - 1].kind = 'tank';
@@ -289,6 +290,7 @@
     }
     const chance = (Sim.inCover(state, target, v) ? 0.18 : 0.4) * (v.moving ? 0.6 : 1);
     Sim.keepHeadDown(state, target, v);
+    Sim.shotAt(state, v, target);
     const hit = state.random() < chance;
     state.events.push({
       type: 'shot', id: v.id, x: v.x, z: v.z, hit,

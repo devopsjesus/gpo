@@ -1,6 +1,6 @@
-// Study only, for docs/campaign-plan.md: a notebook page written by a boy of
-// about nine. Every letter is drawn afresh from strokes, so that no two come out
-// alike, the lines wander, and mistakes are scribbled out.
+// A notebook page written by a boy of about nine, for the campaign's briefings.
+// Every letter is drawn afresh from strokes, so that no two come out alike, the
+// lines wander, and mistakes are scribbled out. Drawn in the game's palette.
 (function (root) {
   // Strokes on a grid: capitals reach 0, small letters 3, the line is 8 and
   // tails reach 11. A stroke beginning ~ is drawn as a curve.
@@ -79,7 +79,8 @@
     canvas.style.imageRendering = 'pixelated';
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(width, height);
-    const snap = root.Lettering.snap;
+    // The game's palette, or the lettering's copy of it in the study pages.
+    const snap = root.Pixels ? (hex) => root.Pixels.palette[root.Pixels.ink(hex)] : root.Lettering.snap;
     const rnd = rng(seed);
     const set = (x, y, hex) => {
       x = Math.round(x);
@@ -118,7 +119,7 @@
     function glyph(ch, x, base, u, inks, big = 1) {
       const [w, strokes] = G[ch] || G['?'];
       const sx = u * big * (0.86 + rnd() * 0.3), sy = u * big * (0.84 + rnd() * 0.34), tilt = (rnd() - 0.45) * 0.24;
-      const lift = (rnd() - 0.5) * u * 1.1;
+      const lift = (rnd() - 0.5) * u * 0.4;
       for (const s of strokes.split(';')) {
         const curved = s.startsWith('~');
         const points = s.replace('~', '').split(' ').map((p) => {
@@ -136,7 +137,7 @@
 
     // Lays out words, *shouted* ones in red crayon and ~wrong~ ones scribbled out.
     function write(text, left, right, base, u, lead, draw) {
-      let x = left, y = base, slope = (rnd() - 0.6) * 0.035;
+      let x = left, y = base, slope = (rnd() - 0.5) * 0.008;
       for (const raw of text.split(' ')) {
         const shout = raw.startsWith('*'), wrong = raw.startsWith('~');
         const word = raw.replace(/[*~]/g, '');
@@ -145,9 +146,9 @@
         if (x + need > right) {
           x = left + (rnd() - 0.3) * u * 3;
           y += lead;
-          slope = (rnd() - 0.55) * 0.035;
+          slope = (rnd() - 0.5) * 0.008;
         }
-        const startX = x, wordLift = (rnd() - 0.5) * u * 1.2;
+        const startX = x, wordLift = (rnd() - 0.5) * u * 0.5;
         const drift = () => y + wordLift + (x - left) * slope;
         if (draw) {
           for (const ch of word) x += glyph(ch, x, drift(), u, shout ? RED : PENCIL, big) + u * (0.5 + rnd() * 1.2);
@@ -200,16 +201,17 @@
     ];
     const margin = Math.round(width * 0.1) + 6;
     // The biggest handwriting that still fits the page, leaving room to doodle.
+    // The page is ruled `lead` apart, and every line of writing rests on one.
     let u = 3, lead = 0;
     for (; u > 1.1; u -= 0.1) {
-      lead = 15 * u;
-      let y = lead * 2.6; // where the body starts, under the title
-      for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, false) + lead * 1.15;
+      lead = Math.round(15 * u);
+      let y = lead * 3; // where the body starts, under the title
+      for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, false) + lead;
       if (height - y > 34 && widthOf(TITLE, u * 1.15) < width - margin + u * 4) break;
     }
 
     // The page: ruled lines, the red margin and ring holes.
-    for (let y = Math.round(lead * 1.5); y < height; y += Math.round(lead / 1.2)) for (let x = 0; x < width; x++) set(x, y, RULE);
+    for (let y = lead + Math.round(u / 2); y < height; y += lead) for (let x = 0; x < width; x++) set(x, y, RULE);
     for (let y = 0; y < height; y++) {
       set(margin - u * 3, y, MARGIN);
       set(margin - u * 3 + 1, y, MARGIN);
@@ -220,25 +222,25 @@
 
     // The title, gone over twice to make it bold.
     let x = margin;
-    const base = lead * 1.25;
+    const base = lead;
     for (const word of TITLE.split(' ')) {
-      for (const ch of word) x += glyph(ch, x, base + (x - margin) * -0.012, u * 1.12, PENCIL) + u * (0.6 + rnd());
+      for (const ch of word) x += glyph(ch, x, base + (x - margin) * -0.004, u * 1.12, PENCIL) + u * (0.6 + rnd());
       x += u * 3;
     }
     stroke([[margin - u, base + u * 3.2], [margin + (x - margin) * 0.5, base + u * 1.6], [x - u * 3, base + u * 2.4]], PENCIL, u * 0.5, true);
 
-    let y = base + lead * 1.35;
-    for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, true) + lead * 1.15;
-    // What is left of the page gets drawn on.
-    const room = height - y;
-    if (room > 22) {
-      const du = Math.min(u * 1.25, room / 14);
-      (entry.doodle === 'kite' ? brokenKite : doodle)(margin + u * 2, height - du * 4, du);
+    let y = base + lead * 2;
+    for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, true) + lead;
+    // What is left of the page gets drawn on, standing on the lowest line.
+    const foot = Math.floor((height - u * 3) / lead) * lead;
+    const du = Math.min(u * 1.25, (foot - (y - lead) - u * 4) / 14.5);
+    if (du > 1.6) {
+      (entry.doodle === 'kite' ? brokenKite : doodle)(margin + u * 2, foot - du * 1.4, du);
       const at = margin + du * 30;
-      if (at + widthOf('dont tell', u) < width) write(entry.aside || '*dont* *tell!!*', at, width, height - du * 4, u * 0.85, lead, true);
+      if (at + widthOf('dont tell', u) < width) write(entry.aside || '*dont* *tell!!*', at, width, foot, u * 0.85, lead, true);
     }
     ctx.putImageData(img, 0, 0);
   }
 
-  root.Scrawl = { page };
+  root.Notebook = { page };
 })(window);

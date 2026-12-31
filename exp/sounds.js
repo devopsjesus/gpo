@@ -115,5 +115,111 @@
     source.start(audio.currentTime + Math.random() * 0.03);
   }
 
-  root.ToySounds = { RATE, DEFAULT, materials: Object.keys(KINDS), sample, play };
+  // ---------- the campaign ----------
+  // Recorded radio calls (assets/voices.js) and a bugle, on the same audio.
+  const radios = new WeakMap(); // each audio context's takes, and what is talking
+
+  // A WAV from radio.py (a 44 byte header, then 8-bit samples) as a buffer at its
+  // own rate: decoded at the context's, the calls would take four times the room.
+  function spoken(audio, data) {
+    const bytes = atob(data);
+    const buffer = audio.createBuffer(1, bytes.length - 44, bytes.charCodeAt(24) | (bytes.charCodeAt(25) << 8));
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = (bytes.charCodeAt(44 + i) - 128) / 128;
+    return buffer;
+  }
+
+  function radio(audio) {
+    let found = radios.get(audio);
+    if (found) return found;
+    found = { takes: {}, turns: {}, talking: [], until: 0, bugle: null };
+    radios.set(audio, found);
+    for (const [line, takes] of Object.entries(root.Voices || {})) found.takes[line] = takes.map((data) => spoken(audio, data));
+    return found;
+  }
+
+  function start(audio, found, buffer, at) {
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.destination);
+    source.start(at);
+    found.talking.push(source);
+  }
+
+  // Speaks the recorded `lines`, a different take each time, after whatever the
+  // radio is saying now. A line with no recording is only written.
+  function speak(audio, lines) {
+    const found = radio(audio);
+    let at = Math.max(audio.currentTime, found.until);
+    for (const line of lines) {
+      found.turns[line] = (found.turns[line] || 0) + 1;
+      const takes = found.takes[line], buffer = takes?.[found.turns[line] % takes.length];
+      if (!buffer) continue;
+      start(audio, found, buffer, at);
+      at += buffer.duration + 0.15;
+    }
+    found.until = at;
+  }
+
+  const busy = (audio) => radio(audio).until > audio.currentTime;
+
+  // Cuts the radio off.
+  function quiet(audio) {
+    const found = radio(audio);
+    found.talking.splice(0).forEach((source) => source.stop());
+    found.until = 0;
+  }
+
+  // A bugle call of our own on the bugle's own notes.
+  function bugle() {
+    const G = 392, C = 523.25, E = 659.25, HIGH = 784, SHORT = 0.11;
+    const notes = [[G, SHORT], [G, SHORT], [C, 0.3], [G, SHORT], [C, SHORT], [E, 0.3], [C, SHORT], [E, SHORT], [HIGH, 0.95]];
+    const GAP = 0.028; // tongued apart
+    const data = new Float32Array(Math.ceil(notes.reduce((n, [, long]) => n + long + GAP, 0) * RATE));
+    let from = 0, noise = 1, peak = 0;
+    for (const [pitch, long] of notes) {
+      // A brass bell rings loudest near 1.3 kHz, whatever the note.
+      const partials = [];
+      for (let h = 1; h * pitch < 6000; h++) {
+        partials.push([h, (0.18 + 1 / (1 + ((h * pitch - 1300) / 800) ** 2)) / Math.sqrt(h), 0.006 + h * 0.0035]);
+      }
+      const n = Math.floor(long * RATE), held = long > 0.5;
+      let phase = 0;
+      for (let i = 0; i < n; i++) {
+        const t = i / RATE, waver = held && t > 0.25 ? 0.007 * Math.sin(2 * Math.PI * 5.5 * t) : 0;
+        phase += (2 * Math.PI * pitch * (1 - 0.045 * Math.exp(-t / 0.016) + waver)) / RATE; // the lip finds the note
+        let v = 0;
+        for (const [h, loud, rise] of partials) v += loud * Math.min(1, t / rise) * Math.sin(phase * h);
+        noise = (noise * 16807) % 2147483647;
+        v += (noise / 2147483647 - 0.5) * 0.9 * Math.exp(-t / 0.012); // breath
+        const swell = 1 + (held ? 0.25 * Math.min(1, t / 0.5) : 0.2 * Math.exp(-t / 0.04));
+        const out = Math.tanh(v * 0.75) * swell * Math.min(1, t / 0.006, (long - t) / (held ? 0.14 : 0.025));
+        data[from + i] = out;
+        peak = Math.max(peak, Math.abs(out));
+      }
+      from += n + Math.floor(GAP * RATE);
+    }
+    for (let i = 0; i < data.length; i++) data[i] *= 0.5 / peak;
+    return data;
+  }
+
+  // Sounds the bugle, cutting off the radio, which waits for it. Returns its
+  // length in seconds; with no `audio`, the length alone.
+  let call = null;
+  function fanfare(audio) {
+    call = call || bugle();
+    const length = call.length / RATE;
+    if (!audio) return length;
+    quiet(audio);
+    const found = radio(audio);
+    if (!found.bugle) {
+      found.bugle = audio.createBuffer(1, call.length, RATE);
+      found.bugle.getChannelData(0).set(call);
+    }
+    start(audio, found, found.bugle, audio.currentTime);
+    found.until = audio.currentTime + length;
+    return length;
+  }
+
+  root.ToySounds = { RATE, DEFAULT, materials: Object.keys(KINDS), sample, play, load: radio, speak, busy, quiet, fanfare };
 })(typeof window !== 'undefined' ? window : globalThis);

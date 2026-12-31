@@ -1,8 +1,8 @@
-// Study only, for docs/campaign-plan.md: the things in mission 1's yard, at their
-// size in life beside a 5 cm soldier. A man is about 1.5 tiles tall, so a tile
-// is about 3.3 cm and a metre about 30 tiles. Load after kit.js and kite.js.
+// The things in campaign mission 1's yard (yardart.js lays them), at their size in
+// life beside a 5 cm soldier. A man is about 1.5 tiles tall, so a tile is about
+// 3.3 cm and a metre about 30 tiles. Load after artkit.js and mission1.js.
 (function () {
-  const { slab, shape, rod, ball: knob, placed, hash, fbm, lump } = window.Study;
+  const { slab, shape, rod, ball: knob, placed, hash, fbm, lump } = window.ArtKit;
   const PI = Math.PI, PPT = 32, COS = Math.cos(0.9);
   const kit = () => window.Models.kit;
 
@@ -131,7 +131,7 @@
   // ---------- the watering can ----------
   // Galvanised, 20 cm across and 25 cm high, open at the top, spout to the west.
   // There is muck in it to MUCK, deep enough to hold a man by the boots.
-  const R = 3, HIGH = 7.5, MUCK = 5.5;
+  const R = 3, HIGH = 7.5, { MUCK } = window.Mission1;
   function wateringCan() {
     const TIN = 0x5e6c66, BAND = 0x8a988e;
     const parts = [
@@ -150,8 +150,7 @@
   // A hand fork from the end of its grip at `a` to the heel of its tines at
   // `b`, where they turn a right angle toward `way` and run TINE further to their
   // points, so that it can hook over a rim.
-  const TINE = 3;
-  window.Study.TINE = TINE;
+  const { TINE } = window.Mission1;
   function fork(a, b, way) {
     const WOOD = 0x6e4a26, GRAIN = 0x8a6236, STEEL = 0x646c68, SHINE = 0x98a29c, BRASS = 0x8a7430, GRIP = 0x7a2418, STITCH = 0x9a4030;
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from), long = dir.length();
@@ -727,15 +726,5 @@
   const hose = (points) => [shape(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0.42, z))), 240, 0.42, 10),
     [0, 0, 0], [0, 0, 0], [1, 1, 1], 0x8a7426)];
 
-  // The fork lying in the yard, as a scenery picture for the stills. In the
-  // experiment exp.js draws it, lying, carried or leaning.
-  Object.assign(window.Study.footprints, { forkdown: [9, 2] });
-  Object.assign(window.Study.props, {
-    forkdown: { make: () => fork([-4.75, 0.36, 0], [4.75, 0.36, 0], [0, 1, 0]), variants: 1 },
-  });
-
-  window.Study.yardFence = fence;
-  window.Study.fork = fork;
-  window.Study.things = { dogHouse, wateringCan, ball, pot, block, sprinkler, brick, crayon, dandelion, spade, trowel, castle, pail, frame, rim, slabs, hose };
-  window.Study.MUCK = MUCK;
+  window.YardBits = { fence, fork, things: { dogHouse, wateringCan, ball, pot, block, sprinkler, brick, crayon, dandelion, spade, trowel, castle, pail, frame, rim, slabs, hose } };
 })();
