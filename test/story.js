@@ -72,8 +72,8 @@
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
-    // A page over the battlefield, with `buttons` of [label, what it does once
-    // the page is shut]. A briefing also shuts at a touch anywhere.
+    // A page over the battlefield, shut only by its `buttons`, of [label, what it
+    // does once the page is shut]: a stray touch must not lose the briefing.
     function open(entry, buttons = [['Let\u2019s go!']]) {
       if (!page) {
         page = document.createElement('div');
@@ -91,17 +91,12 @@
         document.body.append(page);
       }
       shown = entry;
-      const shut = (then) => {
-        close();
-        then?.();
-      };
-      page.onclick = entry === BRIEF || entry === DRILL ? () => shut() : null;
       row.replaceChildren(...buttons.map(([label, then]) => {
         const button = document.createElement('button');
         button.textContent = label;
-        button.onclick = (e) => {
-          e.stopPropagation();
-          shut(then);
+        button.onclick = () => {
+          close();
+          then?.();
         };
         return button;
       }));
