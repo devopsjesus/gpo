@@ -39,38 +39,46 @@
   // saves the win, sounds the bugle and returns its length in seconds, and
   // `word` gives the save word after it.
   window.Story = ({ replay, leave, fanfare, word, say }) => {
-    let page = null, reading = false;
+    let page = null, sheet = null, row = null, shown = null, reading = false;
     let won = 0, cheering = 0, ended = false, clock = 0;
 
     function close() {
       if (page) page.style.display = 'none';
       reading = false;
+      document.body.classList.remove('reading');
     }
 
-    // The briefing takes the whole screen and shuts at a touch; the end of the
-    // day is a page over the middle of the battlefield, with `buttons` of
-    // [label, what it does once the page is shut].
+    // The page as big as the window allows, but no smaller than can be read:
+    // a window shorter than that scrolls. The end of the day is a smaller page.
+    function draw() {
+      const small = shown !== BRIEF && shown !== DRILL;
+      const [width, height, least] = small ? [300, 250, 220] : [640, 560, 240];
+      window.Notebook.page(sheet, Math.min(width, window.innerWidth - 36),
+        Math.max(least, Math.min(height, window.innerHeight - 84)), 4, shown);
+    }
+    window.addEventListener('resize', () => reading && draw()); // a phone turned
+
+    // A page over the battlefield, with `buttons` of [label, what it does once
+    // the page is shut]. A briefing also shuts at a touch anywhere.
     function open(entry, buttons = [['Let\u2019s go!']]) {
       if (!page) {
         page = document.createElement('div');
         page.id = 'notebook';
-        page.append(document.createElement('canvas'), document.createElement('div'));
+        const card = document.createElement('div');
+        card.className = 'card';
+        sheet = document.createElement('canvas');
+        row = document.createElement('div');
+        card.append(sheet, row);
+        page.append(card);
         document.body.append(page);
       }
-      const small = entry !== BRIEF && entry !== DRILL;
-      page.className = small ? 'small' : '';
-      page.style.left = page.style.top = '';
-      if (small) {
-        const field = document.getElementById('game').getBoundingClientRect();
-        page.style.left = `${Math.round(field.left + field.width / 2)}px`;
-        page.style.top = `${Math.round(field.top + field.height / 2)}px`;
-      }
+      shown = entry;
       const shut = (then) => {
         close();
         then?.();
       };
-      page.onclick = small ? null : () => shut();
-      page.lastChild.replaceChildren(...buttons.map(([label, then]) => {
+      page.onclick = entry === BRIEF || entry === DRILL ? () => shut() : null;
+      row.replaceChildren(...buttons.map(([label, then]) => {
         const button = document.createElement('button');
         button.textContent = label;
         button.onclick = (e) => {
@@ -80,10 +88,11 @@
         return button;
       }));
       page.style.display = 'flex';
+      page.scrollTop = 0;
       reading = true;
-      page.firstChild.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
-      window.Notebook.page(page.firstChild, small ? Math.min(300, window.innerWidth - 40) : Math.min(640, window.innerWidth - 16),
-        small ? Math.min(250, window.innerHeight - 80) : Math.min(560, window.innerHeight - 64), 4, entry);
+      document.body.classList.add('reading'); // the panel makes way for the map
+      sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
+      draw();
     }
 
     // The leader steps into the doorway, and our men throw up their arms, in

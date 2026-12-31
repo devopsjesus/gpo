@@ -1197,7 +1197,8 @@
     for (const noise of view.takeSounds()) sound(noise);
     view.showMarkers(Missions.markers(state), state.time);
     updateSight(); // enemies and the camera move under a still pointer
-    view.render(mode === 'help'); // the start screen covers it, and nothing there moves
+    const dim = story.reading || (mode === 'help' && menu.screen !== 'quick');
+    view.render(mode === 'help', dim); // the start screen covers it, and nothing there moves
     teach(dt); // after the camera has moved, for the arrow
     view.prepare(mode === 'play' ? 3 : 14); // draw ahead more while nothing moves
     hudClock -= dt;

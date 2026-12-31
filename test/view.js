@@ -1229,13 +1229,14 @@
     }
 
     // With `still`, nothing on the board is stirring, so it is drawn again only if
-    // the view or the board has changed.
-    function render(still) {
+    // the view or the board has changed. With `dim`, it is darkened through the
+    // palette, to sit behind a menu or a page.
+    function render(still, dim) {
       refit();
       if (!floor) return;
       cx = Math.round(cam.x);
       cy = Math.round(cam.y);
-      const where = `${cx},${cy}`;
+      const where = `${cx},${cy},${!!dim}`;
       if (still && where === drawnAt) return;
       drawnAt = where;
       drawGround();
@@ -1492,10 +1493,10 @@
       }
       beacon = false;
 
+      if (dim) for (let i = 0; i < screen.length; i++) screen[i] = DARKEN[screen[i]];
       light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys, fogged);
       ctx.putImageData(image, 0, 0);
     }
-
     // The pointer in game pixels, measured from the canvas corner.
     function pointer(clientX, clientY) {
       const r = canvas.getBoundingClientRect();
