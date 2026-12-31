@@ -24,7 +24,8 @@
   // Only day 1 can be played yet.
   const NEXT = {
     title: 'Day 2: The flower bed',
-    body: ['Mom says stay *OUT* of her flower bed.', 'His tan guys are in there!', '*COMING* *SOON!*'],
+    body: ['Mom says stay *OUT* of her flower bed.', 'His tan guys are in there!', '*COMING*'],
+    soon: true,
     aside: '*shhh!*',
   };
   // The end of day 1, with the word that brings progress back; `kept` is false
@@ -109,7 +110,7 @@
       }));
       page.style.display = 'flex';
       reading = true;
-      sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
+      sheet.setAttribute('aria-label', [entry.title, ...entry.body, entry.soon ? 'SOON!' : ''].join(' ').replace(/[*~]/g, '').trim());
       draw();
       paper.scrollTop = 0;
     }

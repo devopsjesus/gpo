@@ -73,22 +73,16 @@
     };
   }
 
-  // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'` (the
-  // broken kite, and whose fault it was). The page is `width` by `height` CSS pixels on a screen of `dpr` of its own to
-  // each, and a page pixel a whole number of those. The writing shrinks to fit,
-  // but not past what can be read: then the page grows longer.
-  function page(canvas, width, height, seed = 9, entry = {}, { dpr = 1 } = {}) {
-    const block = Math.max(1, Math.round(dpr * PIXEL)), s = dpr / block; // page pixels to a CSS pixel
-    width = Math.floor(width * s);
-    height = Math.floor(height * s);
-    // The game's palette, or the lettering's copy of it in the study pages.
-    const snap = root.Pixels ? (hex) => root.Pixels.palette[root.Pixels.ink(hex)] : root.Lettering.snap;
-    const rnd = rng(seed);
-    let img = null;
+  // The game's palette, or the lettering's copy of it in the study pages.
+  const palette = () => (root.Pixels ? (hex) => root.Pixels.palette[root.Pixels.ink(hex)] : root.Lettering.snap);
+
+  // Pencil and crayon on `sheet`, of `img` and its `width` by `rows`, with `s`
+  // page pixels to a CSS pixel.
+  function crayon(sheet, s, snap, rnd) {
     const set = (x, y, hex) => {
       x = Math.round(x);
       y = Math.round(y);
-      if (x >= 0 && y >= 0 && x < width && y < rows) img.data.set([...snap(hex), 255], (y * width + x) * 4);
+      if (x >= 0 && y >= 0 && x < sheet.width && y < sheet.rows) sheet.img.data.set([...snap(hex), 255], (y * sheet.width + x) * 4);
     };
 
     // A stroke of pencil or crayon: points smoothed and shaken a little.
@@ -116,6 +110,85 @@
         }
       }
     }
+
+    // Colours in between the outlines `polys`, leaving every `gap`th slanting
+    // line bare, as a crayon does.
+    function fill(polys, hex, gap) {
+      const inside = (x, y) => {
+        let hit = false;
+        for (const p of polys) {
+          for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+            if ((p[i][1] > y) !== (p[j][1] > y) && x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit;
+          }
+        }
+        return hit;
+      };
+      const xs = polys.flat().map((p) => p[0]), ys = polys.flat().map((p) => p[1]);
+      for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) {
+        for (let x = Math.floor(Math.min(...xs)); x <= Math.max(...xs); x++) {
+          if (inside(x + 0.5, y + 0.5) && !(gap && (x + y) % gap === 0)) set(x, y, hex);
+        }
+      }
+    }
+    return { set, stroke, fill };
+  }
+
+  // A 1990s "SOON!": the cool S that every child drew, tall and thin, then block
+  // letters, all coloured in red. Each letter is its width, outlines and inner lines.
+  const COOL = (points) => points.map(([a, b]) => [a * 1.3, b * 1.2 - 1]);
+  const RING = [[[1.5, 0], [4.5, 0], [6, 2], [6, 8], [4.5, 10], [1.5, 10], [0, 8], [0, 2]], [[2, 3], [4, 3], [4, 7], [2, 7]]];
+  const STAMP = [
+    [5.2, [COOL([[2, 0], [4, 2], [4, 4], [3, 5], [4, 6], [4, 8], [2, 10], [0, 8], [0, 6], [1, 5], [0, 4], [0, 2]])],
+      [[[2, 2], [2, 4]], [[2, 6], [2, 8]], [[0, 4], [2, 6]], [[2, 4], [4, 6]]].map(COOL)],
+    [6, RING], [6, RING],
+    [6, [[[0, 0], [2, 0], [4, 5], [4, 0], [6, 0], [6, 10], [4, 10], [2, 5], [2, 10], [0, 10]]]],
+    [2.2, [[[0, 0], [2.2, 0], [1.7, 6.5], [0.5, 6.5]], [[0.2, 7.8], [2, 7.8], [2, 10], [0.2, 10]]]],
+  ];
+  const DARK = [0x701008];
+  const WIDE = 29.8, TALL = 12; // of the whole word, in units
+
+  // Draws it from (`x`, `y`), `k` pixels to a unit.
+  function soon({ stroke, fill }, x, y, k, gap) {
+    const r = Math.max(0.8, k * 0.25);
+    for (const [wide, shapes, inner = []] of STAMP) {
+      const move = (points) => points.map(([a, b]) => [x + a * k, y + (b + 1) * k]);
+      const outlines = shapes.map(move);
+      // The S is coloured more lightly, or the lines that make it one are lost.
+      fill(outlines, RED[0], gap && inner.length ? Math.max(3, gap - 2) : gap);
+      for (const p of outlines) stroke([...p, p[0]], DARK, r, false);
+      for (const p of inner) stroke(move(p), DARK, r, false);
+      x += (wide + 1.1) * k;
+    }
+  }
+
+  // SOON! alone, on a clear `canvas` `tall` CSS pixels high.
+  function sticker(canvas, tall, { dpr = 1 } = {}) {
+    const block = Math.max(1, Math.round(dpr * PIXEL)), s = dpr / block;
+    const k = (tall * s) / (TALL + 1); // with room for the outline
+    const sheet = { width: Math.ceil((WIDE + 1) * k), rows: Math.ceil((TALL + 1) * k) };
+    canvas.width = sheet.width;
+    canvas.height = sheet.rows;
+    const ctx = canvas.getContext('2d');
+    sheet.img = ctx.createImageData(sheet.width, sheet.rows);
+    soon(crayon(sheet, s, palette(), rng(1)), k / 2, k / 2, k);
+    ctx.putImageData(sheet.img, 0, 0);
+    canvas.style.width = `${(sheet.width * block) / dpr}px`;
+    canvas.style.height = `${(sheet.rows * block) / dpr}px`;
+    canvas.style.imageRendering = 'pixelated';
+  }
+
+  // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'` (the
+  // broken kite, and whose fault it was), and end the body with a big `soon`. The
+  // page is `width` by `height` CSS pixels on a screen of `dpr` of its own to
+  // each, and a page pixel a whole number of those. The writing shrinks to fit,
+  // but not past what can be read: then the page grows longer.
+  function page(canvas, width, height, seed = 9, entry = {}, { dpr = 1 } = {}) {
+    const block = Math.max(1, Math.round(dpr * PIXEL)), s = dpr / block; // page pixels to a CSS pixel
+    width = Math.floor(width * s);
+    height = Math.floor(height * s);
+    const rnd = rng(seed);
+    const sheet = { img: null, width, rows: 0 };
+    const { set, stroke, fill } = crayon(sheet, s, palette(), rnd);
 
     function glyph(ch, x, base, u, inks, big = 1) {
       const [w, strokes] = G[ch] || G['?'];
@@ -225,20 +298,26 @@
       'The tan guys draged Dusty into the woods. Go get him!!',
     ];
     const margin = Math.round(width * 0.06) + Math.round(10 * s);
+    // The big SOON!, this many pixels to a unit.
+    const bigness = (u) => Math.min(u * 2.8, (width - margin - u * 3) / (WIDE + 1));
     // Where the body ends, ruled `lead` apart from line `from`, at `u`.
     const measure = (u, from) => {
       const lead = Math.round(15 * u);
       let y = lead * from;
       for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, false) + lead;
-      return y - lead + u * 4;
+      return y - lead + u * 4 + (entry.soon ? TALL * bigness(u) + u * 2 : 0);
     };
-    // The broken kite, whose fault it was and his face are drawn on the first
-    // ruled line that clears them, below writing that ends at `reach`.
+    // The drawings stand on the first ruled line that clears them, `rise` above
+    // it, below writing that ends at `reach`: the broken kite, whose fault it was
+    // and his face, or the stick men under a big SOON!, which keep their place.
     const blame = entry.doodle === 'kite';
     const aside = entry.aside || '*dont* *tell!!*';
     const said = (u) => aside.split(' ').reduce((sum, word) => sum + widthOf(word.replace(/\*/g, ''), u * 0.85, 1.3) + u * 2, 0);
     const scale = (u) => Math.min(u * 1.25, (width - margin - u * 5 - said(u)) / 50);
-    const footing = (reach, u) => Math.ceil((reach + scale(u) * 31) / Math.round(15 * u)) * Math.round(15 * u);
+    const footing = (reach, u, rise) => Math.ceil((reach + rise) / Math.round(15 * u)) * Math.round(15 * u);
+    // How tall the page must be to hold them, or 0 where they are only extras.
+    const drawn = (reach, u) => (blame ? footing(reach, u, scale(u) * 31) + u * 2
+      : entry.soon ? footing(reach, u, 14.5 * u) + u * 3 : 0);
 
     // The biggest handwriting that fits: with room left to doodle, else without,
     // else with no blank line under the title. Past that the page grows longer.
@@ -246,7 +325,7 @@
     search: for (const [line, room] of [[3, 34 * s], [3, 0], [2, 0]]) {
       for (let size = 3 * s; size >= LEAST * s - 1e-9; size -= 0.1 * s) {
         const reach = measure(size, line);
-        const tall = blame ? footing(reach, size) + size * 2 : reach + room;
+        const tall = drawn(reach, size) || reach + room;
         if (tall <= height && widthOf(TITLE, size * 1.15) < width - margin + size * 4) {
           [u, from, end] = [size, line, reach];
           break search;
@@ -258,9 +337,9 @@
 
     // Writing can run a line past its measure, so it is drawn on more page than
     // is shown, then the page is cut to fit it.
-    let rows = Math.round(Math.max(height, (end || measure(u, from)) + d * 34)) + lead * 4;
+    const rows = Math.round(Math.max(height, (end || measure(u, from)) + d * 34)) + lead * 4;
     const ctx = canvas.getContext('2d');
-    img = ctx.createImageData(width, rows);
+    Object.assign(sheet, { rows, img: ctx.createImageData(width, rows) });
     for (let y = 0; y < rows; y++) for (let x = 0; x < width; x++) set(x, y, PAPER);
 
     // The page: ruled lines, the red margin and ring holes.
@@ -286,18 +365,28 @@
 
     let y = lead * from;
     for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, true) + lead;
-    height = Math.max(height, Math.round(y - lead + u * 4));
+    let below = y - lead + u * 4; // the foot of the writing
+    if (entry.soon) {
+      const k = bigness(u);
+      soon({ stroke, fill }, margin + (width - margin - WIDE * k) / 2, below + u, k, Math.max(3, Math.round(k * 0.6)));
+      below += TALL * k + u * 2;
+    }
+    height = Math.max(height, Math.round(below));
     // What is left of the page gets drawn on, standing on the lowest line.
     let foot = Math.floor((height - u * 3) / lead) * lead;
     if (blame) {
-      foot = footing(y - lead + u * 4, u);
+      foot = footing(below, u, d * 31);
       height = Math.round(foot + u * 2); // the page ends just below them
       const left = margin + u * 2, at = left + d * 25;
       brokenKite(left, foot - d * 1.4, d);
       write(aside, at, width, foot, u * 0.85, lead, true);
       culprit(at + said(u) * 0.6, foot - u * 10 - d, at + said(u) + d * 13, foot - d * 12, d * 12, d);
     } else {
-      const du = Math.min(u * 1.25, (foot - (y - lead) - u * 4) / 14.5);
+      if (entry.soon) {
+        foot = Math.max(foot, footing(below, u, 14.5 * u));
+        height = Math.max(height, Math.round(foot + u * 3));
+      }
+      const du = Math.min(u * 1.25, (foot - below) / 14.5);
       if (du > 1.6 * s) {
         doodle(margin + u * 2, foot - du * 1.4, du);
         const at = margin + du * 30;
@@ -309,8 +398,8 @@
     canvas.style.width = `${(width * block) / dpr}px`;
     canvas.style.height = `${(height * block) / dpr}px`;
     canvas.style.imageRendering = 'pixelated';
-    ctx.putImageData(img, 0, 0);
+    ctx.putImageData(sheet.img, 0, 0);
   }
 
-  root.Notebook = { page };
+  root.Notebook = { page, soon: sticker };
 })(window);

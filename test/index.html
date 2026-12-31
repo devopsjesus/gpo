@@ -382,7 +382,8 @@
   .art canvas { flex: none; image-rendering: pixelated; }
   .m { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; text-align: left; }
   .m i { flex: none; width: 16px; font-style: normal; text-align: center; }
-  .m em { margin-left: auto; font-style: normal; font-size: 10px; color: #d4c868; white-space: nowrap; }
+  .m em { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; font-style: normal; font-size: 10px; color: #d4c868;
+    white-space: nowrap; }
   .m.on { background: #6b7034; color: #000; }
   .m.on em { color: #000; }
   .m.done i { color: #9ccc50; }
@@ -491,6 +492,9 @@
     .bar { gap: 4px; }
     .bar > :first-child, .bar > :last-child { min-width: 0; }
     .bar button { padding-left: 4px; padding-right: 4px; }
+  }
+  @media (orientation: portrait) and (max-width: 339px) {
+    .bar > :last-child { flex-shrink: 1; white-space: normal; } /* or the title pushes it off */
   }
 </style>
 </head>
@@ -724,17 +728,17 @@
 <script src="casualties.js?v=c71629fe"></script>
 <script src="sounds.js?v=bd52deb2"></script>
 <script src="assets/voices.js?v=fc77929e"></script>
-<script src="notebook.js?v=5b103f8b"></script>
-<script src="story.js?v=c6357321"></script>
+<script src="notebook.js?v=3347277a"></script>
+<script src="story.js?v=10dd9a41"></script>
 <script src="lesson.js?v=5d618c54"></script>
 <script src="builder.js?v=4a063d6a"></script>
 <script src="maps.js?v=35fb17af"></script>
 <script src="intro.js?v=1232c678"></script>
 <script src="lettering.js?v=12576c4f"></script>
-<script src="menu.js?v=e9205066"></script>
+<script src="menu.js?v=fd4a15c0"></script>
 <script src="main.js?v=67b70baa"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=7e2a9fda"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST c1609ab</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 8af1bf5</button>
 </body>
 </html>

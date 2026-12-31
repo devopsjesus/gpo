@@ -156,8 +156,17 @@
           const playable = !!Levels.MISSIONS.find((m) => m.number === number)?.screens;
           const state = number < reached ? 'done' : number === reached ? 'on' : 'locked';
           const mark = el('i', state === 'locked' ? 'lock' : '', { done: '\u2713', on: '\u25B6', locked: '' }[state]);
-          const tags = [playable || !built || state === 'locked' ? '' : 'Soon', number in Campaign.TOYS ? '\u2605 Boss' : ''].filter(Boolean);
-          const button = el('button', `m ${state}`, mark, `${number}. ${name}`, ...(tags.length ? [el('em', '', tags.join(' '))] : []));
+          const tags = [];
+          if (built && !playable && state !== 'locked') {
+            // The boy's big red SOON!, as on his notebook's last page.
+            const drawn = el('canvas', '');
+            drawn.setAttribute('role', 'img');
+            drawn.setAttribute('aria-label', 'Soon');
+            Notebook.soon(drawn, 20, { dpr: window.devicePixelRatio || 1 });
+            tags.push(drawn);
+          }
+          if (number in Campaign.TOYS) tags.push('\u2605 Boss');
+          const button = el('button', `m ${state}`, mark, `${number}. ${name}`, ...(tags.length ? [el('em', '', ...tags)] : []));
           button.dataset.number = number;
           button.disabled = state === 'locked';
           button.onclick = () => {
