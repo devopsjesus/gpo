@@ -801,5 +801,5 @@
     ctx.putImageData(picture, 0, 0);
   }
 
-  root.Logo = { draw, splash, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG };
+  root.Logo = { draw, splash, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG, glyphs: GLYPHS };
 })(window);

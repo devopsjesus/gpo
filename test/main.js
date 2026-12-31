@@ -228,6 +228,7 @@
     load();
     if (saved) say('Layout saved.');
     setMode('help');
+    menu.show('menu');
   }
 
   function showProgress(done) {
@@ -236,9 +237,9 @@
     $('loading').hidden = false;
   }
 
-  // The campaign's first mission, from the start screen, or level 0 before it. A
-  // phone takes a few seconds to draw a big yard, so it is drawn a piece a frame,
-  // with a progress bar, and the figures left after it fill the rest of the bar.
+  // A campaign level, from the menu. A phone takes a few seconds to draw a big
+  // yard, so it is drawn a piece a frame, with a progress bar, and the figures
+  // left after it fill the rest of the bar.
   const GROUND = 0.9;
   function openCampaign(id) {
     campaign = id;
@@ -258,29 +259,27 @@
     }));
     next();
   }
-  const startCampaign = () => openCampaign(tutorial ? SETUP : window.Levels.levelFor(1));
 
-  // The campaign's progress, or a new player's where storage is blocked.
+  // The campaign's progress, or a new player's where storage is blocked. What
+  // cannot be saved is still kept for this visit.
+  let kept = window.Campaign.fresh(), unsaved = false;
   function progress() {
-    try {
-      return window.Campaign.load(localStorage);
-    } catch (e) { /* storage may be unavailable for local files */
-      return window.Campaign.fresh();
+    if (!unsaved) {
+      try { kept = window.Campaign.load(localStorage); } catch (e) { /* storage may be unavailable for local files */ }
     }
+    return kept;
   }
+  // False if it could not be saved, so that the player can be told.
   function keepProgress(next) {
-    try { window.Campaign.save(localStorage, next); } catch (e) { /* ignore */ }
-  }
-  let tutorial = progress().tutorial;
-  function setTutorial(on) {
-    tutorial = on;
-    $('tutorialChoice').checked = on;
-    keepProgress({ ...progress(), tutorial: on });
+    kept = next;
+    try { unsaved = !window.Campaign.save(localStorage, next); } catch (e) { unsaved = true; }
+    return !unsaved;
   }
 
   // Level 0 done with, finished or skipped: mission 1 follows.
   function graduate() {
-    setTutorial(false);
+    keepProgress(window.Campaign.taught(progress()));
+    menu.refresh(); // the Tutorial box unticks
     state.lesson = null;
     openCampaign(window.Levels.levelFor(1));
   }
@@ -928,11 +927,10 @@
       const loud = audio && !muted;
       const length = ToySounds.fanfare(loud ? audio : null);
       if (loud) ToySounds.speak(audio, ['won']);
-      try {
-        window.Campaign.save(localStorage, window.Campaign.won(window.Campaign.load(localStorage), 1));
-      } catch (e) { /* storage may be unavailable for local files */ }
+      keepProgress(window.Campaign.won(progress(), 1));
       return length;
     },
+    word: () => ({ word: window.Campaign.wordFor(progress().reached), kept: !unsaved }),
   });
 
   function showMute() {
@@ -946,14 +944,12 @@
 
   // Keep buttons from holding focus, so Space always means pause.
   document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  const intro = window.Intro({ muted: () => muted, mode: () => mode, opened: () => keys.clear() });
+  const intro = window.Intro({ muted: () => muted, mode: () => mode, opened: () => keys.clear(), closed: () => menu.refresh() });
+  const menu = window.Menu({ progress, keep: keepProgress, play: openCampaign, busy: () => opening, intro, mode: () => mode });
   $('start').onclick = () => {
     setMode('play');
     if (!campaign) say(`${mission.title}. Keep your leader standing.`);
   };
-  $('campaignButton').onclick = startCampaign;
-  $('tutorialChoice').checked = tutorial;
-  $('tutorialChoice').onchange = (e) => setTutorial(e.target.checked);
   $('menuNotebook').onclick = () => { setMode('play'); story.brief(campaign); };
   for (const entry of Missions.LIST) {
     const b = document.createElement('button');
@@ -1000,7 +996,7 @@
   // Help opens over whatever is on screen, and holds the battle until shut.
   const help = $('helpDialog');
   help.addEventListener('keydown', (e) => e.stopPropagation()); // typing there does not drive the game
-  $('startHelp').onclick = $('helpButton').onclick = $('menuHelp').onclick = () => {
+  $('startHelp').onclick = $('quickHelp').onclick = $('helpButton').onclick = $('menuHelp').onclick = () => {
     keys.clear();
     help.showModal();
     $('helpBody').scrollTop = 0;
@@ -1217,17 +1213,20 @@
   }
 
   // The logo shows the time of day it is now. The splash already has it, baked
-  // ahead for the wait for the map, so the start screen copies it.
+  // ahead for the wait for the map, so the start screens copy it.
   function showLogo() {
-    const baked = $('loadingLogo'), logo = $('logo');
-    logo.width = baked.width;
-    logo.height = baked.height;
-    logo.getContext('2d').drawImage(baked, 0, 0);
+    const baked = $('loadingLogo');
+    for (const logo of [$('logo'), $('menuLogo')]) {
+      logo.width = baked.width;
+      logo.height = baked.height;
+      logo.getContext('2d').drawImage(baked, 0, 0);
+    }
   }
   intro.showFirst();
   showLogo();
   load();
   setMode('help');
+  menu.show('menu');
   window.game = {
     get state() { return state; }, get mode() { return mode; }, view,
     get sound() { return muted ? 'off' : audio?.state || 'not started'; },

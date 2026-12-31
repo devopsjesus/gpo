@@ -27,11 +27,18 @@
     body: ['Mom says stay *OUT* of her flower bed.', 'His tan guys are in there!', '*COMING* *SOON!*'],
     aside: '*shhh!*',
   };
+  // The end of day 1, with the word that brings progress back; `kept` is false
+  // if this device could not save it.
+  const done = ({ word, kept }) => ({
+    ...DONE,
+    body: [...DONE.body, `My secret word is *${word}*. ${kept ? 'Write it down!' : 'This thing CANT save it. WRITE IT DOWN!'}`],
+  });
   const AFTER = 3000, PAUSE = 700; // ms: cheering after the bugle, then quiet
 
-  // `replay` starts the day again, `leave` goes to the main menu, and `fanfare`
-  // sounds the bugle and returns its length in seconds.
-  window.Story = ({ replay, leave, fanfare, say }) => {
+  // `replay` starts the day again, `leave` goes to the main menu, `fanfare`
+  // saves the win, sounds the bugle and returns its length in seconds, and
+  // `word` gives the save word after it.
+  window.Story = ({ replay, leave, fanfare, word, say }) => {
     let page = null, reading = false;
     let won = 0, cheering = 0, ended = false, clock = 0;
 
@@ -74,6 +81,7 @@
       }));
       page.style.display = 'flex';
       reading = true;
+      page.firstChild.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
       window.Notebook.page(page.firstChild, small ? Math.min(300, window.innerWidth - 40) : Math.min(640, window.innerWidth - 16),
         small ? Math.min(250, window.innerHeight - 80) : Math.min(560, window.innerHeight - 64), 4, entry);
     }
@@ -126,7 +134,7 @@
         cheer(state, dt);
         if (!ended && performance.now() - won > cheering + PAUSE) {
           ended = true;
-          open(DONE, [['Play again', replay],
+          open(done(word()), [['Play again', replay],
             ['Next mission', () => open(NEXT, [['Play Day 1 again', replay], ['Main menu', leave]])]]);
         }
       },

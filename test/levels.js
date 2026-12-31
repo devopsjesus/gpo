@@ -187,13 +187,17 @@
 
   const find = (id) => (id === TUTORIAL.id ? TUTORIAL : LEVELS.find((l) => l.id === id));
 
-  // The campaign's missions in order, by the number progress counts them by. A
-  // boss mission is two levels, its halves.
-  const MISSIONS = [
-    { number: 1, name: 'Get my kite back!', levels: ['kite'] },
-    { number: 2, name: 'Flower Bed', levels: ['flower-bed'] },
-    { number: 3, name: 'Block Wall', levels: ['block-wall', 'block-wall-home'] },
+  // The campaign's chapters and the names of their missions, three each.
+  const CHAPTERS = [
+    { id: 'backyard', name: 'The backyard', missions: ['Get my kite back!', 'Flower Bed', 'Block Wall'] },
+    { id: 'woods', name: 'The woods', missions: ['Past the Fence', 'The Creek', 'The Stick Fort'] },
+    { id: 'junkyard', name: 'The junkyard', missions: ['Scrap Run', 'Oil and Iron', 'The TV'] },
   ];
+  // The missions whose rules are built, in order, by the number progress counts
+  // them by. A boss mission is two levels, its halves. Those marked `screens`
+  // can be played from mission select.
+  const MISSIONS = [['kite'], ['flower-bed'], ['block-wall', 'block-wall-home']]
+    .map((levels, i) => ({ number: i + 1, name: CHAPTERS[0].missions[i], levels, screens: i === 0 }));
   // The level to play for mission `number`, from its `half` (1 or 2), or null if
   // it is not built.
   const levelFor = (number, half = 1) => MISSIONS.find((m) => m.number === number)?.levels[half - 1] || null;
@@ -218,5 +222,5 @@
     return made;
   }
 
-  root.Levels = { LIST: LEVELS, TUTORIAL, MISSIONS, AT, find, level, mission, levelFor, state };
+  root.Levels = { LIST: LEVELS, TUTORIAL, CHAPTERS, MISSIONS, AT, find, level, mission, levelFor, state };
 })(typeof window !== 'undefined' ? window : globalThis);

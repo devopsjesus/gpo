@@ -58,5 +58,9 @@
     },
     intro: (how) => count(`intro/${how}`),
     learned: () => count('campaign/tutorial', true),
+    // A save word typed in, taken or not; never the word.
+    word: (taken) => count(`campaign/load/${taken ? 'used' : 'rejected'}`, true),
+    // The Home Screen offer taken up: 'add' where a browser can, 'how' for steps.
+    home: (what) => count(`home/${what}`),
   };
 })();

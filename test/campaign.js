@@ -5,7 +5,7 @@
   const MISSIONS = 9;
   // The last mission of each chapter has two halves, with a checkpoint between
   // them, and hands over a new toy at it.
-  const TOYS = { 3: 'flame', 6: 'paratroopers', 9: 'helicopter' };
+  const TOYS = { 3: 'flame', 6: 'paratroopers', 9: 'magnifier' };
   // The word for reaching each mission from the second, and for winning them all.
   const WORDS = ['MARBLE', 'CRAYON', 'ACORN', 'PEBBLE', 'LANTERN', 'HUBCAP', 'MAGNET', 'ANTENNA', 'DINNER'];
   // `reached` is the mission to play next, one past the last once all are won;
