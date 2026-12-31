@@ -36,8 +36,8 @@
         paint: M.ground, shut: M.shut, seeOver: M.seeOver, sight: 12,
         // Drawn by yardart.js, under fog of war; the watering can rescue is ladder.js.
         scene: 'kite', fog: { sight: 11 }, ladder: true,
-        // Those in the sandbox and at the can stay put.
-        still: ['sandbox', 'harass'], flagless: true,
+        // Those in the sandbox and at the can, and those lying in wait, stay put.
+        still: ['sandbox', 'harass', 'ambush'], flagless: true,
         men: [...M.PATROL.map(([kind, x, z]) => ['green', kind, x, z]),
           ...Object.entries(M.TAN).flatMap(([group, spots]) => spots.map(([x, z]) => ['tan', 'rifle', x, z, group]))],
         goals: [[{ type: 'seize', at: door, r: 2, lull: 3 }]],

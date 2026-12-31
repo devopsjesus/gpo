@@ -22,7 +22,12 @@
 
   let level = newLevel(askedMap), state, mode = 'help', armed = false, follow = true;
   let campaign = null; // the campaign level being played, or null for Quick Play
+  // All sound, turned off and kept off like the clicks.
+  const SOUND_KEY = 'go-play-outside-test-sound';
   let muted = false, audio = null;
+  try {
+    muted = localStorage.getItem(SOUND_KEY) === 'off';
+  } catch (e) { /* storage may be unavailable for local files */ }
   // The blips of taps and orders, which the player may turn off and it is kept.
   const CLICKS_KEY = 'go-play-outside-test-clicks';
   let clicks = true;
@@ -41,6 +46,8 @@
   const fingers = new Map(); // where each finger on the map is
   let pinch = null; // the middle and spread of two fingers, while they look around
   let loading = 0; // pieces of art a phone has to draw before going on
+  let barFrom = 0; // the share of the progress bar filled before those
+  let opening = false; // drawing a campaign battle's ground, piece by piece
   let frozen = false; // paused to give orders
   let lastPick = { id: null, time: 0 }; // to tell a double click
   let lastMove = null; // where the ground was last tapped, to tell a double tap
@@ -84,7 +91,8 @@
 
   function sound(kind) {
     if (muted || !audio) return;
-    const click = kind === 'order' || kind === 'clack';
+    // Taps and orders blip; a double tap ends on a higher note.
+    const click = kind === 'order' || kind === 'double' || kind === 'clack';
     if (click && !clicks) return;
     const now = audio.currentTime;
     // Plastic on plastic: 'drop' is a round rattling down a mortar tube.
@@ -94,8 +102,8 @@
     if (click) {
       const o = audio.createOscillator();
       o.type = 'square';
-      o.frequency.setValueAtTime(kind === 'order' ? 420 : 190, now);
-      o.frequency.setValueAtTime(kind === 'order' ? 630 : 110, now + 0.06);
+      o.frequency.setValueAtTime(kind === 'clack' ? 190 : 420, now);
+      o.frequency.setValueAtTime({ order: 630, double: 840, clack: 110 }[kind], now + 0.06);
       gain.gain.setValueAtTime(0.03, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       o.connect(gain);
@@ -130,6 +138,7 @@
     carried = null;
     waited = shout = 0;
     builder.showTools(state.theme);
+    $('log').replaceChildren(); // the last battle's radio
     if (playing && !campaign) Missions.setup(state, mission.id);
     document.body.classList.toggle('campaign', !!campaign);
     $('brief').textContent = state.mission?.error || mission.brief;
@@ -156,7 +165,8 @@
   // What the visit counts call the battle being fought.
   const playing = () => (campaign ? `campaign-${campaign === SETUP ? 0 : 1}` : mission.id);
 
-  function setMode(next) {
+  // With `drawn` of the progress bar already filled.
+  function setMode(next, drawn = 0) {
     mode = next;
     document.body.dataset.mode = next;
     // Once for each battle, however often it is paused and taken up again.
@@ -172,6 +182,7 @@
     // A phone finishes drawing the map before the battle, which has usually been
     // done behind the start screen. Anyone waits for the figures of fallen men.
     loading = next === 'play' && (coarse.matches || !window.CasualtyFrames) ? view.waiting() : 0;
+    barFrom = drawn;
     if (loading) drawArt();
   }
 
@@ -204,30 +215,48 @@
   // The start screen, keeping anything changed in the editor. An untouched board
   // is not saved over the player's own battle.
   function home() {
+    let saved = false;
     if (mode === 'build') {
       const built = Sim.serialize(state);
       if (JSON.stringify(built) !== unbuilt) {
         level = built;
         saveLevel();
-        say('Layout saved.');
+        saved = true;
       }
     }
     campaign = null;
     load();
+    if (saved) say('Layout saved.');
     setMode('help');
   }
 
+  function showProgress(done) {
+    $('loadingDone').style.width = `${Math.round(100 * done)}%`;
+    $('loadingBar').hidden = false;
+    $('loading').hidden = false;
+  }
+
   // The campaign's first mission, from the start screen, or level 0 before it. A
-  // phone takes a moment to draw a big yard, so it says so first.
+  // phone takes a few seconds to draw a big yard, so it is drawn a piece a frame,
+  // with a progress bar, and the figures left after it fill the rest of the bar.
+  const GROUND = 0.9;
   function openCampaign(id) {
     campaign = id;
-    $('loadingBar').hidden = true;
-    $('loading').hidden = false;
-    requestAnimationFrame(() => setTimeout(() => {
+    opening = true;
+    showProgress(0);
+    const pieces = view.paintGround(window.Levels.state(campaign));
+    const next = () => requestAnimationFrame(() => setTimeout(() => {
+      const { value, done } = pieces.next();
+      if (!done) {
+        showProgress(GROUND * value);
+        return next();
+      }
       load();
-      setMode('play');
-      story.brief(campaign);
+      opening = false;
+      setMode('play', GROUND);
+      return story.brief(campaign);
     }));
+    next();
   }
   const startCampaign = () => openCampaign(tutorial ? SETUP : window.Levels.levelFor(1));
 
@@ -314,11 +343,11 @@
   // The vehicle the leader is driving, if he is in one.
   const leaderRide = () => state.vehicles.find((v) => v.crew.includes(Sim.leaderOf(state).id));
 
-  // Shows who is picked out and says so.
-  function announce() {
+  // Shows who is picked out and says so, with `blip`.
+  function announce(blip = 'order') {
     const men = chosen();
     view.showSelection(men.map((u) => u.id));
-    sound('order');
+    sound(blip);
     say(men.length ? `${calling(men)} selected. ${click()} the ground to send ${men.length === 1 && !men[0].vehicle ? 'him' : men.length === 1 ? 'it' : 'them'}.`
       : 'Leader selected. The squad takes your orders.');
   }
@@ -498,7 +527,7 @@
       picked.clear();
       for (const id of twice ? allOf(soldier.kind) : [own]) picked.add(id);
       if (chosen().length) did('pick');
-      return announce();
+      return announce(twice ? 'double' : 'order');
     }
     const ride = target.kind === 'move' && view.vehicleAt(at.x, at.y);
     if (ride && ride.team !== 'tan') {
@@ -570,7 +599,7 @@
     else Sim.moveLeader(state, p, run);
     view.showOrder('move', p);
     if (run) say('At the double!');
-    return sound('order');
+    return sound(run ? 'double' : 'order');
   }
 
   // Stands the battle still, with the map and the orders still live.
@@ -840,10 +869,7 @@
     const k = e.key.toLowerCase();
     if (k.startsWith('arrow') || k === ' ') e.preventDefault();
     keys.add(k);
-    if (k === 'm') {
-      muted = !muted;
-      showMute();
-    }
+    if (k === 'm') toggleMute();
     if (mode === 'help') return;
     if (k === 'b') mode === 'build' ? play() : build();
     else if (k === 'r' && mode !== 'build') restart();
@@ -860,14 +886,24 @@
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
-  // Phones let sound start only as a finger lifts, and may stop it again later.
+  // iOS lets sound start only as a finger lifts, so it is made and started then,
+  // ahead of whatever that lift orders: one made as the finger lands may never
+  // be heard. Nor may one iOS has interrupted, so that one is made afresh.
   function wake() {
-    if (!audio && window.AudioContext) audio = new AudioContext();
-    if (audio && audio.state !== 'running') audio.resume();
+    if (!window.AudioContext) return;
+    if (audio?.state === 'interrupted') hush();
+    if (!audio) {
+      audio = new AudioContext();
+      // A moment of silence, which some phones want to hear first.
+      const silence = audio.createBufferSource();
+      silence.buffer = audio.createBuffer(1, 1, 22050);
+      silence.connect(audio.destination);
+      silence.start();
+    }
+    if (audio.state !== 'running') audio.resume();
   }
-  window.addEventListener('pointerdown', wake);
-  window.addEventListener('pointerup', wake);
-  window.addEventListener('touchend', wake);
+  window.addEventListener('pointerup', wake, true);
+  window.addEventListener('touchend', wake, true);
   // A phone locked, or left for another app, can come back silent while still
   // saying that it plays, so the sound is closed as the page is hidden and made
   // afresh at the next touch.
@@ -875,7 +911,13 @@
     audio?.close();
     audio = null;
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); });
+  // Leaving the app also opens the pause menu, so the battle waits for the
+  // player. The notebook and Help hold it already.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    hush();
+    if (mode === 'play' && !opening && !state.over && !story.reading && !$('helpDialog').open) setMode('paused');
+  });
   window.addEventListener('pagehide', hush);
 
   const story = window.Story({
@@ -895,6 +937,11 @@
 
   function showMute() {
     $('mute').textContent = muted ? 'Sound off' : 'Sound on';
+  }
+  function toggleMute() {
+    muted = !muted;
+    try { localStorage.setItem(SOUND_KEY, muted ? 'off' : 'on'); } catch (e) { /* ignore */ }
+    showMute();
   }
 
   // Keep buttons from holding focus, so Space always means pause.
@@ -966,12 +1013,18 @@
   $('attack').onclick = () => mode === 'play' && (armed ? letGo() : arm());
   $('defend').onclick = () => mode === 'play' && order('defend');
   $('out').onclick = () => mode === 'play' && getOut();
+  for (const [id, step] of [['zoomIn', 1], ['zoomOut', -1]]) {
+    $(id).onclick = () => {
+      view.zoomStep(step);
+      did('pinch');
+    };
+  }
   // The pause menu. A phone has no keys for it, nor for what is in it.
   $('thaw').onclick = () => freeze(false);
   $('menuButton').onclick = () => mode === 'play' && !state.over && setMode('paused');
   $('resume').onclick = () => setMode('play');
   $('restartButton').onclick = restart;
-  $('mute').onclick = () => { muted = !muted; showMute(); };
+  $('mute').onclick = toggleMute;
   showMute();
   const showClicks = () => { $('clicks').textContent = clicks ? 'Clicks on' : 'Clicks off'; };
   $('clicks').onclick = () => {
@@ -1011,6 +1064,7 @@
     $('squad').textContent = squad.length;
     $('enemies').textContent = state.units.filter((u) => u.alive && u.team === 'tan').length
       + state.vehicles.filter((v) => v.alive && v.team === 'tan').length;
+    $('enemies').parentElement.hidden = !!state.fog; // it would tell what the fog hides
     $('attack').classList.toggle('on', armed);
     // What there is to pick of each kind; and for phones, whether there is
     // anything to get out of, and what is being aimed.
@@ -1057,16 +1111,15 @@
     const start = performance.now();
     for (let n = 0; n < 200 && view.waiting() && performance.now() - start < 80; n++) view.prepare(40);
     const left = view.waiting();
-    $('loadingDone').style.width = `${Math.max(0, Math.round(100 * (1 - left / loading)))}%`;
+    showProgress(barFrom + (1 - barFrom) * Math.max(0, 1 - left / loading));
     if (!left) loading = 0;
-    $('loadingBar').hidden = false;
     $('loading').hidden = !loading;
   }
 
   let last = performance.now(), pending = 0, hudClock = 0;
   function frame(now) {
     if (loading) drawArt();
-    if (loading) {
+    if (loading || opening) {
       last = now;
       requestAnimationFrame(frame);
       return;
@@ -1177,6 +1230,7 @@
   setMode('help');
   window.game = {
     get state() { return state; }, get mode() { return mode; }, view,
+    get sound() { return muted ? 'off' : audio?.state || 'not started'; },
     // Pauses a running battle; call the result to carry on.
     hold() {
       if (mode !== 'play') return () => {};

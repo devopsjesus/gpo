@@ -13,11 +13,13 @@
   // It and the kite are mirrored from how they are modelled, so that the flap
   // hangs on the far side from the way in.
   const DEN = { x: 74, z: 14 }, DOOR = { x: 74, z: 19.5 };
-  // The tan army, by where it is posted.
+  // The tan army, by where it is posted. The ambush waits behind the watering can
+  // and the dandelion north of the sandbox, out of sight until it fires.
   const TAN = {
     sandbox: [[24.8, 47], [24.8, 52]],
-    harass: [[7.5, 20.5], [13, 21.5], [6, 16]], // shooting at the men in the can
-    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46], [44, 43.5]],
+    harass: [[7.5, 20.5]], // shooting at the men in the can
+    ambush: [[15.5, 10.5], [10.25, 32.75]],
+    ball: [[40.5, 39.4], [41.5, 45.6], [48, 46], [44, 43.5]],
     den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5]],
   };
   // Three run out of the dog house once one of ours comes this near its door.
@@ -67,15 +69,19 @@
     ['pot', 31, 55], ['pot', 57, 40], ['pot', 76, 50], ['pot', 50, 14],
     ['brickX', 20, 34], ['brickZ', 52, 34],
     // The letters R, Y, B, E, R and G among them, scattered about the yard.
-    ...[[17.5, 46.6, 'R'], [20.5, 50, '1'], [30, 43, 'Y'], [35, 39, '4'], [38, 48, 'B'], [47, 43, '2'], [59, 33, 'E'], [46, 23, '8'],
+    ...[[17.5, 46.6, 'R'], [20.8, 49.6, '1'], [30, 43, 'Y'], [35, 39, '4'], [38, 48, 'B'], [47, 43, '2'], [59, 33, 'E'], [46, 23, '8'],
       [76, 38, 'R'], [68, 55, '3'], [71, 56, 'G'], [55, 19, '7']].map(([x, z, sign]) => ['block', x, z, sign]),
     ...[[9, 29], [7, 24], [33, 53], [64, 53], [79, 42], [46, 12]].map(([x, z]) => ['crayon', x, z]),
-    ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 36]].map(([x, z]) => ['dandelion', x, z]),
-    ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],
+    ...[[45, 52], [49, 54], [23, 61.6], [70, 44], [10, 33], [81, 36]].map(([x, z]) => ['dandelion', x, z]),
+    ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 17.6, 53], ['pail', 9.8, 54.7],
   ];
   // Low enough to see and shoot over: the bricks, the sprinkler and, being thin,
   // all round the spade. Also the dog's bowl, the den's flap and its bags.
   const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler'], BOWL = [64, 18, 71, 24];
+  // Those that hide whoever stands behind them: men may walk there, and are
+  // shown where the thing covers them only if the player can know of them.
+  const HIDERS = [['wateringCan', CAN.x, CAN.z], ['dandelion', 10, 33]];
+  const hider = (kind, x, z) => HIDERS.some(([k, hx, hz]) => k === kind && hx === x && hz === z);
   // The burlap bags before the den's doorway.
   const BAGS = [[1.6, 12.2], [4.6, 12], [7.4, 11.2], [10, 9.6]].map(([x, z]) => [DEN.x - x, DEN.z + z]);
 
@@ -113,9 +119,11 @@
     }
     return into;
   }
+  // How high each thing's shut ground runs behind it: not at all where it hides.
+  const backing = (kind, x, z) => (hider(kind, x, z) ? 0 : SOLID[kind][2] * 0.6);
   const footprint = ([kind, x, z], into) => {
-    const [wide, deep, high] = SOLID[kind];
-    return cells(x - wide / 2, z - deep / 2 - high * 0.6, x + wide / 2, z + deep / 2, into);
+    const [wide, deep] = SOLID[kind];
+    return cells(x - wide / 2, z - deep / 2 - backing(kind, x, z), x + wide / 2, z + deep / 2, into);
   };
   const around = () => [BOWL, ...BAGS.map(([x, z]) => [x - 1, z - 0.5, x + 1, z + 0.5])];
 
@@ -135,8 +143,8 @@
     for (const [x0, z0, x1, z1] of around()) cells(x0, z0, x1, z1, hides);
     for (const [kind, x, z] of THINGS) {
       if (!SOLID[kind]) continue;
-      const [wide, deep, high] = SOLID[kind];
-      cells(x - wide / 2, z - deep / 2 - high * 0.6, x + wide / 2, z - deep / 2, hides);
+      const [wide, deep] = SOLID[kind];
+      cells(x - wide / 2, z - deep / 2 - backing(kind, x, z), x + wide / 2, z - deep / 2, hides);
       cells(x - wide / 2, z - deep / 2, x + wide / 2, z + deep / 2, LOW.includes(kind) ? hides : stands);
     }
     return [...hides].filter((i) => !stands.has(i));
@@ -151,6 +159,6 @@
 
   root.Mission1 = {
     W, H, FENCE, TOP, box, patio, pool, path, CAN, FORK, DEN, DOOR, TAN, AMBUSH, PATROL, formed, WEDGE, GUARDS,
-    GAP, BEHIND, AHEAD, RESTS, TINE, LONG, MUCK, ASKEW, LIE, LEAN, fork, byFork, byCan, SOLID, THINGS, ground, shut, seeOver, stuck,
+    GAP, BEHIND, AHEAD, RESTS, TINE, LONG, MUCK, ASKEW, LIE, LEAN, fork, byFork, byCan, SOLID, THINGS, HIDERS, ground, shut, seeOver, stuck,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

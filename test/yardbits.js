@@ -261,21 +261,22 @@
   // gets. The ground is darkened by it, as by a shadow.
   const under = (w, d, pos = [0, 0, 0]) => ({ ...slab(w, 0.008, d, [pos[0], 0.006, pos[2]], [0, 0, 0], 0x000000), soft: true });
 
-  // `letters`, for the front, top and two sides.
+  // `sign` is the letter or number on top; as on real blocks, every face shows a
+  // different one.
   let blocksMade = 0;
-  function cube(size, at, yaw, letters) {
-    const half = size / 2, names = Object.keys(GLYPHS), n = blocksMade++;
+  function cube(size, at, yaw, sign) {
+    const half = size / 2, n = blocksMade++, others = Object.keys(GLYPHS).filter((name) => name !== String(sign));
     const grain = (x, y, z) => (noise(x * 9 + y * 2, (z + y * 0.4) * 1.6 + n * 7) > 0.56 ? 0xa8864c : 0xb8985e);
     const box = kit().roundBox(size, size, size, size * 0.09, 3);
     const parts = mottled(box, grain);
-    // Front, top and both sides, each with its own sign and paint.
+    // Front, top and both sides, each in its own paint.
     [[0, 0, 0], [-PI / 2, 0, 0], [0, PI / 2, 0], [0, -PI / 2, 0]].forEach((turn, k) => {
       const paint = INKS[(n + k) % INKS.length];
       const stroke = (x0, y0, x1, y1, wide, lift = 0.02, color = paint) => slab((Math.hypot(x1 - x0, y1 - y0) + wide) * size, wide * size, 0.03,
         [((x0 + x1) / 2) * size, ((y0 + y1) / 2) * size, half + lift], [0, 0, Math.atan2(y1 - y0, x1 - x0)], color);
       const face = [slab(size * 0.72, size * 0.72, 0.01, [0, 0, half + 0.004], [0, 0, 0], 0xc8aa72)];
       for (const s of [-0.39, 0.39]) face.push(stroke(-0.39, s, 0.39, s, 0.06), stroke(s, -0.39, s, 0.39, 0.06));
-      const letter = letters?.[k] || names[(n * 5 + k * 3) % names.length];
+      const letter = k === 1 && sign ? sign : others[(n * 7 + k * 3) % others.length];
       // Small in the middle, clear of the border all round.
       for (const [x0, y0, x1, y1] of GLYPHS[letter]) face.push(stroke(x0 * 0.64, y0 * 0.64, x1 * 0.64, y1 * 0.64, 0.085));
       const spin = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn));
@@ -286,9 +287,8 @@
     if (at[1] < size) whole.push(...placed([under(size + 0.22, size + 0.22)], [at[0], 0, at[2]], [0, yaw, 0]));
     return whole;
   }
-  // `sign` is the letter or number to the front and on top.
   function block(rnd, sign) {
-    const parts = cube(1.5, [0, 0.75, 0], (rnd() - 0.5) * 0.9, sign && [sign, sign]);
+    const parts = cube(1.5, [0, 0.75, 0], (rnd() - 0.5) * 0.9, sign);
     if (rnd() < 0.3) parts.push(...cube(1.15, [0.1, 2.07, 0], (rnd() - 0.5) * 0.9));
     return parts;
   }
@@ -539,7 +539,7 @@
     // Its face tipped a little toward us, then the whole thing stood point down
     // and pushed in as far as the middle of the scoop. The scoop stays level
     // across, so that the sand cuts straight over it.
-    const SLANT = 0.85, SIZE = 0.85, IN = 6.6;
+    const SLANT = 0.4, SIZE = 0.85, IN = 6.6; // low enough that its shadow stays by it
     const stood = placed(placed(flat, [0, 0, 0], [0.3, 0, 0]), [0, 0, 0], [0, 0, -SLANT]);
     const parts = bury(placed(stood, [2 - SIZE * IN * Math.cos(SLANT), SIZE * IN * Math.sin(SLANT), 0], [0, 0, 0], SIZE));
     // Sand pushed up round it where it went in.
@@ -587,12 +587,11 @@
     return placed(parts, [0, 0, 0], [0, 0, 0], 0.88);
   }
 
-  // The sandbox: cedar boards with their long grain, a little bleached here and
-  // there, and a solid seat across each corner.
-  const CEDAR = [0x8e623a, 0x9c6e44, 0x704a2a, 0x857562]; // wood, lighter, grain, bleached
+  // The sandbox: cedar boards with their long grain, and a solid seat across each
+  // corner.
+  const CEDAR = [0x8e623a, 0x9c6e44, 0x704a2a]; // wood, lighter, grain
   // The colour at `along` a board and `across` it.
   function grain(salt, along, across) {
-    if (noise(along * 0.22 + salt, across * 0.9) > 0.87) return CEDAR[3];
     const line = (across + noise(along * 0.35 + salt, 3) * 0.55) * 2.6;
     if (line - Math.floor(line) < 0.17) return CEDAR[2];
     return noise(along * 0.5 + salt, across * 2.2) > 0.6 ? CEDAR[1] : CEDAR[0];
@@ -680,7 +679,7 @@
     }
     return parts;
   }
-  // The castle's pail, tipped on its side with its mouth to the south east.
+  // The castle's pail, tipped on its side with its mouth to the east.
   function pail(rnd) {
     const blue = 0x2c5a86, edge = 0x4c7ea8, wet = 0x7a6640;
     const R = 1.5, r = 1.1, L = 3.1;
@@ -702,10 +701,10 @@
     parts.push(shape(new THREE.TubeGeometry(bail, 40, 0.13, 8), [0, 0, 0], [0, 0, 0], [1, 1, 1], 0xc8c4b4));
     for (let k = 0; k < 70; k++) {
       const far = rnd() * rnd();
-      parts.push(lump(rnd, 0.09 + (1 - far) * rnd() * 0.45, [L / 2 + far * 3, 0.12, (rnd() - 0.5) * (2 + far * 2.5)], k % 3 ? wet : 0x8c784e, [1, 0.55, 1]));
+      parts.push(lump(rnd, 0.09 + (1 - far) * rnd() * 0.45, [L / 2 + far * 3, 0.12, (rnd() - 0.5) * (1.6 + far * 1.5)], k % 3 ? wet : 0x8c784e, [1, 0.55, 1]));
     }
     parts.push(under(L + 0.2, 2.2, [0.1, 0, 0]));
-    return placed(parts, [0, 0, 0], [0, -0.55, 0]);
+    return placed(parts, [0, 0, 0], [0, 0.08, 0]);
   }
   function rim({ x, z, rx, rz }) {
     const parts = [], count = 48;

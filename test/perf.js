@@ -77,6 +77,7 @@
       box.textContent = [
         `${Math.round((count * 1000) / (now - since))} fps`, `worst ${Math.round(worst)} ms`, size(),
         `first frame ${(first / 1000).toFixed(1)} s`, heap() && `script heap ${heap()} MB with garbage`,
+        `sound ${window.game.sound}`,
       ].filter(Boolean).join(', ');
       since = now;
       count = worst = 0;
@@ -97,6 +98,7 @@
         artReadySeconds: ready === null ? null : +(ready / 1000).toFixed(1),
         firstFrameSeconds: first === null ? null : +(first / 1000).toFixed(1),
         picture: size(), pixelRatio: window.devicePixelRatio, heapMB: heap() || null, device: navigator.userAgent,
+        sound: window.game.sound,
       };
     },
   };
