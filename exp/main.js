@@ -91,7 +91,8 @@
 
   function sound(kind) {
     if (muted || !audio) return;
-    const click = kind === 'order' || kind === 'clack';
+    // Taps and orders blip; a double tap ends on a higher note.
+    const click = kind === 'order' || kind === 'double' || kind === 'clack';
     if (click && !clicks) return;
     const now = audio.currentTime;
     // Plastic on plastic: 'drop' is a round rattling down a mortar tube.
@@ -101,8 +102,8 @@
     if (click) {
       const o = audio.createOscillator();
       o.type = 'square';
-      o.frequency.setValueAtTime(kind === 'order' ? 420 : 190, now);
-      o.frequency.setValueAtTime(kind === 'order' ? 630 : 110, now + 0.06);
+      o.frequency.setValueAtTime(kind === 'clack' ? 190 : 420, now);
+      o.frequency.setValueAtTime({ order: 630, double: 840, clack: 110 }[kind], now + 0.06);
       gain.gain.setValueAtTime(0.03, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
       o.connect(gain);
@@ -342,11 +343,11 @@
   // The vehicle the leader is driving, if he is in one.
   const leaderRide = () => state.vehicles.find((v) => v.crew.includes(Sim.leaderOf(state).id));
 
-  // Shows who is picked out and says so.
-  function announce() {
+  // Shows who is picked out and says so, with `blip`.
+  function announce(blip = 'order') {
     const men = chosen();
     view.showSelection(men.map((u) => u.id));
-    sound('order');
+    sound(blip);
     say(men.length ? `${calling(men)} selected. ${click()} the ground to send ${men.length === 1 && !men[0].vehicle ? 'him' : men.length === 1 ? 'it' : 'them'}.`
       : 'Leader selected. The squad takes your orders.');
   }
@@ -526,7 +527,7 @@
       picked.clear();
       for (const id of twice ? allOf(soldier.kind) : [own]) picked.add(id);
       if (chosen().length) did('pick');
-      return announce();
+      return announce(twice ? 'double' : 'order');
     }
     const ride = target.kind === 'move' && view.vehicleAt(at.x, at.y);
     if (ride && ride.team !== 'tan') {
@@ -598,7 +599,7 @@
     else Sim.moveLeader(state, p, run);
     view.showOrder('move', p);
     if (run) say('At the double!');
-    return sound('order');
+    return sound(run ? 'double' : 'order');
   }
 
   // Stands the battle still, with the map and the orders still live.

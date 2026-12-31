@@ -69,11 +69,11 @@
     ['pot', 31, 55], ['pot', 57, 40], ['pot', 76, 50], ['pot', 50, 14],
     ['brickX', 20, 34], ['brickZ', 52, 34],
     // The letters R, Y, B, E, R and G among them, scattered about the yard.
-    ...[[17.5, 46.6, 'R'], [20.5, 50, '1'], [30, 43, 'Y'], [35, 39, '4'], [38, 48, 'B'], [47, 43, '2'], [59, 33, 'E'], [46, 23, '8'],
+    ...[[17.5, 46.6, 'R'], [20.8, 49.6, '1'], [30, 43, 'Y'], [35, 39, '4'], [38, 48, 'B'], [47, 43, '2'], [59, 33, 'E'], [46, 23, '8'],
       [76, 38, 'R'], [68, 55, '3'], [71, 56, 'G'], [55, 19, '7']].map(([x, z, sign]) => ['block', x, z, sign]),
     ...[[9, 29], [7, 24], [33, 53], [64, 53], [79, 42], [46, 12]].map(([x, z]) => ['crayon', x, z]),
-    ...[[45, 52], [49, 54], [23, 60], [70, 44], [10, 33], [81, 36]].map(([x, z]) => ['dandelion', x, z]),
-    ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 18, 54], ['pail', 9.8, 55.3],
+    ...[[45, 52], [49, 54], [23, 61.6], [70, 44], [10, 33], [81, 36]].map(([x, z]) => ['dandelion', x, z]),
+    ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 17.6, 53], ['pail', 9.8, 54.7],
   ];
   // Low enough to see and shoot over: the bricks, the sprinkler and, being thin,
   // all round the spade. Also the dog's bowl, the den's flap and its bags.

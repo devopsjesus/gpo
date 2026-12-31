@@ -87,7 +87,7 @@
   const HOLES = [[21.8, 44.8, 1.3, 0.75]]; // [x, z, across, deep]
   const HEAPS = [[19.3, 43.8, 1.2, 0.7], [6.6, 50.4, 0.9, 0.35]];
   const RAKES = [[5, 59, 7, -1.45, -0.4]]; // [x, z, out, from, to]
-  const STEPS = [[15.6, 49.2, 0.6], [22.8, 54, 0.6]]; // [x, z, heading]
+  const STEPS = [[11.6, 48.9, 0.2], [23.2, 50.8, 1.3]]; // [x, z, heading], clear of the things on the sand
   function height(x, z) {
     let h = (fbm(x * 0.3 + 3, z * 0.3) - 0.5) * 0.9 + (noise(x * 2.4, z * 2.4) - 0.5) * 0.05;
     for (const [cx, cz, r, deep] of HOLES) {

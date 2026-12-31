@@ -991,10 +991,15 @@
     }
 
     // ---------- drawing into the 8-bit screen (coordinates are map pixels) ----------
+    // `beacon` is set while drawing what keeps its own colours by night, as in the
+    // lantern's light, so that it shows against the dark.
+    let beacon = false;
     function dot(x, y, color) {
       x -= cx;
       y -= cy;
-      if (x >= 0 && y >= 0 && x < canvas.width && y < canvas.height) screen[y * canvas.width + x] = color;
+      if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return;
+      screen[y * canvas.width + x] = color;
+      if (beacon) toys[y * canvas.width + x] = 2;
     }
 
     function fill(x, y, w, h, color) {
@@ -1478,12 +1483,14 @@
       }
       if (box) drawBox();
       if (held) drawHold();
+      beacon = true; // the sight and the mark of an order
       if (mark) drawOrder(ringed);
       if (sight) drawSight(sight.at[0] + cx, sight.at[1] + cy, sight.kind);
       else if (flash && performance.now() < flash.until) {
         const v = ringed(flash.id);
         if (v) drawSight(v.x, v.y - 14, flash.kind);
       }
+      beacon = false;
 
       light.present(screen, rgba, canvas.width, canvas.height, cx, cy, leader, toys, fogged);
       ctx.putImageData(image, 0, 0);
