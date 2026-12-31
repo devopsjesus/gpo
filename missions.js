@@ -28,7 +28,7 @@
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const green = (state) => state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held');
   const tans = (state) => state.units.filter((u) => u.alive && u.team === 'tan');
-  const radio = (state, text) => state.events.push({ type: 'radio', text });
+  const radio = (state, text, voice) => state.events.push({ type: 'radio', text, voice });
   const standing = (state) => state.mission.buildings.filter(({ i, type }) => state.props[i] === type);
 
   function finish(state, over, verdict) {
@@ -454,6 +454,17 @@
       words: (state, mission, goal) => flagWords(goal),
       marker: (goal) => ({ type: 'flag', team: 'tan', carrier: goal.carrier, ...goal.flag }),
     },
+    // Level 0: every nudge done, and no tan man left standing.
+    lesson: {
+      step: (state) => !!state.lesson?.complete && !tans(state).length,
+    },
+    // The leader takes the tan flag at `at`: within `r` of it, once no tan man has
+    // shot at one of ours for `lull` seconds. Nothing says so on the screen.
+    seize: {
+      step: (state, mission, goal) => dist(root.Sim.leaderOf(state), { x: goal.at[0], z: goal.at[1] }) < (goal.r || TOUCH)
+        && state.time - state.underFire >= (goal.lull || 0),
+      marker: (goal) => ({ type: 'flag', team: 'tan', x: goal.at[0], z: goal.at[1] }),
+    },
     // With `free`, met once he has been reached; else once he is home.
     rescue: {
       setup: (state, mission, goal) => takeCaptive(state, goal, { x: goal.at[0], z: goal.at[1] }),
@@ -508,7 +519,8 @@
 
   // And what then. `teach` is a tutorial step for the screen to show.
   const DO = {
-    radio: (state, mission, text) => radio(state, text),
+    // Words, or { text, voice } naming the recordings that speak them.
+    radio: (state, mission, said) => radio(state, said.text ?? said, said.voice),
     // `point` is what to show: a spot, or a name the screen knows.
     teach(state, mission, { text, point }) {
       if (!mission.tutorial) return;
@@ -575,6 +587,7 @@
         }
       }
       const goals = mission.steps[mission.stage];
+      if (mission.ladder) root.Ladder.step(state, dt);
       const done = goals.map((goal) => GOALS[goal.type].step(state, mission, goal, dt));
       if (state.over || !done.every(Boolean)) return;
       mission.stage++;
@@ -582,23 +595,31 @@
     },
     markers: (state, mission) => (mission.steps[mission.stage] || [])
       .map((goal) => GOALS[goal.type].marker?.(goal, mission)).filter(Boolean),
-    status: (state, mission) => (mission.steps[mission.stage] || [])
+    status: (state, mission) => (mission.steps[mission.stage] || []).filter((goal) => GOALS[goal.type].words)
       .map((goal) => ({ text: GOALS[goal.type].words(state, mission, goal) })),
   };
 
   // Sets a battle up for a campaign mission, given as data: `goals` is a list of
   // steps, each a list of goals to be met together before the next; `triggers`
   // fire along the way. Positions are in tiles. Without `tutorial`, nothing is
-  // taught.
+  // taught. Men of the groups in `still` walk no beat; with `stand`, no tan man
+  // falls back; `ladder` sets up the watering can rescue (ladder.js), and
+  // `flagless` leaves the home flag off.
   function play(state, spec, { tutorial = true } = {}) {
     const leader = root.Sim.leaderOf(state);
     const [x, z] = spec.home || [leader.x, leader.z];
     const mission = {
       id: spec.id, kind: 'campaign', home: { x, z }, clock: 0, march: 0, stage: 0, verdict: spec.verdict, tutorial,
+      ladder: !!spec.ladder, flagless: !!spec.flagless,
       steps: spec.goals.map((step) => step.map((goal) => ({ ...goal }))),
       triggers: (spec.triggers || []).map((t) => ({ ...t, fired: 0, next: 0 })),
     };
     state.mission = mission;
+    for (const u of state.units) {
+      if (spec.still?.includes(u.group)) u.rest = Infinity;
+      if (spec.stand && u.team === 'tan') u.spooked = Infinity;
+    }
+    if (mission.ladder) root.Ladder.setup(state);
     for (const goal of mission.steps.flat()) GOALS[goal.type].setup?.(state, mission, goal);
   }
 
@@ -622,7 +643,8 @@
     const { mission } = state;
     if (!mission) return [];
     if (mission.id === 'hold') return [{ type: 'zone', team: 'green', zone: HOME, ...mission.home }];
-    return [{ type: 'flag', team: 'green', zone: HOME, ...mission.home }, ...KINDS[mission.kind].markers(state, mission)];
+    const home = mission.flagless ? [] : [{ type: 'flag', team: 'green', zone: HOME, ...mission.home }];
+    return [...home, ...KINDS[mission.kind].markers(state, mission)];
   }
 
   const status = (state) => (state.mission ? KINDS[state.mission.kind].status(state, state.mission) : []);

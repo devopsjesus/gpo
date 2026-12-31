@@ -52,7 +52,6 @@
 
   const table = (change) => Uint8Array.from(palette, (c, i) => (i ? nearest(...c.map(change)) : 0));
   const DARKEN = table((v) => Math.round(v * 0.55));
-  const DIM = table((v) => Math.round(v * 0.8));
   const HIGHLIGHT = table((v, k) => Math.round(v * 0.6 + [255, 240, 140][k] * 0.4));
   // Little-endian RGBA for putImageData.
   const SCREEN = Uint32Array.from(palette, ([r, g, b]) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0);
@@ -166,5 +165,5 @@
     return { x: x * PPT, y: Math.round(z * PPT * SIN), w: w * PPT, h: Math.round(d * PPT * SIN) };
   };
 
-  window.Pixels = { PPT, PITCH, SIN, COS, BAYER, COLORS, palette, nearest, ink, css, DARKEN, DIM, HIGHLIGHT, SCREEN, TAN_SWAP, toIndices, tidy, crop, unpackArt, areaOf };
+  window.Pixels = { PPT, PITCH, SIN, COS, BAYER, COLORS, palette, nearest, ink, css, DARKEN, HIGHLIGHT, SCREEN, TAN_SWAP, toIndices, tidy, crop, unpackArt, areaOf };
 })();

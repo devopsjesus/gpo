@@ -44,11 +44,11 @@
       renderer.renderLists.dispose();
     };
 
-    function shoot(scene, w, h, ax, ay, target) {
+    function shoot(scene, w, h, ax, ay, target, scale = SS) {
       const camera = new THREE.OrthographicCamera(-ax / PPT, (w - ax) / PPT, ay / PPT, -(h - ay) / PPT, 0.1, 200);
       camera.position.set(target.x, target.y + SIN * 60, target.z + COS * 60);
       camera.lookAt(target);
-      renderer.setSize(w * SS, h * SS, false);
+      renderer.setSize(w * scale, h * scale, false);
       renderer.render(scene, camera);
       shrunk.width = w;
       shrunk.height = h;
@@ -91,6 +91,31 @@
       return { body: crop(body, w, h, ax, ay), shadow: crop(tidy(shadow, w, h), w, h, ax, ay) };
     }
 
+    // One pixel a game pixel, unblended: how far south, in quarter tiles plus
+    // one, the surface of `object` lies; 0 where it is not.
+    const southward = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      vertexShader: 'varying float south; void main() { vec4 at = modelMatrix * vec4(position, 1.0); south = at.z;'
+        + ' gl_Position = projectionMatrix * viewMatrix * at; }',
+      fragmentShader: 'varying float south; void main() { gl_FragColor = vec4((floor(south * 4.0 + 0.5) + 1.0) / 255.0, 0.0, 0.0, 1.0); }',
+    });
+    // The depth of one of the things that hide men, over the box it shows in, in
+    // the field's pixels.
+    function depth(object) {
+      object.updateMatrixWorld(true);
+      const { min, max } = new THREE.Box3().setFromObject(object);
+      const x0 = Math.floor(min.x * PPT) - 1, w = Math.ceil(max.x * PPT) + 1 - x0;
+      const y0 = Math.floor((min.z * SIN - max.y * COS) * PPT) - 1, h = Math.ceil((max.z * SIN - min.y * COS) * PPT) + 1 - y0;
+      const scene = new THREE.Scene(), whole = areaOf();
+      scene.add(object);
+      scene.overrideMaterial = southward;
+      const d = shoot(scene, w, h, whole.w / 2 - x0, whole.h / 2 - y0, new THREE.Vector3(W / 2, 0, H / 2), 1);
+      release(object);
+      const south = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) south[i] = d[i * 4 + 3] === 255 ? d[i * 4] : 0;
+      return { depth: south, x0, y0, w, h };
+    }
+
     // Draws things that lie flat into the ground picture, with their shadows, a
     // square at a time, so that no phone is asked for more than it can draw.
     // `boxes` are [x0, z0, x1, z1] in tiles round each of them.
@@ -103,6 +128,10 @@
       floor.position.copy(middle);
       floor.receiveShadow = true;
       scene.add(floor, object);
+      const sun = scene.children.find((child) => child.isDirectionalLight), from = sun.position.clone();
+      Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18 });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.mapSize.set(1024, 1024);
       const squares = new Set();
       for (const [x0, z0, x1, z1] of boxes) {
         // A little over to the north, for what stands proud of the ground.
@@ -115,6 +144,11 @@
       for (const square of squares) {
         const [col, row] = square.split(',').map(Number), x0 = col * CELL, y0 = row * CELL;
         const wide = Math.min(CELL, area.w - x0), tall = Math.min(CELL, area.h - y0);
+        // The sun is brought over each square: left over the map's corner, it
+        // casts no shadow far off, and things there look sunk into the ground.
+        sun.target.position.set((area.x + x0 + wide / 2) / PPT, 0, (area.y + y0 + tall / 2) / (PPT * SIN));
+        sun.target.updateMatrixWorld();
+        sun.position.copy(from).add(sun.target.position);
         const d = shoot(scene, wide, tall, whole.w / 2 - area.x - x0, whole.h / 2 - area.y - y0, middle);
         const body = toIndices(d, wide, tall);
         for (let y = 0; y < tall; y++) {
@@ -136,7 +170,7 @@
       return picture;
     }
 
-    return { sprite, ground, lay, light };
+    return { sprite, ground, lay, light, depth };
   }
 
   window.Baker = createBaker;

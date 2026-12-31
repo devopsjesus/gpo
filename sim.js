@@ -45,6 +45,7 @@
   // A hit on a friend this near is answered, for this long after the last one,
   // and no further than this after whoever did it.
   const EARSHOT = 10, AID = 8, CHASE = 18;
+  const SETTLE = 2; // seconds a follower stays where he last had a shot
   // Loose ranks of three behind the leader: how far back and to the side.
   const rank = (slot) => [2 + Math.floor(slot / 3) * 1.8, ((slot % 3) - 1) * 1.8];
 
@@ -257,7 +258,7 @@
     for (let i = 1; i < steps; i++) {
       const c = idx(a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps);
       const prop = state.props[c];
-      if (prop && SCENERY[prop].sight && !ends.includes(c)) return false;
+      if (prop && SCENERY[prop].sight && !ends.includes(c) && !state.seeOver?.has(c)) return false;
     }
     return true;
   }
@@ -306,6 +307,11 @@
       events: [], nextId: 1, time: 0, over: null, random,
       // Whether the tan army comes for the patrol, and when it was first stirred.
       initiative: !!level.initiative, provoked: null, nextPush: 0, pushed: false,
+      // What a hand-made mission may change: how far the tan see, cells shut to
+      // walking that are still seen across, and the squad's places round the
+      // leader, each [behind, to the side].
+      sight: level.sight || SIGHT, seeOver: level.seeOver ? new Set(level.seeOver) : null, ranks: level.ranks || null,
+      underFire: -Infinity, // when a tan man last shot at one of ours
       damage: {}, // for each building hit, by its cell: the wall sections blown out
       logs: (level.logs || []).map(([x, z, yaw]) => ({ x, z, yaw })), // loose logs on the ground
       flying: [], // loose logs still in the air
@@ -336,6 +342,9 @@
       vehicles: state.vehicles.map((v) => [v.team === 'tan' ? 'tan' : null, v.kind, v.x, v.z, v.facing]),
       ...(state.painted && { ground: rowsOf(state), bounds: state.bounds }),
       ...(state.initiative && { initiative: true }),
+      ...(state.sight !== SIGHT && { sight: state.sight }),
+      ...(state.seeOver && { seeOver: [...state.seeOver] }),
+      ...(state.ranks && { ranks: state.ranks }),
     };
   }
 
@@ -847,9 +856,13 @@
     if (!target || !target.alive) return false;
     // A vehicle named, or ridden by the man named, is what takes the order.
     const ride = man ? man.aboard && root.Vehicles.rideOf(state, man) : state.vehicles.find((v) => v.id === unitId);
-    if (ride) return root.Vehicles.engage(state, ride, target);
+    if (ride) {
+      ride.stay = false;
+      return root.Vehicles.engage(state, ride, target);
+    }
     if (!man || !man.alive) return false;
     if (target.vehicle && !root.Vehicles.hurts(man.kind, target.kind)) return false; // bullets bounce off
+    man.stay = false;
     man.path = [];
     man.repath = 0;
     man.focus = id;
@@ -872,10 +885,14 @@
   // Orders the whole squad, or just the soldiers and vehicles in `ids`. 'move' and
   // 'attack' spread them round the point and stop them to fight on the way, though
   // 'move' lets a man already fighting go, and with `run` nobody stops. Returns
-  // how many were given the order.
+  // how many were given the order. `stay` marks those told to Hold, who are not
+  // called back when the player lets them go.
   function command(state, order, point, ids, run = false) {
     const rides = state.vehicles.length ? root.Vehicles.ordered(state, ids) : [];
-    rides.forEach((v, i) => root.Vehicles.order(state, v, order, point && { x: point.x, z: point.z + i * 2.5 }, run));
+    rides.forEach((v, i) => {
+      v.stay = order === 'defend';
+      root.Vehicles.order(state, v, order, point && { x: point.x, z: point.z + i * 2.5 }, run);
+    });
     const men = state.units.filter((u) => u.alive && u.team === 'green' && u.order !== 'held' && !u.aboard && (ids
       ? ids.includes(u.id) && !(u.kind === 'leader' && order === 'follow')
       : u.kind !== 'leader'));
@@ -886,6 +903,7 @@
         u.running = run;
       }
       u.order = order;
+      u.stay = order === 'defend';
       u.path = [];
       u.repath = 0;
       u.focus = null;
@@ -928,12 +946,23 @@
     }
   }
 
-  // A green soldier or vehicle is hit: the men following nearby, and vehicles not
-  // told to hold, go after whoever did it.
+  // A tan man has shot at one of ours, hit or miss.
+  function shotAt(state, shooter, target) {
+    if (shooter.team !== 'tan' || target.team !== 'green') return;
+    state.underFire = state.time;
+    rally(state, target, shooter);
+  }
+
+  // A green soldier or vehicle is shot at: the men following nearby, and vehicles
+  // not told to hold, go after whoever did it. One already after someone stays
+  // on him, or a few shooters would have him turning this way and that.
   function rally(state, friend, source) {
     const help = (who) => {
+      const on = aidFoe(state, who);
+      if (on && on !== source) return;
       who.aid = { id: source.id, until: state.time + AID, back: who.aid?.back || { x: who.x, z: who.z } };
-    };    for (const u of state.units) {
+    };
+    for (const u of state.units) {
       if (u.alive && u.team === 'green' && u.kind !== 'leader' && u.order === 'follow' && !u.aboard && dist(u, friend) < EARSHOT) help(u);
     }
     for (const v of state.vehicles) {
@@ -1121,7 +1150,7 @@
 
   // Whether any tan man has sight of `target`: their mortar shells nothing else.
   const spotted = (state, target) => state.units.some((u) => u.alive && u.team === 'tan'
-    && dist(u, target) <= SIGHT && canSee(state, u, target));
+    && dist(u, target) <= state.sight && canSee(state, u, target));
 
   // The grenade leaves his hand once the wind-up is over, or the mortar thumps
   // once its round has slid home.
@@ -1168,6 +1197,7 @@
     const s = STATS[unit.kind];
     unit.cooldown = s.delay * (0.85 + state.random() * 0.3);
     unit.facing = Math.atan2(target.x - unit.x, target.z - unit.z);
+    shotAt(state, unit, target);
     if (lobs(unit)) {
       const spread = unit.kind === 'mortar' ? 1.2 : 0.7;
       lob(state, unit, target.x + (state.random() - 0.5) * spread, target.z + (state.random() - 0.5) * spread);
@@ -1266,7 +1296,7 @@
   function findCover(state, unit, foe) {
     const least = Math.max(CLOSE, Math.min(dist(unit, foe), STATS[unit.kind].range) - 1.5);
     const threats = state.units.filter((u) => u.alive && u.team !== unit.team && u.order !== 'held'
-      && dist(u, unit) < SIGHT + COVER);
+      && dist(u, unit) < state.sight + COVER);
     return wayToSpot(state, unit, unit, COVER,
       (p) => dist(p, foe) >= least && inCover(state, p, foe) && canHit(state, { x: p.x, z: p.z, kind: unit.kind }, foe),
       (p) => dist(unit, p) + 1.5 * threats.filter((u) => canHit(state, u, { ...p, alive: true }) && !inCover(state, p, u)).length);
@@ -1334,7 +1364,7 @@
   function soldierOn(state, unit, target, dt) {
     unit.post = unit.post || { x: unit.x, z: unit.z };
     unit.coverWait -= dt;
-    const seen = findTarget(state, unit, SIGHT);
+    const seen = findTarget(state, unit, state.sight);
     if (seen) alert(state, unit, seen);
     // A raider sent to wreck something does that, unless the enemy is on him.
     if (unit.siege && !findTarget(state, unit, CLOSE)) {
@@ -1430,17 +1460,30 @@
     return findTarget(state, gun, STATS[gun.kind].range);
   }
 
-  // Loose ranks behind the leader, facing the way he last marched.
+  // Loose ranks behind the leader, facing the way he last marched, or the places
+  // a mission names.
   function formUp(state, unit, leader, slot) {
     if (unit.closing) Object.assign(unit, { closing: false, path: [], repath: 0 });
     if (unit.repath > 0) return;
     unit.repath = 0.35;
-    const [back, side] = rank(slot), way = state.heading;
+    const [back, side] = state.ranks?.[slot] || rank(slot), way = state.heading;
     const goal = nearestWalkable(state,
       leader.x - Math.sin(way) * back + Math.cos(way) * side,
       leader.z - Math.cos(way) * back - Math.sin(way) * side,
       !wet(state, leader.x, leader.z));
-    if (goal && dist(unit, goal) > 1.2) moveTo(state, unit, goal);
+    if (!goal) return;
+    const off = dist(unit, goal);
+    // A mission's places are kept closely, but a man whose place another stands
+    // on makes do beside it, or the two of them shuffle for ever.
+    const there = !state.ranks ? off <= 1.2 : off <= 0.5 || (off <= 1.7 && state.units.some((u) => u !== unit && u.alive
+      && u.team === unit.team && !u.moving && !u.path.length && dist(u, goal) < 1.15));
+    if (there) {
+      if (state.ranks) unit.path = [];
+    } else if (!(unit.path.length && dist(unit.path[unit.path.length - 1], goal) < 0.4)) {
+      // A way already leading to his place is kept: found again, it starts back at
+      // the middle of his tile and can turn him round each time.
+      moveTo(state, unit, goal);
+    }
   }
 
   function think(state, unit, slot, dt) {
@@ -1481,17 +1524,22 @@
       // nobody to shoot closes up on that enemy until he has, and afterwards takes
       // his rank again.
       const foe = marching && (aidFoe(state, unit) || leaderFoe(state));
-      // A man who can hit the enemy he was set on stops to do it.
+      // A man who can hit the enemy he was set on stops to do it, and stays a
+      // moment if nudged out of sight, or he would shuffle in and out of it.
       if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (target && (foe || (unit.focus && target === chosen))) {
         const arriving = unit.path.length > 0;
         unit.path = [];
+        unit.settled = state.time + SETTLE;
         if (arriving && foe) takeCover(state, unit, target);
       } else if (foe && !(foe.vehicle && !root.Vehicles.hurts(unit.kind, foe.kind))) {
         if (crowded) unit.path = [];
-        else if (unit.repath <= 0) {
+        else if (unit.repath <= 0 && !(state.time < unit.settled)) {
           unit.repath = 0.5;
           unit.closing = true;
-          moveTo(state, unit, foe);
+          // A way already leading to him is kept: found again, it starts back at
+          // the middle of this tile and can turn the man round.
+          const end = unit.path[unit.path.length - 1];
+          if (!end || dist(end, foe) > 1) moveTo(state, unit, foe);
         }
       } else if (marching && leaderOf(state)) formUp(state, unit, leaderOf(state), slot);
     } else if (unit.order === 'build') {
@@ -1725,6 +1773,6 @@
     W, H, GRASS, DIRT, WATER, BRIDGE, SAND, PATIO, FOOTPRINT, seeded, place, remove, idx, walkable, findPath, canSee, inCover, createState, serialize,
     generate, addUnit, leaderOf, moveLeader, canHit, engage, command, shootAt, step,
     BRIDGE_COST, dropLog, shatter, bridgeSite, canBridge, layBridge, STATS, SETUP, DROP,
-    findTarget, damage, fire, launch, release, lobs, alert, aidFoe, nearestWalkable, within, keepHeadDown,
+    findTarget, damage, fire, launch, release, lobs, alert, aidFoe, nearestWalkable, within, keepHeadDown, shotAt,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

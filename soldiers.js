@@ -239,10 +239,12 @@
         if (age !== undefined) Object.assign(image, { age, mouth: mouth(kind, frame, dir, 'muzzle', sprite) });
         return image;
       }
-      if (name.startsWith('walk')) {
-        const bob = Number(name.slice(4)) % 4 >= 2 ? 1 : 0;
-        return layered(kind, CARRY[kind], dir, legs('rifle', name, dir), [carried(kind, dir), 0, -bob]);
+      const walks = name.startsWith('walk'), bob = walks && Number(name.slice(4)) % 4 >= 2 ? 1 : 0;
+      // Arms up, carrying something overhead or cheering, standing or walking.
+      if (kind === 'hoist') {
+        return layered('rifle', 'hoist', dir, legs('rifle', walks ? name : 'hoist', dir), [upper('rifle', 'hoist', dir), 0, -bob]);
       }
+      if (walks) return layered(kind, CARRY[kind], dir, legs('rifle', name, dir), [carried(kind, dir), 0, -bob]);
       // The others stand on a walking pose's legs between shots.
       if (name === 'ready' && kind !== 'rifle') {
         return layered(kind, 'carry', dir, legs('rifle', 'walk0', dir), [carried(kind, dir), 0, 0]);

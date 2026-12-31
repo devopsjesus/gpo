@@ -3,13 +3,26 @@
 (function () {
   // Renamed with each new intro movie, so that returning players are shown it once.
   const INTRO_KEY = 'go-play-outside-intro-2-started';
+  // Set once the movie is watched to the end, or the main menu's popup for it is
+  // shut; renamed with INTRO_KEY.
+  const SEEN_KEY = 'go-play-outside-intro-2-seen';
 
-  // `muted()` and `mode()` read the game's; `opened()` lets go of held keys.
-  window.Intro = ({ muted, mode, opened }) => {
+  // `muted()` and `mode()` read the game's; `opened()` lets go of held keys, and
+  // `closed()` is called as the movie is shut.
+  window.Intro = ({ muted, mode, opened, closed }) => {
     const $ = (id) => document.getElementById(id);
     const introMovie = $('introMovie'), introVideo = $('introVideo'), introChoice = $('introChoice');
     const introTap = $('introTap');
-    let introAttempt = 0, introIsFirst = false;
+    let introAttempt = 0, introIsFirst = false, watched = false;
+    function seen() {
+      try { return watched || localStorage.getItem(SEEN_KEY) === '1'; }
+      catch (error) { return watched; /* storage may be unavailable for local files */ }
+    }
+    function seenIt() {
+      watched = true;
+      try { localStorage.setItem(SEEN_KEY, '1'); }
+      catch (error) { console.warn('Could not save that the intro movie was seen.', error); }
+    }
     function introWasOffered() {
       try { return localStorage.getItem(INTRO_KEY) === '1'; }
       catch (error) {
@@ -52,8 +65,10 @@
     introMovie.addEventListener('keydown', (event) => event.stopPropagation());
     introMovie.onclose = () => {
       if (introIsFirst) window.Stats?.intro(introVideo.error ? 'failed' : introVideo.ended ? 'watched' : 'skipped');
+      if (introVideo.ended) seenIt();
       introVideo.pause();
-      if (mode() === 'help') $('start').focus();
+      closed();
+      if (mode() === 'help') $('campaignButton').focus();
     };
     introVideo.onended = () => introMovie.close();
     introVideo.onerror = () => {
@@ -64,6 +79,6 @@
     introChoice.onchange = () => { if (!introChoice.checked) introMovie.close(); };
     $('introClose').onclick = () => introMovie.close();
     $('watchIntro').onclick = $('replayIntro').onclick = () => showIntro(false);
-    return { movie: introMovie, showFirst };
+    return { movie: introMovie, showFirst, seen, seenIt };
   };
 })();

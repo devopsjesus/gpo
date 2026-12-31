@@ -153,7 +153,7 @@
       }
     }
 
-    function fireflies(rgba, w, h, cx, cy) {
+    function fireflies(rgba, w, h, cx, cy, fogged) {
       const t = clock(), bright = 0xff90f8f0 >>> 0, glow = 0xff309a86 >>> 0;
       // Night has more of them than evening, but they wander less.
       const [many, pace, reach] = night ? [0.52, 0.7, 0.8] : [0.28, 1, 1];
@@ -163,7 +163,7 @@
         if (Math.sin(t * 1.9 + phase) < 0.1) continue;
         const px = Math.round((x + 1.5 + Math.sin(t * 0.5 * pace + phase) * 1.4 * reach) * PPT) - cx;
         const py = Math.round((z + 1.5 + Math.cos(t * 0.37 * pace + phase * 2) * 1.1 * reach) * PPT * SIN) - cy;
-        if (px < 2 || py < 2 || px >= w - 2 || py >= h - 2) continue;
+        if (px < 2 || py < 2 || px >= w - 2 || py >= h - 2 || fogged?.[py * w + px]) continue;
         const at = py * w + px;
         rgba[at] = rgba[at + 1] = bright;
         rgba[at - 1] = rgba[at + 2] = rgba[at - w] = rgba[at + w + 1] = glow;
@@ -172,8 +172,9 @@
 
     // Puts the finished screen up in this time's light. `leader` is where he
     // stands, in pixels of the field, for his lantern. `which` holds 1 for each
-    // screen pixel that is a toy and 0 for the rest, and is used up.
-    function present(screen, rgba, w, h, cx, cy, leader, which) {
+    // screen pixel that is a toy and 0 for the rest, and is used up. No mist or
+    // firefly is drawn over a pixel set in `fogged`, if given.
+    function present(screen, rgba, w, h, cx, cy, leader, which, fogged) {
       const t = clock();
       blasts = blasts.filter((b) => t - b.t < 0.3);
       shots = shots.filter((s) => t - s.t < 0.1);
@@ -184,7 +185,7 @@
           const row = ((y + oy) & 511) << 9;
           for (let x = 0, i = y * w; x < w; x++, i++) {
             const m = mist[row | ((x + ox) & 511)];
-            if (m) screen[i] = haze[m][screen[i]];
+            if (m && !fogged?.[i]) screen[i] = haze[m][screen[i]];
           }
         }
       }
@@ -200,7 +201,7 @@
       } else {
         for (let i = 0; i < screen.length; i++) rgba[i] = lit[screen[i]];
       }
-      if (night || when === 'evening') fireflies(rgba, w, h, cx, cy);
+      if (night || when === 'evening') fireflies(rgba, w, h, cx, cy, fogged);
     }
 
     return { time: when, shadows, soften, hear, water, present };
