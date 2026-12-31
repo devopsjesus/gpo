@@ -1,80 +1,67 @@
-// A notebook page written by a boy of about nine, for the campaign's briefings,
-// in pixel lettering of our own: whole pixels of the game's palette, enlarged by
-// whole numbers, so it stays clear however small. Words bob a little, shouts
-// are in red crayon and mistakes are scribbled out.
+// A notebook page written by a boy of about nine, for the campaign's briefings.
+// Every letter is drawn afresh from strokes, so that no two come out alike, the
+// lines wander, and mistakes are scribbled out. Drawn in the game's palette.
 (function (root) {
-  // Each letter's rows from the top: seven above the line, then two for tails.
+  // Strokes on a grid: capitals reach 0, small letters 3, the line is 8 and
+  // tails reach 11. A stroke beginning ~ is drawn as a curve.
   const G = {
-    a: '.... .... .##. ...# .### #..# .###',
-    b: '#... #... ###. #..# #..# #..# ###.',
-    c: '.... .... .### #... #... #... .###',
-    d: '...# ...# .### #..# #..# #..# .###',
-    e: '.... .... .##. #..# #### #... .###',
-    f: '..## .#.. ###. .#.. .#.. .#.. .#..',
-    g: '.... .... .### #..# #..# #..# .### ...# .##.',
-    h: '#... #... ###. #..# #..# #..# #..#',
-    i: '# . # # # # #',
-    j: '..# ... ..# ..# ..# ..# ..# ..# ##.',
-    k: '#... #... #..# #.#. ##.. #.#. #..#',
-    l: '#. #. #. #. #. #. .#',
-    m: '..... ..... ##.#. #.#.# #.#.# #.#.# #.#.#',
-    n: '.... .... ###. #..# #..# #..# #..#',
-    o: '.... .... .##. #..# #..# #..# .##.',
-    p: '.... .... ###. #..# #..# #..# ###. #... #...',
-    q: '.... .... .### #..# #..# #..# .### ...# ...#',
-    r: '... ... #.# ##. #.. #.. #..',
-    s: '.... .... .### #... .##. ...# ###.',
-    t: '.#. .#. ### .#. .#. .#. ..#',
-    u: '.... .... #..# #..# #..# #..# .###',
-    v: '..... ..... #...# #...# #...# .#.#. ..#..',
-    w: '..... ..... #...# #...# #.#.# #.#.# .#.#.',
-    x: '.... .... #..# #..# .##. #..# #..#',
-    y: '.... .... #..# #..# #..# #..# .### ...# .##.',
-    z: '.... .... #### ...# .##. #... ####',
-    A: '.##. #..# #..# #### #..# #..# #..#',
-    B: '###. #..# #..# ###. #..# #..# ###.',
-    C: '.### #... #... #... #... #... .###',
-    D: '###. #..# #..# #..# #..# #..# ###.',
-    E: '#### #... #... ###. #... #... ####',
-    F: '#### #... #... ###. #... #... #...',
-    G: '.##. #..# #... #.## #..# #..# .###',
-    H: '#..# #..# #..# #### #..# #..# #..#',
-    I: '### .#. .#. .#. .#. .#. ###',
-    J: '..## ...# ...# ...# ...# #..# .##.',
-    K: '#..# #..# #.#. ##.. #.#. #..# #..#',
-    L: '#... #... #... #... #... #... ####',
-    M: '#...# ##.## #.#.# #.#.# #...# #...# #...#',
-    N: '#...# ##..# ##..# #.#.# #..## #..## #...#',
-    O: '.##. #..# #..# #..# #..# #..# .##.',
-    P: '###. #..# #..# ###. #... #... #...',
-    Q: '.##.. #..#. #..#. #..#. #..#. #.#.. .#.##',
-    R: '###. #..# #..# ###. #.#. #..# #..#',
-    S: '.### #... #... .##. ...# ...# ###.',
-    T: '##### ..#.. ..#.. ..#.. ..#.. ..#.. ..#..',
-    U: '#..# #..# #..# #..# #..# #..# ####',
-    V: '#...# #...# #...# #...# #...# .#.#. ..#..',
-    W: '#...# #...# #...# #.#.# #.#.# #.#.# .#.#.',
-    X: '#...# #...# .#.#. ..#.. .#.#. #...# #...#',
-    Y: '#...# #...# .#.#. ..#.. ..#.. ..#.. ..#..',
-    Z: '#### ...# ...# ..#. .#.. #... ####',
-    0: '.##. #..# #..# #..# #..# #..# .##.',
-    1: '.#. ##. .#. .#. .#. .#. ###',
-    2: '.##. #..# ...# ..#. .#.. #... ####',
-    3: '###. ...# ...# .##. ...# ...# ###.',
-    4: '#..# #..# #..# #### ...# ...# ...#',
-    5: '#### #... ###. ...# ...# #..# .##.',
-    6: '.##. #... #... ###. #..# #..# .##.',
-    7: '#### ...# ..#. ..#. .#.. .#.. .#..',
-    8: '.##. #..# #..# .##. #..# #..# .##.',
-    9: '.##. #..# #..# .### ...# ...# .##.',
-    ' ': '...', '.': '. . . . . . #', ',': '.. .. .. .. .. .. .# #.', '!': '# # # # # . #', ':': '. . . # . . #',
-    "'": '# #', '"': '#.# #.#', '-': '... ... ... ... ###', '?': '.##. #..# ...# ..#. .#.. .... .#..',
+    a: [4, '~3.6,3.8 2,3 0.4,4.4 0.4,6.8 1.8,8 3.4,6.8;3.6,3.2 3.5,6.8 4.2,8'],
+    b: [3.8, '0.4,0 0.5,8;~0.5,5 2.2,3.2 3.8,4.8 3.2,7.6 1.6,8 0.5,7'],
+    c: [3.5, '~3.4,3.8 2,3 0.4,4.6 0.5,7 1.9,8 3.5,7.2'],
+    d: [4, '~3.4,4.2 2,3.2 0.4,4.8 0.5,7.2 1.9,8 3.4,6.6;3.6,0 3.6,7 4.2,8'],
+    e: [3.6, '~0.5,5.6 3.4,5.4 3,3.4 1.6,3 0.4,4.6 0.5,7 2,8 3.6,7'],
+    f: [2.8, '~3,0.6 1.8,0 1.2,1.6 1.2,8;0,3.6 2.8,3.4'],
+    g: [3.8, '~3.4,3.8 1.8,3 0.4,4.6 0.6,6.8 2,7.6 3.4,6.4;~3.6,3.2 3.6,9.6 2.4,11 0.6,10.2'],
+    h: [3.6, '0.4,0 0.5,8;~0.5,5.4 1.8,3.2 3.4,3.8 3.6,8'],
+    i: [1.4, '0.7,3.2 0.8,8;0.7,1.2 0.9,1.6'],
+    j: [2, '~1.6,3.2 1.6,9.6 0.8,11 0,10.2;1.5,1.2 1.7,1.6'],
+    k: [3.4, '0.4,0 0.5,8;3.2,3.2 0.6,5.8 3.4,8'],
+    l: [1.4, '~0.5,0 0.6,7 1.4,8'],
+    m: [5.6, '0.4,3.2 0.5,8;~0.5,5 1.6,3.2 2.8,3.8 2.9,8;~2.9,5 4,3.2 5.3,3.9 5.4,8'],
+    n: [3.6, '0.4,3.2 0.5,8;~0.5,5 1.8,3.2 3.2,3.8 3.4,8'],
+    o: [3.8, '~2,3 0.4,4.4 0.5,6.9 1.9,8 3.4,6.8 3.5,4.4 2.1,3 1.4,3.3'],
+    p: [3.8, '0.4,3.2 0.4,11;~0.5,4.6 2,3 3.7,4.2 3.4,7 2,7.8 0.6,7'],
+    q: [3.8, '~3.3,3.8 1.8,3 0.4,4.8 0.6,7 2,7.8 3.3,6.4;3.5,3.2 3.5,11 4.4,10'],
+    r: [2.8, '0.4,3.2 0.5,8;~0.5,5 1.6,3.2 3,3.4'],
+    s: [3.2, '~3.1,3.6 1.6,3 0.5,4 1,5.2 2.6,5.8 3,7 1.8,8 0.3,7.4'],
+    t: [3, '1.3,1 1.4,7.2 2.2,8 3,7.4;0,3.4 3,3.2'],
+    u: [3.6, '~0.4,3.2 0.4,6.6 1.6,8 3.2,6.6;3.3,3.2 3.4,7 4,8'],
+    v: [3.4, '0.2,3.2 1.7,8 3.4,3.2'],
+    w: [5.2, '0.2,3.2 1.3,8 2.6,4.4 3.9,8 5.2,3.2'],
+    x: [3.2, '0.2,3.2 3.2,8;3.2,3.2 0.2,8'],
+    y: [3.4, '~0.3,3.2 0.6,6.2 1.8,7.4 3.1,6.2;~3.3,3.2 3.2,9.6 2,11 0.5,10.4'],
+    z: [3.2, '0.3,3.3 3.2,3.2 0.3,8 3.4,7.8'],
+    A: [5, '0,8 2.5,0 5,8;1.1,5.2 3.9,5.1'],
+    B: [4, '0.4,0 0.4,8;~0.4,0.2 3,0.4 3.4,2.4 0.6,4;~0.6,4 3.8,4.4 4,7 0.4,8'],
+    C: [4.6, '~4.6,1.4 2.8,0 0.6,1.8 0.4,5.8 2.4,8 4.6,6.8'],
+    D: [4.6, '0.4,0 0.5,8;~0.3,0.1 3,0.6 4.6,3.4 4,6.8 0.3,8'],
+    E: [3.8, '3.8,0.1 0.4,0 0.5,8 3.9,7.8;0.5,4 3,3.8'],
+    F: [3.8, '3.9,0 0.4,0.1 0.5,8;0.5,4 3,3.8'],
+    G: [4.8, '~4.6,1.2 2.6,0 0.4,2 0.4,6 2.4,8 4.6,6.8 4.6,4.6;2.8,4.6 4.8,4.5'],
+    H: [4.4, '0.4,0 0.5,8;4.2,0 4.3,8;0.5,4.1 4.3,3.9'],
+    I: [2.6, '1.3,0 1.4,8;0,0.1 2.6,0;0,8 2.7,7.9'],
+    M: [6, '0.2,8 0.8,0 3,4.6 5.2,0 5.8,8'],
+    N: [4.6, '0.4,8 0.5,0 4.2,8 4.4,0'],
+    O: [5, '~2.6,0 0.5,1.8 0.4,5.8 2.3,8 4.4,6.2 4.7,2.2 2.9,0 1.9,0.4'],
+    P: [4, '0.4,0 0.5,8;~0.3,0.2 3.6,0.4 3.9,2.8 0.5,4.4'],
+    S: [4.2, '~4,1.2 2.2,0 0.5,1.6 1.2,3.4 3.2,4.4 4.2,6.2 2.4,8 0.2,7'],
+    T: [4.6, '0,0.2 4.6,0;2.3,0.1 2.4,8'],
+    W: [6.6, '0,0 1.6,8 3.3,2.4 5,8 6.6,0'],
+    '0': [3.8, '~1.9,0 0.3,2.4 0.4,6 1.9,8 3.4,6 3.5,2.2 1.9,0'],
+    1: [2.4, '0.3,1.8 1.8,0 1.8,8'], 2: [3.8, '~0.4,1.8 1.8,0 3.5,1.4 2.8,3.8 0.2,8 3.8,7.8'],
+    3: [3.6, '~0.3,0.8 2,0 3.4,1.6 1.4,3.8 3.4,5 3.2,7.2 1.6,8 0.2,7.2'],
+    4: [4.2, '2.8,0 0.2,5.6 4.2,5.4;3.1,2.6 3.1,8'],
+    '.': [1, '0.4,7.6 0.8,7.9'], ',': [1.2, '0.8,7.4 0.2,9.2'], '!': [1.2, '0.7,0 0.6,5.6;0.5,7.6 0.8,7.9'],
+    ':': [1, '0.4,4 0.8,4.2;0.4,7.4 0.8,7.7'], "'": [1, '0.7,0.4 0.3,2.2'], '?': [3.4, '~0.3,1.6 1.8,0 3.2,1.4 1.7,3.6 1.6,5.4;1.5,7.6 1.9,7.9'],
   };
-  const PENCIL = 0x2a2830, RED = 0xc42214, GREEN = 0x2e6a22, BROWN = 0x8a4a18;
-  const PAPER = 0xe0dcc0, RULE = 0x8ca8b8, MARGIN = 0xb84838, HOLE = 0x1f2416;
-  const LEAD = 12, SPACE = 4; // between the ruled lines, and between words, in the page's pixels
-  // How many CSS pixels a page pixel may be.
-  const SMALLEST = 1.5, BIGGEST = 3;
+  G.J = G.j; G.K = [4, '0.4,0 0.5,8;4,0 0.6,4.6 4.2,8']; G.L = [3.6, '0.4,0 0.5,8 3.8,7.8']; G.R = [4.2, G.P[1] + ';1.4,4.3 4.2,8'];
+  G.U = [4.4, '~0.4,0 0.4,6 2.2,8 4,6 4.2,0']; G.V = [4.6, '0,0 2.3,8 4.6,0']; G.Y = [4.4, '0,0 2.2,3.8 4.4,0;2.2,3.8 2.3,8'];
+
+  const PENCIL = [0x34303a, 0x3e3a42, 0x2a2830], RED = [0xb01810, 0xc42214], GREEN = [0x2e6a22, 0x386f28], BROWN = [0x8a4a18, 0x9a5a20];
+  const PAPER = 0xe0dcc0, RULE = 0x8ca8b8, MARGIN = 0xb84838;
+  // About how many CSS pixels a page pixel is, and the smallest the writing gets,
+  // in CSS pixels to a unit of the grid: any smaller and the letters collide.
+  const PIXEL = 0.67, LEAST = 2.2;
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -86,168 +73,198 @@
     };
   }
 
-  const rows = (ch) => (G[ch] || G['?']).split(' ');
-  const rowsOf = (ch) => (ch === ' ' ? ['...'] : rows(ch));
-  const widthOf = (text) => [...text].reduce((sum, ch) => sum + rowsOf(ch)[0].length + 1, -1);
-
-  // Where each word of `text` goes, wrapped between `left` and `right` from the
-  // line at `base`; returns the words and the last line's place.
-  function layOut(text, left, right, base) {
-    const words = [];
-    let x = left, y = base;
-    for (const raw of text.split(' ')) {
-      const shout = raw.startsWith('*'), wrong = raw.startsWith('~'), word = raw.replace(/[*~]/g, '');
-      const wide = widthOf(word);
-      if (x > left && x + wide > right) {
-        x = left;
-        y += LEAD;
-      }
-      words.push({ word, x, y, wide, shout, wrong });
-      x += wide + SPACE;
-    }
-    return { words, end: y };
-  }
-
   // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'`. The
-  // page fills `width` by `height` CSS pixels on a screen of `dpr` of its own
-  // pixels to each, one page pixel a whole number of them: the biggest at which
-  // the writing fits. If even the smallest is too big, the page grows longer.
+  // page is `width` by `height` CSS pixels on a screen of `dpr` of its own to
+  // each, and a page pixel a whole number of those. The writing shrinks to fit,
+  // but not past what can be read: then the page grows longer.
   function page(canvas, width, height, seed = 9, entry = {}, { dpr = 1 } = {}) {
+    const block = Math.max(1, Math.round(dpr * PIXEL)), s = dpr / block; // page pixels to a CSS pixel
+    width = Math.floor(width * s);
+    height = Math.floor(height * s);
+    // The game's palette, or the lettering's copy of it in the study pages.
+    const snap = root.Pixels ? (hex) => root.Pixels.palette[root.Pixels.ink(hex)] : root.Lettering.snap;
+    const rnd = rng(seed);
+    let img = null;
+    const set = (x, y, hex) => {
+      x = Math.round(x);
+      y = Math.round(y);
+      if (x >= 0 && y >= 0 && x < width && y < rows) img.data.set([...snap(hex), 255], (y * width + x) * 4);
+    };
+
+    // A stroke of pencil or crayon: points smoothed and shaken a little.
+    function stroke(points, inks, r, curved) {
+      const at = (i) => points[Math.max(0, Math.min(points.length - 1, i))];
+      const phase = rnd() * 6, ink = inks[Math.floor(rnd() * inks.length)];
+      let travelled = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+        const steps = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 2));
+        for (let step = 0; step <= steps; step++) {
+          const t = step / steps;
+          const spline = (k) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t);
+          travelled += 0.5;
+          const shake = Math.sin(travelled * 0.34 / s + phase) * r * 0.45;
+          const x = (curved ? spline(0) : p1[0] + (p2[0] - p1[0]) * t) + shake * 0.6;
+          const y = (curved ? spline(1) : p1[1] + (p2[1] - p1[1]) * t) + shake * 0.4;
+          // Pressing harder at the start of a stroke than at its end.
+          const size = r * (1.12 - 0.3 * ((i + t) / (points.length - 1)));
+          for (let dy = -Math.ceil(size); dy <= size; dy++) {
+            for (let dx = -Math.ceil(size); dx <= size; dx++) {
+              if (dx * dx + dy * dy <= size * size) set(x + dx, y + dy, ink);
+            }
+          }
+        }
+      }
+    }
+
+    function glyph(ch, x, base, u, inks, big = 1) {
+      const [w, strokes] = G[ch] || G['?'];
+      const sx = u * big * (0.86 + rnd() * 0.3), sy = u * big * (0.84 + rnd() * 0.34), tilt = (rnd() - 0.45) * 0.24;
+      const lift = (rnd() - 0.5) * u * 0.4;
+      for (const part of strokes.split(';')) {
+        const curved = part.startsWith('~');
+        const points = part.replace('~', '').split(' ').map((p) => {
+          const [gx, gy] = p.split(',').map(Number);
+          const jx = gx + (rnd() - 0.5) * 0.65, jy = gy - 8 + (rnd() - 0.5) * 0.65;
+          const px = jx * sx - jy * sy * tilt, py = jy * sy + jx * sx * tilt * 0.5;
+          return [x + px, base + lift + py];
+        });
+        stroke(points, inks, Math.max(0.7, u * big * 0.42), curved);
+      }
+      return w * sx;
+    }
+
+    const widthOf = (word, u, big = 1) => [...word].reduce((sum, ch) => sum + ((G[ch] || G['?'])[0] + 1.25) * u * big, 0);
+
+    // Lays out words, *shouted* ones in red crayon and ~wrong~ ones scribbled out.
+    function write(text, left, right, base, u, lead, draw) {
+      let x = left, y = base, slope = (rnd() - 0.5) * 0.008;
+      for (const raw of text.split(' ')) {
+        const shout = raw.startsWith('*'), wrong = raw.startsWith('~');
+        const word = raw.replace(/[*~]/g, '');
+        const big = shout ? 1.3 : 1;
+        const need = widthOf(word, u, big);
+        if (x + need > right) {
+          x = left + (rnd() - 0.3) * u * 3;
+          y += lead;
+          slope = (rnd() - 0.5) * 0.008;
+        }
+        const startX = x, wordLift = (rnd() - 0.5) * u * 0.5;
+        const drift = () => y + wordLift + (x - left) * slope;
+        if (draw) {
+          for (const ch of word) x += glyph(ch, x, drift(), u, shout ? RED : PENCIL, big) + u * (0.8 + rnd() * 0.9);
+          if (shout) for (const under of [1.8, 3.4]) stroke([[startX, drift() + under * u], [x - u, drift() + (under - 0.6) * u]], RED, u * 0.4, false);
+          if (wrong) {
+            const points = [];
+            for (let k = 0; k <= 14; k++) points.push([startX + ((x - startX) * k) / 14, drift() - (k % 2 ? 1 : 5.5) * u + (rnd() - 0.5) * u]);
+            stroke(points, PENCIL, u * 0.4, false);
+            stroke([[startX - u, drift() - 2.5 * u], [x, drift() - 3.4 * u]], PENCIL, u * 0.45, false);
+          }
+        } else x += need;
+        x += u * (2.6 + rnd() * 2);
+      }
+      return y;
+    }
+
+    // A kite snapped in two, its string trailing.
+    function brokenKite(x, y, u) {
+      const line = (points, inks, curved) => stroke(points.map(([a, b]) => [x + a * u, y + b * u]), inks, u * 0.45, curved);
+      line([[7, -13], [0, -7], [6, -5], [8, -8], [10, -5], [15, -7], [7, -13]], RED);
+      line([[7, -12], [7.8, -8.2]], BROWN);
+      line([[6, -3], [9, 1.6], [13, -2.8], [11, -2], [9, -4], [6, -3]], RED);
+      line([[9, 1], [9.6, -2.4]], BROWN);
+      line([[9, 1.6], [13, -0.4], [16, 1.6], [20, -0.4], [23, 1]], PENCIL, true);
+    }
+
+    // Stick men and a fence, as a boy draws them.
+    function doodle(x, y, u) {
+      const line = (points, inks, curved) => stroke(points.map(([a, b]) => [x + a * u, y + b * u]), inks, u * 0.45, curved);
+      const man = (ox, inks, way) => {
+        line([[ox, -7], [ox - 1.4, -5.4], [ox + 1.5, -5.5], [ox, -7]], inks);
+        line([[ox - 1.8, -5.3], [ox + 1.9, -5.4]], inks);
+        line([[ox, -5.4], [ox + 0.2, -2]], inks);
+        line([[ox + 0.2, -2], [ox - 1.6, 1.4]], inks);
+        line([[ox + 0.2, -2], [ox + 1.8, 1.4]], inks);
+        line([[ox - way, -3.4], [ox + way * 4, -4.2]], inks);
+      };
+      man(0, GREEN, 1);
+      for (let k = 0; k < 4; k++) line([[9 + k * 1.8, 1.4], [9 + k * 1.8, -5], [9.6 + k * 1.8, -6.2], [10.2 + k * 1.8, -5]], BROWN);
+      line([[8, -1.4], [17, -2]], BROWN);
+      man(23, BROWN, -1);
+      line([[3, -8], [8, -11.5], [16, -11], [20, -8.6]], RED, true);
+      line([[17.6, -9], [20.4, -8.4], [19.8, -11.2]], RED);
+    }
+
     const TITLE = entry.title || 'Day 4: Past the Fence';
     const BODY = entry.body || [
       'Mom says we are *NOT* ~alowed~ allowed past the back fence. But she never said anything about army men!',
       'The tan guys draged Dusty into the woods. Go get him!!',
     ];
-
-    // The writing laid out on a page `across` page pixels wide.
-    function lay(across) {
-      const margin = Math.round(across * 0.08) + 8, left = margin + 4;
-      let base = LEAD * 3;
-      const body = [];
-      for (const text of BODY) {
-        const { words, end } = layOut(text, left, across - 4, base);
-        body.push(...words);
-        base = end + LEAD;
-      }
-      return { margin, left, body, end: base - LEAD + 3, fits: widthOf(TITLE) <= across - left - 4 };
-    }
-
-    const smallest = Math.max(1, Math.ceil(SMALLEST * dpr));
-    let block = Math.max(smallest, Math.floor(BIGGEST * dpr)), W, H, laid;
-    for (; ; block--) {
-      W = Math.floor((width * dpr) / block);
-      H = Math.floor((height * dpr) / block);
-      laid = lay(W);
-      if ((laid.fits && laid.end <= H) || block === smallest) break;
-    }
-    if (laid.end > H) H = laid.end + 4;
-
-    canvas.width = W;
-    canvas.height = H;
-    canvas.style.width = `${(W * block) / dpr}px`;
-    canvas.style.height = `${(H * block) / dpr}px`;
-    canvas.style.imageRendering = 'pixelated';
-    const ctx = canvas.getContext('2d');
-    const img = ctx.createImageData(W, H);
-    const pixels = new Uint32Array(img.data.buffer);
-    // The game's palette, or the lettering's copy of it in the study pages.
-    const snap = root.Pixels ? (hex) => root.Pixels.palette[root.Pixels.ink(hex)] : root.Lettering.snap;
-    const colour = (hex) => {
-      const [r, g, b] = snap(hex);
-      return (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+    const margin = Math.round(width * 0.06) + Math.round(10 * s);
+    // Where the body ends, ruled `lead` apart from line `from`, at `u`.
+    const measure = (u, from) => {
+      const lead = Math.round(15 * u);
+      let y = lead * from;
+      for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, false) + lead;
+      return y - lead + u * 4;
     };
-    const rnd = rng(seed);
-    const set = (x, y, word) => {
-      x = Math.round(x);
-      y = Math.round(y);
-      if (x >= 0 && y >= 0 && x < W && y < H) pixels[y * W + x] = word;
-    };
-
-    // Straight lines a pixel wide between the points.
-    function line(points, hex) {
-      const word = colour(hex);
-      for (let i = 0; i + 1 < points.length; i++) {
-        const [[x0, y0], [x1, y1]] = [points[i], points[i + 1]];
-        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
-        for (let s = 0; s <= steps; s++) set(x0 + ((x1 - x0) * s) / steps, y0 + ((y1 - y0) * s) / steps, word);
-      }
-    }
-
-    // A word with its line at `y`.
-    function write(text, x, y, hex) {
-      const word = colour(hex);
-      for (const ch of text) {
-        const shape = rowsOf(ch);
-        shape.forEach((row, j) => {
-          for (let i = 0; i < row.length; i++) if (row[i] === '#') set(x + i, y - 6 + j, word);
-        });
-        x += shape[0].length + 1;
-      }
-    }
-
-    // Words where they were laid, some a pixel high, shouted ones in red and
-    // underlined, and wrong ones scribbled out.
-    function writeWords(words) {
-      for (const { word, x, y, wide, shout, wrong } of words) {
-        write(word, x, y - (rnd() < 0.2 ? 1 : 0), shout ? RED : PENCIL);
-        if (shout) line([[x, y + 3], [x + wide, y + 3]], RED);
-        if (wrong) {
-          const zig = [];
-          for (let k = 0; k <= wide; k += 3) zig.push([x + k, y - (k % 2 ? 1 : 5)]);
-          line(zig, PENCIL);
-          line([[x - 1, y - 2], [x + wide, y - 4]], PENCIL);
+    // The biggest handwriting that fits: with room left to doodle, else without,
+    // else with no blank line under the title. Past that the page grows longer.
+    let u = LEAST * s, from = 2;
+    search: for (const [line, room] of [[3, 34 * s], [3, 0], [2, 0]]) {
+      for (let size = 3 * s; size >= LEAST * s - 1e-9; size -= 0.1 * s) {
+        if (measure(size, line) + room <= height && widthOf(TITLE, size * 1.15) < width - margin + size * 4) {
+          [u, from] = [size, line];
+          break search;
         }
       }
     }
+    const lead = Math.round(15 * u); // the ruled lines, and every line of writing rests on one
 
-    // A kite snapped in two, its string trailing.
-    function brokenKite(x, y, u) {
-      const draw = (points, hex) => line(points.map(([a, b]) => [x + a * u, y + b * u]), hex);
-      draw([[7, -13], [0, -7], [6, -5], [8, -8], [10, -5], [15, -7], [7, -13]], RED);
-      draw([[7, -12], [8, -8]], BROWN);
-      draw([[6, -3], [9, 2], [13, -3], [11, -2], [9, -4], [6, -3]], RED);
-      draw([[9, 1], [10, -2]], BROWN);
-      draw([[9, 2], [13, 0], [16, 2], [20, 0], [23, 1]], PENCIL);
-    }
-
-    // Stick men and a fence, as a boy draws them.
-    function doodle(x, y, u) {
-      const draw = (points, hex) => line(points.map(([a, b]) => [x + a * u, y + b * u]), hex);
-      const man = (ox, hex, way) => {
-        draw([[ox, -7], [ox - 1.5, -5.5], [ox + 1.5, -5.5], [ox, -7]], hex);
-        draw([[ox, -5.5], [ox, -2]], hex);
-        draw([[ox - 1.5, 1.5], [ox, -2], [ox + 1.5, 1.5]], hex);
-        draw([[ox - way, -3.5], [ox + way * 4, -4]], hex);
-      };
-      man(0, GREEN, 1);
-      for (let k = 0; k < 4; k++) draw([[9 + k * 2, 1.5], [9 + k * 2, -5], [10 + k * 2, -6], [10 + k * 2, -5]], BROWN);
-      draw([[8, -1.5], [17, -2]], BROWN);
-      man(23, BROWN, -1);
-      draw([[3, -8], [8, -11], [16, -11], [20, -9]], RED);
-      draw([[18, -9], [20, -9], [20, -11]], RED);
-    }
+    // Writing can run a line past its measure, so it is drawn on more page than
+    // is shown, then the page is cut to fit it.
+    let rows = height + lead * 4;
+    const ctx = canvas.getContext('2d');
+    img = ctx.createImageData(width, rows);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < width; x++) set(x, y, PAPER);
 
     // The page: ruled lines, the red margin and ring holes.
-    pixels.fill(colour(PAPER));
-    const rule = colour(RULE), margin = colour(MARGIN), hole = colour(HOLE);
-    for (let y = LEAD + 1; y < H; y += LEAD) pixels.fill(rule, y * W, (y + 1) * W);
-    for (let y = 0; y < H; y++) set(laid.margin, y, margin);
-    for (let y = 8; y < H; y += LEAD * 2) {
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) set(5 + dx, y + dy, hole);
+    for (let y = lead + Math.round(u / 2); y < rows; y += lead) for (let x = 0; x < width; x++) set(x, y, RULE);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < Math.max(1, Math.round(2 * s)); x++) set(margin - u * 3 + x, y, MARGIN);
+    }
+    const hole = 4 * s;
+    for (let y = 16 * s; y < rows; y += 34 * s) {
+      for (let dy = -Math.ceil(hole); dy <= hole; dy++) {
+        for (let dx = -Math.ceil(hole); dx <= hole; dx++) if (dx * dx + dy * dy <= hole * hole + 1) set(8 * s + dx, y + dy, 0x1f2416);
+      }
     }
 
-    write(TITLE, laid.left, LEAD, PENCIL);
-    line([[laid.left - 1, LEAD + 4], [laid.left + widthOf(TITLE), LEAD + 4]], PENCIL);
-    writeWords(laid.body);
+    // The title, gone over twice to make it bold.
+    let x = margin;
+    const base = lead;
+    for (const word of TITLE.split(' ')) {
+      for (const ch of word) x += glyph(ch, x, base + (x - margin) * -0.004, u * 1.12, PENCIL) + u * (0.6 + rnd());
+      x += u * 3;
+    }
+    stroke([[margin - u, base + u * 3.2], [margin + (x - margin) * 0.5, base + u * 1.6], [x - u * 3, base + u * 2.4]], PENCIL, u * 0.5, true);
 
+    let y = lead * from;
+    for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, true) + lead;
+    height = Math.max(height, Math.round(y - lead + u * 4));
     // What is left of the page gets drawn on, standing on the lowest line.
-    const foot = Math.floor((H - 4) / LEAD) * LEAD;
-    const u = Math.min(1.5, (foot - laid.end) / 14.5);
-    if (u >= 0.9) {
-      (entry.doodle === 'kite' ? brokenKite : doodle)(laid.left + 2, foot - u * 2, u);
-      const aside = layOut(entry.aside || '*dont* *tell!!*', Math.round(laid.left + u * 28), W - 2, foot);
-      if (aside.end === foot) writeWords(aside.words);
+    const foot = Math.floor((height - u * 3) / lead) * lead;
+    const du = Math.min(u * 1.25, (foot - (y - lead) - u * 4) / 14.5);
+    if (du > 1.6 * s) {
+      (entry.doodle === 'kite' ? brokenKite : doodle)(margin + u * 2, foot - du * 1.4, du);
+      const at = margin + du * 30;
+      if (at + widthOf('dont tell', u) < width) write(entry.aside || '*dont* *tell!!*', at, width, foot, u * 0.85, lead, true);
     }
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.width = `${(width * block) / dpr}px`;
+    canvas.style.height = `${(height * block) / dpr}px`;
+    canvas.style.imageRendering = 'pixelated';
     ctx.putImageData(img, 0, 0);
   }
 

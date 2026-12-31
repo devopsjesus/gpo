@@ -63,11 +63,6 @@
       const dpr = window.devicePixelRatio || 1;
       window.Notebook.page(sheet, Math.min(width, window.innerWidth - left - 36),
         Math.max(120, Math.min(height, window.innerHeight - under - (wide ? 70 : 84))), 4, shown, { dpr });
-      // Onto the screen's own pixel grid, or some rows are drawn thicker.
-      sheet.style.left = sheet.style.top = '0px';
-      const at = sheet.getBoundingClientRect();
-      sheet.style.left = `${Math.round(at.left * dpr) / dpr - at.left}px`;
-      sheet.style.top = `${Math.round(at.top * dpr) / dpr - at.top}px`;
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
