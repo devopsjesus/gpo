@@ -76,11 +76,12 @@
       let closed = false;
       try { closed = localStorage.getItem(HOME_KEY) === '1'; } catch (e) { /* storage may be unavailable for local files */ }
       const how = steps();
-      // Only once there is progress to lose.
-      const offered = progress().reached > 1 && !closed && !installed() && !!(how || prompt);
+      // From the first visit: the new icon starts empty, so best added early.
+      const offered = !closed && !installed() && !!(how || prompt);
       $('homeOffer').hidden = !offered;
       if (!offered) return;
-      $('homeText').textContent = how ? `Add to ${how === 'mac' ? 'your Dock' : 'Home Screen'}: your save lasts longer.`
+      const gain = progress().reached > 1 ? 'your save lasts longer.' : how === 'mac' ? 'one click to play.' : 'full screen, one tap.';
+      $('homeText').textContent = how ? `Add to ${how === 'mac' ? 'your Dock' : 'Home Screen'}: ${gain}`
         : coarse.matches ? 'On your home screen: full screen, one tap.' : 'Install the game: full screen, one click.';
       $('homeGo').textContent = how ? 'How' : 'Add';
     }
@@ -110,6 +111,7 @@
       $('keepWhere').textContent = how === 'mac' ? 'Dock' : 'Home Screen';
       for (const at of document.querySelectorAll('[data-steps]')) at.hidden = at.dataset.steps !== how;
       for (const at of document.querySelectorAll('.yourWord')) at.textContent = word;
+      for (const at of document.querySelectorAll('.hasWord')) at.hidden = !word;
       $('gameAddress').textContent = `${location.host}${location.pathname.replace(/index\.html$/, '')}`;
       return show('keep');
     };
