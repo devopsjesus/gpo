@@ -1,7 +1,7 @@
 // Campaign mission 1's yard, drawn: the big things painted into the ground, the
-// sandbox's sand, the watering can's front and the garden fork, lying, carried or
-// leaned on the can. view.js calls it through window.Scenes. Load after
-// yardbits.js and kitemodels.js.
+// sandbox's sand, what hides men behind them, and the garden fork, lying,
+// carried or leaned on the can. view.js calls it through window.Scenes. Load
+// after yardbits.js and kitemodels.js.
 (function () {
   const M = window.Mission1, { W, H } = M;
   const PPT = 32, SIN = Math.sin(0.9), COS = Math.cos(0.9);
@@ -47,8 +47,9 @@
   }
 
   // All that stands or lies about, as one mesh drawn into the ground: these are
-  // far too big for the game's scenery pictures.
-  function furniture() {
+  // far too big for the game's scenery pictures. The parts of those that hide
+  // men are kept in `hiding`.
+  function furniture(hiding) {
     const parts = [], houses = [];
     const rnd = window.Sim.seeded(12);
     for (const [kind, x, z, sign] of M.THINGS) {
@@ -64,7 +65,9 @@
         : kind === 'brickX' ? things.brick(rnd)
           : kind === 'brickZ' ? placed(things.brick(rnd), [0, 0, 0], [0, Math.PI / 2, 0])
             : things[kind](rnd, sign);
-      parts.push(...placed(kind === 'den' || kind === 'dogHouse' ? mirrored(made) : made, [x, 0, z]));
+      const there = placed(kind === 'den' || kind === 'dogHouse' ? mirrored(made) : made, [x, 0, z]);
+      if (M.HIDERS.some(([k, hx, hz]) => k === kind && hx === x && hz === z)) hiding.push(there.filter((p) => !p.soft));
+      parts.push(...there);
     }
     parts.push(...things.frame(M.box), ...things.rim(M.pool), ...things.slabs(M.patio), ...things.hose(HOSE));
     const mesh = new THREE.Mesh(window.Models.kit.merge(parts.filter((p) => !p.soft)), gritty());
@@ -142,29 +145,6 @@
     }
   }
 
-  // The front of the watering can, cut out of the finished ground to be drawn
-  // again over whoever is inside, so that he stands behind its rim. Being the very
-  // same pixels, it leaves no join.
-  function canFront(picture, area) {
-    const { CAN } = M, R = 3, HIGH = 7.5;
-    const cx = CAN.x * PPT, cy = Math.round(CAN.z * PPT * SIN);
-    // The rim's outer and inner edges, and its height, in pixels.
-    const outer = (R + 0.17) * PPT, inner = (R - 0.25) * PPT, rim = -HIGH * PPT * COS;
-    const left = -Math.ceil(outer), top = Math.floor(rim - 0.17 * PPT * COS);
-    const w = -2 * left, h = Math.ceil(outer * SIN) - top, pix = new Uint8Array(w * h);
-    for (let u = 0; u < w; u++) {
-      const x = left + u + 0.5;
-      if (Math.abs(x) > outer) continue;
-      const from = rim + Math.sqrt(Math.max(0, inner * inner - x * x)) * SIN;
-      for (let y = Math.ceil(from); y <= Math.sqrt(outer * outer - x * x) * SIN; y++) {
-        pix[(y - top) * w + u] = picture[(cy + y - area.y) * area.w + cx + left + u - area.x];
-      }
-    }
-    // Sorted with the men as if it stood just south of the can's middle.
-    const y = Math.round((CAN.z + 0.5) * PPT * SIN);
-    return { x: cx, y, layers: [[{ pix, w, h, x: left, y: cy + top - y }, 0, 0]] };
-  }
-
   // ---------- the garden fork ----------
   const HEADINGS = 32, FRAMES = 6; // seconds of raising are drawn in FRAMES steps
   const art = new Map();
@@ -225,8 +205,11 @@
       at = LEAN.at;
     } else return [];
     const x = Math.round(at.x * PPT), y = Math.round(at.z * PPT * SIN), order = behind ?? y;
-    const picture = (image, z) => ({ x, y: z, layers: [[image, 0, y - z]] });
-    const shadow = { x, y, shadow: made.shadow, layers: [] };
+    // `row` is the ground each is over, for what hides it; set up against the
+    // can, it is in front.
+    const row = ladder.step === 'raising' || ladder.step === 'out' ? Infinity : y;
+    const picture = (image, z) => ({ x, y: z, row, layers: [[image, 0, y - z]] });
+    const shadow = { x, y, row, shadow: made.shadow, layers: [] };
     if (ladder.step !== 'out') return [shadow, picture(made.body, order)];
     // Leaned, the grip end lies out on the ground east of the can: that part is
     // sorted with the men where it lies, or it hides whoever stands at its end.
@@ -236,20 +219,24 @@
     return [shadow, picture(split[0], order), picture(split[1], ground)];
   }
 
-  let front = null;
+  // The parts of the things that hide men, as `lying` built them.
+  const hiding = [];
   window.Scenes = {
     // What view.js needs to draw mission 1: what the ground painter is told, what
-    // is laid into the ground, and what is drawn among the men each frame.
+    // is laid into the ground, what hides men, and what is drawn among them each
+    // frame.
     kite: {
       dressing: () => ({ sandbox: M.box, patio: M.patio, pool: M.pool }),
       daisies: false, // the lawn's pale pebbles, which look like litter here
       paint: sand,
-      lying: () => new THREE.Group().add(furniture(), fence(W, M.FENCE), window.KiteModels.stringLine(STRING)),
+      lying: () => new THREE.Group().add(furniture(hiding), fence(W, M.FENCE), window.KiteModels.stringLine(STRING)),
       boxes: () => [[0, 0, W, H]],
-      baked(picture, area) {
-        front = canFront(picture, area);
-      },
-      covers: (state, baker) => [front, ...forkPictures(state, baker)],
+      // A mesh for each thing that hides men, once `lying` has built them.
+      occluders: () => hiding.splice(0).map((parts) => new THREE.Mesh(window.Models.kit.merge(parts))),
+      covers: (state, baker) => forkPictures(state, baker),
+      // The ground a man is over when he is drawn elsewhere: stuck in the can,
+      // shown at the height of its muck.
+      inside: (state, u) => (u.order === 'held' && state.ladder.trapped.includes(u.id) ? u.z + (M.MUCK * COS) / SIN : undefined),
       // While they climb, the whole can is in view, tall as it is.
       eyes: (state) => (state.ladder.climbers.length ? [{ x: M.CAN.x, z: M.CAN.z - 3, sight: 7 }] : []),
     },

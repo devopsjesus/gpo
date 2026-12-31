@@ -129,7 +129,7 @@
       }
       const leader = Sim.leaderOf(state);
       for (const u of state.units) {
-        if (!u.alive || u.aboard || u === leader || state.fog?.hides(u)) continue;
+        if (!u.alive || u.aboard || u === leader || state.fog?.hides(u) || view.concealed(u.id)) continue;
         const [x, y] = at(u);
         edged(x - s, y - s, 2 * s, 2 * s, u.team === 'green' ? INK.green : INK.tan, picked.has(u.id));
       }
