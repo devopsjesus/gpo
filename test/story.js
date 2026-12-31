@@ -45,16 +45,17 @@
     function close() {
       if (page) page.style.display = 'none';
       reading = false;
-      document.body.classList.remove('reading');
     }
 
-    // The page as big as the window allows, but no smaller than can be read:
-    // a window shorter than that scrolls. The end of the day is a smaller page.
+    // The page as big as the battlefield allows, but no smaller than can be read:
+    // one with less room scrolls. The end of the day is a smaller page.
     function draw() {
       const small = shown !== BRIEF && shown !== DRILL;
-      const [width, height, least] = small ? [300, 250, 220] : [640, 560, 240];
-      window.Notebook.page(sheet, Math.min(width, window.innerWidth - 36),
-        Math.max(least, Math.min(height, window.innerHeight - 84)), 4, shown);
+      const [width, height, least] = small ? [300, 250, 216] : [640, 560, 216];
+      const style = getComputedStyle(page); // padded clear of the panel
+      const across = page.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const down = page.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      window.Notebook.page(sheet, Math.min(width, across - 36), Math.max(least, Math.min(height, down - 84)), 4, shown);
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
@@ -90,7 +91,6 @@
       page.style.display = 'flex';
       page.scrollTop = 0;
       reading = true;
-      document.body.classList.add('reading'); // the panel makes way for the map
       sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
       draw();
     }

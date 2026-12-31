@@ -83,9 +83,11 @@
   #brief { min-height: 1.35em; margin: 8px 0; }
   #go { gap: 10px; margin: 0 0 8px; flex-wrap: wrap; }
   #start { padding-left: 28px; padding-right: 28px; }
-  /* The campaign's notebook: a bordered page over the battlefield, centred as the
-     main menu is. One taller than the window scrolls. */
-  #notebook { position: fixed; inset: 0; z-index: 100; display: none; overflow-y: auto; }
+  /* The campaign's notebook: a bordered page over the game, centred on the
+     battlefield with the panel left in view. It takes every click and tap, and
+     one with too little room scrolls. */
+  #notebook { position: fixed; inset: 0; z-index: 100; display: none; overflow-y: auto; box-sizing: border-box;
+    padding: 0 0 var(--panel) var(--rail); }
   #notebook > .card { display: flex; flex-direction: column; align-items: center; gap: 8px; width: auto; margin: auto; padding: 8px; }
   #notebook canvas { flex: none; image-rendering: pixelated; }
   #notebook .card > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -289,6 +291,7 @@
       }
       /* Dialogs are centred on what is left beside the column. */
       #help, #result, #paused { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
+      #notebook { padding-bottom: 40px; } /* the bar */
       #banners { left: calc(50% + var(--rail) / 2); max-width: calc(100% - var(--rail) - 8px); }
       #perf { left: var(--rail); }
       @media (max-height: 349px) { /* leave the radio a line */
@@ -314,9 +317,9 @@
   #front { position: fixed; inset: 0; z-index: 1; display: flex; overflow-y: auto; }
   #front > * { margin: auto; }
   body:not([data-mode="help"]) #front, body[data-screen="quick"] #front, body.reporting #front, body:not([data-screen="quick"]) #help { display: none; }
-  body[data-mode="help"]:not([data-screen="quick"]) #game, body.reading #game { left: 0; }
+  body[data-mode="help"]:not([data-screen="quick"]) #game { left: 0; }
   /* Gone, not just hidden, so that the battlefield is drawn to the window's edges. */
-  body[data-mode="help"]:not([data-screen="quick"]) :is(#panel, #kinds, #banners), body.reading :is(#panel, #kinds, #banners) { display: none !important; }
+  body[data-mode="help"]:not([data-screen="quick"]) :is(#panel, #kinds, #banners) { display: none !important; }
   [data-letters] { display: inline-flex; vertical-align: middle; }
   #menuScreen { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0; }
   #menuLogo { display: block; width: 472px; max-width: 100%; image-rendering: pixelated; }
@@ -721,7 +724,7 @@
 <script src="sounds.js?v=bd52deb2"></script>
 <script src="assets/voices.js?v=fc77929e"></script>
 <script src="notebook.js?v=99b507cc"></script>
-<script src="story.js?v=82b73286"></script>
+<script src="story.js?v=55476e01"></script>
 <script src="lesson.js?v=5d618c54"></script>
 <script src="builder.js?v=4a063d6a"></script>
 <script src="maps.js?v=35fb17af"></script>
@@ -731,6 +734,6 @@
 <script src="main.js?v=d53ab206"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=7e2a9fda"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 9d2c1cf</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 4b6088a</button>
 </body>
 </html>
