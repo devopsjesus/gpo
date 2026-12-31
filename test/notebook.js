@@ -192,7 +192,7 @@
       for (const tooth of [-0.2, 0, 0.2]) line([[tooth, 0.53], [tooth, 0.71]], PENCIL);
       line([[-0.85, -0.82], [0.83, 0.86]], RED, false, 0.75);
       line([[0.84, -0.84], [-0.86, 0.83]], RED, false, 0.75);
-      const tx = x - r * 0.2, ty = y - r * 1.48, cx = sx + (tx - sx) * 0.72, cy = ty - d * 6;
+      const tx = x - r * 0.2, ty = y - r * 1.38, cx = sx + (tx - sx) * 0.72, cy = ty - d * 3;
       stroke([[sx, sy], [sx + (tx - sx) * 0.2, sy + (cy - sy) * 0.7], [cx, cy], [tx, ty]], RED, d * 0.55, true);
       // The head of the arrow lies along the way it arrives.
       const way = Math.atan2(ty - cy, tx - cx);
@@ -232,25 +232,29 @@
       for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, false) + lead;
       return y - lead + u * 4;
     };
+    // The broken kite, whose fault it was and his face are drawn on the first
+    // ruled line that clears them, below writing that ends at `reach`.
+    const blame = entry.doodle === 'kite';
+    const aside = entry.aside || '*dont* *tell!!*';
+    const said = (u) => aside.split(' ').reduce((sum, word) => sum + widthOf(word.replace(/\*/g, ''), u * 0.85, 1.3) + u * 2, 0);
+    const scale = (u) => Math.min(u * 1.25, (width - margin - u * 5 - said(u)) / 50);
+    const footing = (reach, u) => Math.ceil((reach + scale(u) * 31) / Math.round(15 * u)) * Math.round(15 * u);
+
     // The biggest handwriting that fits: with room left to doodle, else without,
     // else with no blank line under the title. Past that the page grows longer.
     let u = LEAST * s, from = 2, end = 0;
     search: for (const [line, room] of [[3, 34 * s], [3, 0], [2, 0]]) {
       for (let size = 3 * s; size >= LEAST * s - 1e-9; size -= 0.1 * s) {
         const reach = measure(size, line);
-        if (reach + room <= height && widthOf(TITLE, size * 1.15) < width - margin + size * 4) {
+        const tall = blame ? footing(reach, size) + size * 2 : reach + room;
+        if (tall <= height && widthOf(TITLE, size * 1.15) < width - margin + size * 4) {
           [u, from, end] = [size, line, reach];
           break search;
         }
       }
     }
     const lead = Math.round(15 * u); // the ruled lines, and every line of writing rests on one
-    // The broken kite, whose fault it was and his face are drawn wherever they
-    // come, the page growing longer to hold them.
-    const blame = entry.doodle === 'kite';
-    const aside = entry.aside || '*dont* *tell!!*';
-    const said = aside.split(' ').reduce((sum, word) => sum + widthOf(word.replace(/\*/g, ''), u * 0.85, 1.3) + u * 2, 0);
-    const d = blame ? Math.min(u * 1.5, (width - margin - u * 5 - said) / 56) : 0;
+    const d = blame ? scale(u) : 0;
 
     // Writing can run a line past its measure, so it is drawn on more page than
     // is shown, then the page is cut to fit it.
@@ -286,12 +290,12 @@
     // What is left of the page gets drawn on, standing on the lowest line.
     let foot = Math.floor((height - u * 3) / lead) * lead;
     if (blame) {
-      foot = Math.max(foot, Math.ceil((y - lead + u * 4 + d * 33) / lead) * lead);
-      height = Math.max(height, Math.round(foot + u * 3));
-      const left = margin + u * 2, at = left + d * 27;
+      foot = footing(y - lead + u * 4, u);
+      height = Math.round(foot + u * 2); // the page ends just below them
+      const left = margin + u * 2, at = left + d * 25;
       brokenKite(left, foot - d * 1.4, d);
       write(aside, at, width, foot, u * 0.85, lead, true);
-      culprit(at + said * 0.6, foot - u * 10 - d, at + said + d * 17, foot - d * 12, d * 12, d);
+      culprit(at + said(u) * 0.6, foot - u * 10 - d, at + said(u) + d * 13, foot - d * 12, d * 12, d);
     } else {
       const du = Math.min(u * 1.25, (foot - (y - lead) - u * 4) / 14.5);
       if (du > 1.6 * s) {

@@ -12,7 +12,7 @@
   };
   const BRIEF = {
     title: 'Day 1: Get my kite back!',
-    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it. GET IT BACK.', '*NOTE:* Look for missing men. I KNOW I left more somewhere by the fence!'],
+    body: ['My *DUMB* brother broke my kite!!', 'His tan guys took it for a base!', '*NOTE:* Look near fence for more army guys!'],
     aside: '*his* *fault!*',
     doodle: 'kite',
   };
