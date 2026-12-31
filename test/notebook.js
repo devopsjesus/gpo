@@ -10,7 +10,7 @@
     c: [3.5, '~3.4,3.8 2,3 0.4,4.6 0.5,7 1.9,8 3.5,7.2'],
     d: [4, '~3.4,4.2 2,3.2 0.4,4.8 0.5,7.2 1.9,8 3.4,6.6;3.6,0 3.6,7 4.2,8'],
     e: [3.6, '~0.5,5.6 3.4,5.4 3,3.4 1.6,3 0.4,4.6 0.5,7 2,8 3.6,7'],
-    f: [2.8, '~3,0.6 1.8,0 1.2,1.6 1.2,8;0,3.6 2.8,3.4'],
+    f: [3.5, '~2.4,0.7 1.6,0 1,1.6 1,8;0,3.6 2.4,3.4'],
     g: [3.8, '~3.4,3.8 1.8,3 0.4,4.6 0.6,6.8 2,7.6 3.4,6.4;~3.6,3.2 3.6,9.6 2.4,11 0.6,10.2'],
     h: [3.6, '0.4,0 0.5,8;~0.5,5.4 1.8,3.2 3.4,3.8 3.6,8'],
     i: [1.4, '0.7,3.2 0.8,8;0.7,1.2 0.9,1.6'],
@@ -70,28 +70,40 @@
     };
   }
 
-  // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'`.
-  function page(canvas, width, height, seed = 9, entry = {}) {
-    canvas.width = width;
-    canvas.height = height;
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
-    canvas.style.imageRendering = 'pixelated';
-    const ctx = canvas.getContext('2d');
-    const img = ctx.createImageData(width, height);
+  // `entry` may give another `title`, `body`, `aside` and `doodle: 'kite'`. The
+  // page is `width` by `height` CSS pixels, drawn with `scale` of its own pixels
+  // to each, so give the screen's to draw it sharp. The writing shrinks to fit
+  // the height, but no smaller than `least`: past that the page grows longer.
+  function page(canvas, width, height, seed = 9, entry = {}, { scale = 1, least = 1.1 } = {}) {
     // The game's palette, or the lettering's copy of it in the study pages.
     const snap = root.Pixels ? (hex) => root.Pixels.palette[root.Pixels.ink(hex)] : root.Lettering.snap;
     const rnd = rng(seed);
+    let across = 0, down = 0, pixels = null;
+    const words = new Map();
+    const colour = (hex) => {
+      let word = words.get(hex);
+      if (word === undefined) {
+        const [r, g, b] = snap(hex);
+        words.set(hex, word = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0);
+      }
+      return word;
+    };
     const set = (x, y, hex) => {
       x = Math.round(x);
       y = Math.round(y);
-      if (x >= 0 && y >= 0 && x < width && y < height) img.data.set([...snap(hex), 255], (y * width + x) * 4);
+      if (x >= 0 && y >= 0 && x < across && y < down) pixels[y * across + x] = colour(hex);
     };
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) set(x, y, PAPER);
+    // A block of the page, in CSS pixels.
+    const fill = (x, y, w, h, hex) => {
+      const word = colour(hex);
+      const x0 = Math.max(0, Math.round(x * scale)), x1 = Math.min(across, Math.round((x + w) * scale));
+      const y1 = Math.min(down, Math.round((y + h) * scale));
+      for (let j = Math.max(0, Math.round(y * scale)); j < y1; j++) pixels.fill(word, j * across + x0, j * across + x1);
+    };
 
-    // A stroke of pencil or crayon: points smoothed, shaken a little, and broken
-    // up by the tooth of the paper.
-    function stroke(points, inks, r, curved, tooth = 0.16) {
+    // A stroke of pencil or crayon: points smoothed and shaken a little.
+    function stroke(path, inks, width, curved) {
+      const points = path.map(([x, y]) => [x * scale, y * scale]), r = width * scale;
       const at = (i) => points[Math.max(0, Math.min(points.length - 1, i))];
       const phase = rnd() * 6, ink = inks[Math.floor(rnd() * inks.length)];
       let travelled = 0;
@@ -102,14 +114,14 @@
           const t = s / steps;
           const spline = (k) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t);
           travelled += 0.5;
-          const shake = Math.sin(travelled * 0.34 + phase) * r * 0.45;
+          const shake = Math.sin((travelled * 0.34) / scale + phase) * r * 0.45;
           const x = (curved ? spline(0) : p1[0] + (p2[0] - p1[0]) * t) + shake * 0.6;
           const y = (curved ? spline(1) : p1[1] + (p2[1] - p1[1]) * t) + shake * 0.4;
           // Pressing harder at the start of a stroke than at its end.
           const size = r * (1.12 - 0.3 * ((i + t) / (points.length - 1)));
           for (let dy = -Math.ceil(size); dy <= size; dy++) {
             for (let dx = -Math.ceil(size); dx <= size; dx++) {
-              if (dx * dx + dy * dy <= size * size && rnd() > tooth) set(x + dx, y + dy, ink);
+              if (dx * dx + dy * dy <= size * size) set(x + dx, y + dy, ink);
             }
           }
         }
@@ -202,22 +214,37 @@
     const margin = Math.round(width * 0.1) + 6;
     // The biggest handwriting that still fits the page, leaving room to doodle.
     // The page is ruled `lead` apart, and every line of writing rests on one.
-    let u = 3, lead = 0;
-    for (; u > 1.1; u -= 0.1) {
+    let u = 3, lead = 0, end = 0;
+    for (; ; u -= 0.1) {
       lead = Math.round(15 * u);
       let y = lead * 3; // where the body starts, under the title
       for (const text of BODY) y = write(text, margin, width - u * 3, y, u, lead, false) + lead;
+      end = y - lead + u * 4; // under the last line's tails
       if (height - y > 34 && widthOf(TITLE, u * 1.15) < width - margin + u * 4) break;
+      if (u - 0.1 < least) break;
     }
+    if (end > height) height = Math.round(end + lead / 2);
+
+    across = Math.round(width * scale);
+    down = Math.round(height * scale);
+    canvas.width = across;
+    canvas.height = down;
+    canvas.style.width = `${across / scale}px`;
+    canvas.style.height = `${down / scale}px`;
+    canvas.style.imageRendering = 'pixelated';
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(across, down);
+    pixels = new Uint32Array(img.data.buffer);
+    pixels.fill(colour(PAPER));
 
     // The page: ruled lines, the red margin and ring holes.
-    for (let y = lead + Math.round(u / 2); y < height; y += lead) for (let x = 0; x < width; x++) set(x, y, RULE);
-    for (let y = 0; y < height; y++) {
-      set(margin - u * 3, y, MARGIN);
-      set(margin - u * 3 + 1, y, MARGIN);
-    }
+    for (let y = lead + Math.round(u / 2); y < height; y += lead) fill(0, y, width, 1, RULE);
+    fill(margin - u * 3, 0, 2, height, MARGIN);
     for (let y = 16; y < height; y += 34) {
-      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (dx * dx + dy * dy <= 17) set(8 + dx, y + dy, 0x1f2416);
+      for (let dy = -4 * scale; dy <= 4 * scale; dy++) {
+        const half = Math.sqrt(Math.max(0, (17 * scale * scale) - dy * dy)) / scale;
+        fill(8 - half, y + dy / scale, 2 * half, 1 / scale, 0x1f2416);
+      }
     }
 
     // The title, gone over twice to make it bold.

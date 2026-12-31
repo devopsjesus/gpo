@@ -39,24 +39,34 @@
   // saves the win, sounds the bugle and returns its length in seconds, and
   // `word` gives the save word after it.
   window.Story = ({ replay, leave, fanfare, word, say }) => {
-    let page = null, sheet = null, row = null, shown = null, reading = false;
+    let page = null, paper = null, sheet = null, row = null, shown = null, reading = false;
     let won = 0, cheering = 0, ended = false, clock = 0;
 
     function close() {
-      if (page) page.style.display = 'none';
+      if (page) {
+        page.style.display = 'none';
+        sheet.width = sheet.height = 0; // a sharp page is big to keep
+      }
       reading = false;
     }
 
-    // The page as big as the window allows, over the panel where it must, so the
-    // writing is not squeezed; but no smaller than can be read, or it scrolls.
-    // Sideways on a phone it is wide rather than tall. The end of the day is a
+    // The page lies in the game's window, clear of the panel and the squad's
+    // buttons, and is drawn at the screen's own pixels. Its writing shrinks to fit,
+    // but not past what can be read: then it scrolls. The end of the day is a
     // smaller page.
     function draw() {
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const panel = box('panel'), kinds = box('kinds');
+      const beside = panel.width < window.innerWidth; // the panel runs down the side
+      const left = beside ? panel.right : 0;
+      const under = window.innerHeight - Math.min(beside ? window.innerHeight : panel.top, kinds.height ? kinds.top : window.innerHeight);
+      page.style.padding = `0 0 ${under}px ${left}px`;
       const small = shown !== BRIEF && shown !== DRILL;
       const wide = window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches;
-      const [width, height] = small ? (wide ? [480, 280] : [300, 250]) : [wide ? 760 : 640, 560];
-      window.Notebook.page(sheet, Math.min(width, window.innerWidth - 36),
-        Math.max(216, Math.min(height, window.innerHeight - (wide ? 70 : 84))), 4, shown);
+      const [width, height] = small ? (wide ? [520, 300] : [340, 400]) : [wide ? 760 : 640, 560];
+      window.Notebook.page(sheet, Math.min(width, window.innerWidth - left - 36),
+        Math.max(120, Math.min(height, window.innerHeight - under - (wide ? 70 : 84))), 4, shown,
+        { scale: Math.min(3, window.devicePixelRatio || 1), least: 1.6 });
     }
     window.addEventListener('resize', () => reading && draw()); // a phone turned
 
@@ -68,9 +78,13 @@
         page.id = 'notebook';
         const card = document.createElement('div');
         card.className = 'card';
+        paper = document.createElement('div'); // scrolls, over the buttons
+        paper.className = 'paper';
         sheet = document.createElement('canvas');
         row = document.createElement('div');
-        card.append(sheet, row);
+        row.className = 'row';
+        paper.append(sheet);
+        card.append(paper, row);
         page.append(card);
         document.body.append(page);
       }
@@ -90,10 +104,10 @@
         return button;
       }));
       page.style.display = 'flex';
-      page.scrollTop = 0;
       reading = true;
       sheet.setAttribute('aria-label', [entry.title, ...entry.body].join(' ').replace(/[*~]/g, ''));
       draw();
+      paper.scrollTop = 0;
     }
 
     // The leader steps into the doorway, and our men throw up their arms, in
