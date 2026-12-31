@@ -76,14 +76,16 @@
     ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 17.6, 53], ['pail', 9.8, 54.7],
   ];
   // Low enough to see and shoot over: the bricks, the sprinkler and, being thin,
-  // all round the spade. Also the dog's bowl, the den's flap and its bags.
+  // all round the spade. Also the dog's bowl and the den's flap.
   const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler'], BOWL = [64, 18, 71, 24];
   // Those that hide whoever stands behind them: men may walk there, and are
   // shown where the thing covers them only if the player can know of them.
   const HIDERS = [['wateringCan', CAN.x, CAN.z], ['dandelion', 10, 33]];
   const hider = (kind, x, z) => HIDERS.some(([k, hx, hz]) => k === kind && hx === x && hz === z);
-  // The burlap bags before the den's doorway.
-  const BAGS = [[1.6, 12.2], [4.6, 12], [7.4, 11.2], [10, 9.6]].map(([x, z]) => [DEN.x - x, DEN.z + z]);
+  // The sandbags before the den's doorway, the game's own, as runs of [kind, x,
+  // z, wide, deep] by their tiles. Each run overlaps the next, so that nobody
+  // slips between them, and they stop short of the way in.
+  const BAGS = [['bag', 63, 24, 2, 1], ['bag', 64, 25, 4, 1], ['bag', 67, 26, 6, 1]];
 
   // The worn way from the sandbox to the den.
   const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [58, 32], [66, 29.5], [73.5, 27.5], [74, 20]];
@@ -125,7 +127,7 @@
     const [wide, deep] = SOLID[kind];
     return cells(x - wide / 2, z - deep / 2 - backing(kind, x, z), x + wide / 2, z + deep / 2, into);
   };
-  const around = () => [BOWL, ...BAGS.map(([x, z]) => [x - 1, z - 0.5, x + 1, z + 0.5])];
+  const around = () => [BOWL];
 
   // Every cell nobody walks in: the fence and beyond, and under the big things.
   function shut() {
@@ -159,6 +161,6 @@
 
   root.Mission1 = {
     W, H, FENCE, TOP, box, patio, pool, path, CAN, FORK, DEN, DOOR, TAN, AMBUSH, PATROL, formed, WEDGE, GUARDS,
-    GAP, BEHIND, AHEAD, RESTS, TINE, LONG, MUCK, ASKEW, LIE, LEAN, fork, byFork, byCan, SOLID, THINGS, HIDERS, ground, shut, seeOver, stuck,
+    GAP, BEHIND, AHEAD, RESTS, TINE, LONG, MUCK, ASKEW, LIE, LEAN, fork, byFork, byCan, SOLID, THINGS, BAGS, HIDERS, ground, shut, seeOver, stuck,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

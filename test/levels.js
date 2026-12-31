@@ -33,7 +33,7 @@
         ...CAMPAIGN,
         // Mission 1, Get my kite back!: the whole yard, at exact positions.
         id: 'kite', theme: 'yard', size: [M.W, M.H], at: [0, 0], exact: true, verdict: 'You got your kite back!',
-        paint: M.ground, shut: M.shut, seeOver: M.seeOver, sight: 12,
+        paint: M.ground, shut: M.shut, seeOver: M.seeOver, sight: 12, props: M.BAGS,
         // Drawn by yardart.js, under fog of war; the watering can rescue is ladder.js.
         scene: 'kite', fog: { sight: 11 }, ladder: true,
         // Those in the sandbox and at the can, and those lying in wait, stay put.
