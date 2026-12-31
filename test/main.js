@@ -139,6 +139,7 @@
     waited = shout = 0;
     builder.showTools(state.theme);
     $('log').replaceChildren(); // the last battle's radio
+    document.body.classList.remove('over'); // at once, for whatever is laid out now
     if (playing && !campaign) Missions.setup(state, mission.id);
     document.body.classList.toggle('campaign', !!campaign);
     $('brief').textContent = state.mission?.error || mission.brief;

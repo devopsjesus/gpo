@@ -210,11 +210,12 @@
     };
     // The biggest handwriting that fits: with room left to doodle, else without,
     // else with no blank line under the title. Past that the page grows longer.
-    let u = LEAST * s, from = 2;
+    let u = LEAST * s, from = 2, end = 0;
     search: for (const [line, room] of [[3, 34 * s], [3, 0], [2, 0]]) {
       for (let size = 3 * s; size >= LEAST * s - 1e-9; size -= 0.1 * s) {
-        if (measure(size, line) + room <= height && widthOf(TITLE, size * 1.15) < width - margin + size * 4) {
-          [u, from] = [size, line];
+        const reach = measure(size, line);
+        if (reach + room <= height && widthOf(TITLE, size * 1.15) < width - margin + size * 4) {
+          [u, from, end] = [size, line, reach];
           break search;
         }
       }
@@ -223,7 +224,7 @@
 
     // Writing can run a line past its measure, so it is drawn on more page than
     // is shown, then the page is cut to fit it.
-    let rows = height + lead * 4;
+    let rows = Math.round(Math.max(height, end || measure(u, from))) + lead * 4;
     const ctx = canvas.getContext('2d');
     img = ctx.createImageData(width, rows);
     for (let y = 0; y < rows; y++) for (let x = 0; x < width; x++) set(x, y, PAPER);
