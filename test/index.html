@@ -314,7 +314,7 @@
   /* The main menu and the screens off it lie over the whole window, with the
      battlefield behind them, which the view darkens, as it does behind the
      notebook. Quick Play keeps the panel. */
-  #front { position: fixed; inset: 0; z-index: 1; display: flex; overflow-y: auto; }
+  #front { position: fixed; inset: 0; z-index: 1; display: flex; overflow-y: auto; overscroll-behavior: contain; }
   #front > * { margin: auto; }
   body:not([data-mode="help"]) #front, body[data-screen="quick"] #front, body.reporting #front, body:not([data-screen="quick"]) #help { display: none; }
   body[data-mode="help"]:not([data-screen="quick"]) #game { left: 0; }
@@ -472,6 +472,7 @@
     .art canvas { position: absolute; top: 50%; left: 50%; margin: -80px 0 0 -150px; } /* or it makes the rows tall */
     .m { min-height: 42px; padding: 2px 8px; }
     #wordRow { flex-direction: column; }
+    #front > #load { margin-top: 8px; } /* clear of a phone's keyboard */
   }
   @media (orientation: portrait) and (max-height: 720px) {
     #menuScreen { gap: 10px; padding-bottom: 52px; }
@@ -735,10 +736,10 @@
 <script src="maps.js?v=35fb17af"></script>
 <script src="intro.js?v=1232c678"></script>
 <script src="lettering.js?v=12576c4f"></script>
-<script src="menu.js?v=fd4a15c0"></script>
+<script src="menu.js?v=b62400c5"></script>
 <script src="main.js?v=67b70baa"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=7e2a9fda"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST 6d84c51</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST e9842c2</button>
 </body>
 </html>

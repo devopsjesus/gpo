@@ -98,6 +98,13 @@
       try { localStorage.setItem(HOME_KEY, '1'); } catch (e) { /* ignore */ }
       $('homeOffer').hidden = true;
     };
+    // An iPhone lets a drag slide the whole page about, above all with the
+    // keyboard up, so a drag does nothing unless these screens can scroll.
+    const front = $('front');
+    front.addEventListener('touchmove', (e) => {
+      if (front.scrollHeight <= front.clientHeight) e.preventDefault();
+    }, { passive: false });
+    $('word').addEventListener('blur', () => window.scrollTo(0, 0)); // the keyboard can leave it shifted
     $('homeGo').onclick = () => {
       const how = steps();
       window.Stats?.home(how ? 'how' : 'add');
