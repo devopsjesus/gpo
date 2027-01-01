@@ -620,7 +620,7 @@
       // Drawn when it first comes into view, or in a spare moment before that.
       let made = null;
       return props.set(i, {
-        x: toX((i % W) + w / 2), y: toY(Math.floor(i / W) + d / 2),
+        x: toX((i % W) + w / 2), y: toY(Math.floor(i / W) + d / 2), hides: window.Kinds.SCENERY[layout[i]]?.hides,
         get image() { return made || (made = propSprite(i)); },
       });
     }
@@ -832,6 +832,7 @@
         if (!v) return;
         v.shot = 0;
         v.engaged = 2.5;
+        v.fired = true;
         thump(v);
       } else if (e.type === 'shot' || e.type === 'launch' || e.type === 'throw') {
         const ride = rides.get(e.id), rider = units.get(e.id);
@@ -1016,11 +1017,13 @@
       }
     }
 
-    function ring(x, y, radius, color, row) {
+    // With `through`, only a stipple of it is drawn, where that says so.
+    function ring(x, y, radius, color, row, through) {
       for (let a = 0; a < Math.PI * 2; a += 0.6 / radius) {
         const px = Math.round(x + Math.cos(a) * radius), py = Math.round(y + Math.sin(a) * radius * SIN);
+        const odd = (px + py) & 1;
         // Where a thing hides it, only a stipple of it shows.
-        if (row === undefined || !cover?.hides(px, py, row) || (px + py) & 1) dot(px, py, color);
+        if (through ? odd && through(px, py) : row === undefined || !cover?.hides(px, py, row) || odd) dot(px, py, color);
       }
     }
 
@@ -1047,19 +1050,32 @@
       }
     }
 
+    // Buildings, trees and vehicles, as last drawn: tall enough to lose a man
+    // behind. Each has the box round it.
+    let hiders = [];
+    const depthOf = (s) => s.depth ?? s.y;
+    // Those of them drawn over an item, standing further south.
+    function inFront(s) {
+      const [x0, y0, x1, y1] = bounds(s), z = depthOf(s);
+      return hiders.filter((h) => depthOf(h) > z && h.box[0] < x1 && h.box[2] > x0 && h.box[1] < y1 && h.box[3] > y0);
+    }
+    const behindAny = (front, x, y) => front.some((h) => covers(h, x, y));
+
     // Whether nearly all of a man's figure is behind something. Looked for again
-    // only when he moves or is drawn differently.
+    // only when he, or what is before him, moves or is drawn differently.
     function buried(v) {
-      if (!cover.near(v.x - 40, v.y - 60, v.x + 40, v.y + 20)) return false;
-      const s = { x: v.x, y: v.y, ...unitImage(v) }, was = v.buried;
-      if (was && was.cover === cover && was.x === s.x && was.y === s.y && was.sink === s.sink && was.layers.length === s.layers.length
-        && was.layers.every((layer, i) => layer.every((part, k) => part === s.layers[i][k]))) return was.is;
+      const near = !!cover?.near(v.x - 40, v.y - 60, v.x + 40, v.y + 20);
+      if (!near && !hiders.length) return false;
+      const s = { x: v.x, y: v.y, ...unitImage(v) }, front = inFront(s);
+      if (!near && !front.length) return false;
+      const key = [cover, s.sink, ...[s, ...front].flatMap((t) => [t.x, t.y, ...t.layers.flat()])], was = v.buried;
+      if (was && was.key.length === key.length && key.every((part, i) => part === was.key[i])) return was.is;
       let all = 0, behind = 0;
       solid(s, (x, y) => {
         all++;
-        if (cover.hides(x, y, v.y)) behind++;
+        if ((near && cover.hides(x, y, v.y)) || behindAny(front, x, y)) behind++;
       });
-      v.buried = { cover, x: s.x, y: s.y, sink: s.sink, layers: s.layers, is: behind > 0.85 * all };
+      v.buried = { key, is: behind > 0.85 * all };
       return v.buried.is;
     }
 
@@ -1071,17 +1087,23 @@
       else paint(at, color);
     };
 
-    // The edge of as much of a hidden man as a thing covers, two pixels wide.
+    // The edge of as much of a hidden man as `hidden` says is covered, two
+    // pixels wide.
     let figure = new Uint8Array(0); // his solid pixels, in the box round them
-    function outline(s, row, colour) {
+    function outline(s, hidden, colour) {
       const [x0, y0, x1, y1] = bounds(s);
       const wide = x1 - x0 + 2, size = wide * (y1 - y0 + 2); // a clear pixel all round
       if (figure.length < size) figure = new Uint8Array(size);
       else figure.fill(0, 0, size);
-      solid(s, (x, y) => { figure[(y - y0 + 1) * wide + x - x0 + 1] = 1; });
+      let any = false; // a man only beside a thing is not outlined
+      solid(s, (x, y) => {
+        figure[(y - y0 + 1) * wide + x - x0 + 1] = 1;
+        any = any || hidden(x, y);
+      });
+      if (!any) return;
       const trace = (x, y) => {
         const sx = x - cx, sy = y - cy;
-        if (sx < 0 || sy < 0 || sx >= canvas.width || sy >= canvas.height || !cover.hides(x, y, row)) return;
+        if (sx < 0 || sy < 0 || sx >= canvas.width || sy >= canvas.height || !hidden(x, y)) return;
         screen[sy * canvas.width + sx] = colour;
         toys[sy * canvas.width + sx] = 1;
       };
@@ -1258,8 +1280,16 @@
       const seen = (x, y) => x > cx - 140 && x < cx + canvas.width + 140 && y > cy - 80 && y < cy + canvas.height + 140;
       const scene = [];
       for (const p of props.values()) {
-        if (seen(p.x, p.y)) scene.push({ x: p.x, y: p.y, shadow: p.image.shadow, layers: [[p.image.body, 0, 0]] });
+        if (seen(p.x, p.y)) scene.push({ x: p.x, y: p.y, hides: p.hides, shadow: p.image.shadow, layers: [[p.image.body, 0, 0]] });
       }
+      // The vehicles' pictures are made first: they hide men, as buildings and
+      // trees do.
+      for (const r of rides.values()) {
+        r.image = seen(r.x, r.y) ? rideImage(r) : null;
+        if (r.image) r.image.hides = true;
+      }
+      hiders = [...scene, ...[...rides.values()].map((r) => r.image)].filter((s) => s?.hides);
+      for (const h of hiders) h.box = bounds(h);
       let leader = null;
       for (const v of units.values()) {
         v.muzzle = null;
@@ -1275,7 +1305,7 @@
           continue;
         }
         if (v.unit.aboard) continue; // he shows as part of what he rides in
-        v.concealed = !!cover && v.unit.team === 'tan' && !v.fired && !unseen(v.unit) && buried(v);
+        v.concealed = v.unit.team === 'tan' && !v.fired && !unseen(v.unit) && buried(v);
         if (v.concealed || !seen(v.x, v.y) || unseen(v.unit)) continue; // nothing of him shows
         const image = unitImage(v);
         const wading = wetAt(v.unit.x, v.unit.z);
@@ -1304,10 +1334,7 @@
         if (v.unit.kind === 'leader') leader = v;
       }
 
-      for (const r of rides.values()) {
-        r.image = seen(r.x, r.y) ? rideImage(r) : null;
-        if (r.image) scene.push(r.image);
-      }
+      for (const r of rides.values()) if (r.image) scene.push(r.image);
 
       // Loose logs waiting to be collected, and gear that men have lost.
       const lift = Math.round((LIFT - 0.1) * PPT * COS);
@@ -1378,7 +1405,10 @@
         const v = units.get(id);
         return v ? (v.unit.alive && !v.unit.aboard && !v.concealed ? v : null) : rides.get(id);
       };
-      const circle = (v, radius, color) => ring(v.x, v.y, radius, color, v.image ? rowOf(v.image) : v.y);
+      const circle = (v, radius, color) => {
+        ring(v.x, v.y, radius, color, v.image ? rowOf(v.image) : v.y);
+        if (v.image) (v.image.rings || (v.image.rings = [])).push([radius, color]);
+      };
       // The leader's yellow ring goes with him into a vehicle.
       for (const r of rides.values()) {
         if (r.vehicle.crew.some((id) => units.get(id)?.unit.kind === 'leader')) leader = r;
@@ -1431,8 +1461,30 @@
       }
 
       scene.sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
-      toys.fill(0);
+      // One of ours, or a tan man who has fired, shows through what is before
+      // him, outlined, once the last of it is drawn.
+      const shows = (s) => {
+        const man = s.view?.unit;
+        return !!man && man.order !== 'held' && (man.team === 'green' || s.view.fired);
+      };
+      const outlined = (s, hidden) => outline(s, hidden, ink(s.view.unit.team === 'green' ? 0x8fdc4a : 0xf0d4a0));
+      const due = new Map(); // place in the scene: whom to show once it is drawn
+      scene.forEach((s, i) => { if (s.hides) s.place = i; });
       for (const s of scene) {
+        if (!hiders.length || !s.view?.unit.alive) continue;
+        s.front = inFront(s);
+        if (!s.front.length || !shows(s)) continue;
+        const last = Math.max(...s.front.map((h) => h.place));
+        due.set(last, [...(due.get(last) || []), s]);
+      }
+      const through = (s) => {
+        const hidden = (x, y) => behindAny(s.front, x, y);
+        toy = 0;
+        outlined(s, hidden);
+        for (const [radius, color] of s.rings || []) ring(s.x, s.y, radius, color, undefined, hidden);
+      };
+      toys.fill(0);
+      for (const [i, s] of scene.entries()) {
         if (s.draw) {
           s.draw();
           continue;
@@ -1442,7 +1494,6 @@
         const sink = s.sink || 0, surface = s.sink ? (s.y + 1 - cy) * canvas.width : Infinity;
         let paint = s.sink ? (at, color) => { if (at < surface) drawPixel(at, color); } : drawPixel;
         const row = rowOf(s), cut = !!cover && row < Infinity && cover.near(...bounds(s));
-        const man = s.view?.unit;
         if (cut) paint = covered(paint, row);
         masked = false;
         const flash = () => {
@@ -1459,11 +1510,9 @@
         });
         if (!behind) flash();
         if (s.sink) ripple(s.x, s.y, true);
-        // What a thing hides of one of ours, or of a tan man who has fired, is
-        // outlined.
-        if (cut && masked && man && man.order !== 'held' && (man.team === 'green' || s.view.fired)) {
-          outline(s, row, ink(man.team === 'green' ? 0x8fdc4a : 0xf0d4a0));
-        }
+        // What a thing painted into the ground hides of him is outlined.
+        if (cut && masked && shows(s)) outlined(s, (x, y) => cover.hides(x, y, row));
+        for (const man of due.get(i) || []) through(man);
       }
       toy = 0;
 
@@ -1527,7 +1576,8 @@
         // A tan man a thing hides is found only by what of him shows, until he
         // has fired and is outlined.
         const whole = team === 'green' || v.fired;
-        const on = covers(v.image, x, y) && (whole || !cover?.hides(x, y, v.image.depth ?? v.y));
+        const hiddenAt = () => cover?.hides(x, y, v.image.depth ?? v.y) || (v.image.front && behindAny(v.image.front, x, y));
+        const on = covers(v.image, x, y) && (whole || !hiddenAt());
         const near = !v.concealed && Math.abs(x - v.x) <= 13 && y >= v.y - 36 && y <= v.y + 11;
         if ((on || near) && (!best || on > bestOn || (on === bestOn && v.y > best.y))) [best, bestOn] = [v, on];
       }

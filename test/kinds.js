@@ -5,23 +5,24 @@
   // `sight`: men cannot see or shoot past it. `size`: the tiles it covers, if
   // more than one. `house`: knocked down a wall at a time. `crush`: a tank drives
   // over it. `joins`: it changes shape beside its own kind. `painted`: a scene
-  // shows it, so it has no picture of its own. `ink`: its colour on the minimap,
-  // where one without is drawn as a building.
+  // shows it, so it has no picture of its own. `hides`: tall enough to lose a man
+  // behind, so he shows through it as an outline. `ink`: its colour on the
+  // minimap, where one without is drawn as a building.
   const SCENERY = {
     part: { sight: true }, // the rest of something covering several tiles
-    tree: { sight: true, ink: 0x141e10 },
+    tree: { sight: true, hides: true, ink: 0x141e10 },
     rock: { sight: true, ink: 0x5c5a50 },
     bag: { crush: true, joins: true, ink: 0x6c6244 },
     // A sandbag painted into a mission's own scene, which is not drawn again.
     burlap: { painted: true, crush: true, ink: 0x6c6244 },
     log: { sight: true, crush: true, joins: true, ink: 0x8a4a24 },
-    cabin: { sight: true, size: [3, 2], house: true },
-    hut: { sight: true, size: [2, 2], house: true },
-    barracks: { sight: true, size: [2, 4], house: true },
+    cabin: { sight: true, hides: true, size: [3, 2], house: true },
+    hut: { sight: true, hides: true, size: [2, 2], house: true },
+    barracks: { sight: true, hides: true, size: [2, 4], house: true },
     // A "_side" building is turned a quarter, to show its long wall.
-    cabin_side: { sight: true, size: [2, 3], house: true },
-    hut_side: { sight: true, size: [2, 2], house: true },
-    barracks_side: { sight: true, size: [4, 2], house: true },
+    cabin_side: { sight: true, hides: true, size: [2, 3], house: true },
+    hut_side: { sight: true, hides: true, size: [2, 2], house: true },
+    barracks_side: { sight: true, hides: true, size: [4, 2], house: true },
     // The backyard's things. Bricks and marbles are low enough to shoot over.
     flower: { sight: true, crush: true, ink: 0x5c6444 },
     brick: { crush: true, joins: true, ink: 0x743020 },
@@ -32,7 +33,7 @@
     pot: { sight: true, size: [2, 2] },
     ball: { sight: true, size: [2, 2] },
     can: { sight: true, size: [3, 2] },
-    doghouse: { sight: true, size: [3, 3], house: true },
+    doghouse: { sight: true, hides: true, size: [3, 3], house: true },
   };
 
   // `range`, `min`, `delay`, `damage` and `speed` are in tiles and seconds. A
