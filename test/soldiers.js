@@ -408,10 +408,14 @@
 
     // A man at `scale` times his size in the game, for pictures off the battlefield,
     // with where the ends of his weapon fall on it. `base` or `man` false leaves
-    // one out; `spin` turns him about his middle, whose place is then `centre`.
-    function portrait(kind, name, dir, scale, { base = true, man = true, spin = null } = {}) {
+    // one out; `spin` turns him about his middle, whose place is then `centre`;
+    // `legs` walks him on a walking pose's legs, as when carrying overhead.
+    function portrait(kind, name, dir, scale, { base = true, man = true, spin = null, legs = null } = {}) {
       const group = new THREE.Group();
-      if (man) group.add(figure(whole(kind, name), facing(dir)));
+      if (man && legs) {
+        group.add(figure(slice(kind, name, HIP_CUT, Infinity), facing(dir)),
+          figure(slice('rifle', legs, -Infinity, HIP_CUT + 0.03), facing(dir)));
+      } else if (man) group.add(figure(whole(kind, name), facing(dir)));
       if (base) group.add(plate(half, material));
       group.scale.setScalar(scale);
       let image;

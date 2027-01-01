@@ -900,8 +900,9 @@
   const TURNS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4);
 
   // Draws the easter egg's pictures ahead, for tools/bake.py, all in the logo's
-  // own colours: the patches of it without its "!", with the tan man and without;
-  // the "!" turned each way; him tumbling off his base, and crawling.
+  // own colours: the patches of it with only the tan man's base, with its "!"
+  // and without; the "!" turned each way; and him flying off his base,
+  // crawling, getting up, carrying the "!" and walking home.
   function tumble(pictures, id, layout) {
     const canvas = document.createElement('canvas');
     const shot = (egg) => {
@@ -909,8 +910,7 @@
       return { ...made, data: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data };
     };
     const full = shot({}), whole = shot({ raw: true }), wide = canvas.width;
-    const bare = shot({ bang: false, raw: true }), empty = shot({ bang: false, tan: 'base', raw: true });
-    const alone = shot({ tan: 'base', raw: true });
+    const empty = shot({ bang: false, tan: 'base', raw: true }), alone = shot({ tan: 'base', raw: true });
     const seen = new Set();
     for (let i = 0; i < full.data.length / 4; i++) if (full.data[4 * i + 3]) seen.add(rgbOf(full.data, i));
     const palette = [-1, ...seen], nearest = matcher(palette);
@@ -935,47 +935,39 @@
 
     const key = TIMES[id] ? id : DEFAULT, time = TIMES[key], side = LAYOUTS.wide.suns[key][0];
     const [tx, ty] = full.tan;
-    const tan = (pose, kind, options) => pictures.portrait('tan', kind, pose, 6, BIG, lit_from(side, tx, time.key), options);
+    const tan = (kind, pose, dir, options) => {
+      const image = pictures.portrait('tan', kind, pose, dir, BIG, lit_from(side, tx, time.key), { base: false, ...options });
+      return { ...image, pixels: dress('tan', image.pixels, tx, time, side) };
+    };
+    const man = (kind, pose, dir, options) => sprite(tan(kind, pose, dir, options).pixels, nearest);
     const spins = TURNS.map((spin) => {
-      const image = tan('kneel', 'rifle', { base: false, spin });
+      const image = tan('rifle', 'kneel', 6, { spin });
       const [cx, cy] = image.centre.map(Math.round);
-      return { centre: [cx, cy], pixels: dress('tan', image.pixels, tx, time, side).map(([x, y, c]) => [x - cx, y - cy, c]) };
+      return { centre: [cx, cy], pixels: image.pixels.map(([x, y, c]) => [x - cx, y - cy, c]) };
     });
-    const crawl = dress('tan', tan('prone', 'rifle_prone', { base: false }).pixels, tx, time, side);
+    // Facing right (2) and left (6): walking with the "!" overhead, and walking.
+    const each = (make) => ({ 2: WALKS.map((walk) => make(walk, 2)), 6: WALKS.map((walk) => make(walk, 6)) });
     return {
       palette, muzzle: full.muzzle, rear: full.rear, tan: full.tan,
       middle: [tx + spins[0].centre[0], ty + spins[0].centre[1]],
-      bare: patch(bare), empty: patch(empty),
+      empty: patch(empty), alone: patch(alone),
       home, mark: TURNS.map((angle) => sprite(turned(mark, angle), nearest)),
-      spins: spins.map(({ pixels }) => sprite(pixels, nearest)), crawl: sprite(crawl, nearest),
+      spins: spins.map(({ pixels }) => sprite(pixels, nearest)),
+      crawl: man('rifle_prone', 'prone', 6), kneel: man('rifle_kneel', 'kneel', 6),
+      hoist: { 2: man('rifle', 'hoist', 2), 6: man('rifle', 'hoist', 6) },
+      carry: each((walk, dir) => man('rifle', 'hoist', dir, { legs: walk })),
+      walk: each((walk, dir) => man('rifle', walk, dir)),
     };
   }
+  const WALKS = ['walk0', 'walk2', 'walk4', 'walk6'];
 
-  // The easter egg's frames, at 12 a second: the "!" takes off, flies round the
-  // title and comes down on the tan man, who is blown off his base and out of the
-  // picture with it. He crawls back with it, stands, and tosses it into place.
+  // The easter egg's frames, at 12 a second. A rocket knocks the tan man off his
+  // base and out of the picture, and the "!" off the title, which bounces down
+  // in front of the base. He crawls back to it, gets up with it, puts it back
+  // and returns to his base.
   const RATE = 12;
-  const FLY = 4, HIT = 24, GONE = 37, CRAWL = 44, STAND = 68, TOSS = 74, BACK = 84, END = 88;
-  const HEARD = { 0: 'shot', [FLY]: 'whistle', [HIT]: 'boom', [GONE - 1]: 'fall', [CRAWL]: 'knock', [STAND]: 'knock', [BACK]: 'knock' };
-
-  // A smooth way through points, as a place at each share `k` of its length.
-  function way(points) {
-    const samples = [points[0]];
-    for (let i = 0; i + 1 < points.length; i++) {
-      const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
-      for (let t = 0.05; t <= 1; t += 0.05) {
-        samples.push([0, 1].map((n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t
-          + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t)));
-      }
-    }
-    const far = [0];
-    for (let i = 1; i < samples.length; i++) far.push(far[i - 1] + Math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]));
-    return (k) => {
-      const at = Math.max(0, Math.min(1, k)) * far[far.length - 1], i = Math.max(1, far.findIndex((f) => f >= at));
-      const share = (at - far[i - 1]) / (far[i] - far[i - 1] || 1);
-      return [0, 1].map((n) => Math.round(samples[i - 1][n] + (samples[i][n] - samples[i - 1][n]) * share));
-    };
-  }
+  const HIT = 6, GONE = 19, CRAWL = 50, GRAB = 74, RISE = 78, CARRY = 80;
+  const HEARD = { 0: 'shot', [HIT]: 'boom', [GONE - 1]: 'fall', [GRAB]: 'knock' };
 
   // `art` is assets/egg.js, `burst` the game's explosion and `hear(kind)` makes
   // the sounds; `done` is called at the end.
@@ -985,16 +977,36 @@
     const picture = ctx.createImageData(wide, tall), shaken = ctx.createImageData(wide, tall), data = picture.data;
     const nearest = matcher(egg.palette);
     const unpack = (s) => ({ ...s, p: Uint8Array.from(atob(s.p), (c) => c.charCodeAt(0)) });
-    const bare = unpack(egg.bare), empty = unpack(egg.empty), crawl = unpack(egg.crawl);
-    const mark = egg.mark.map(unpack), spins = egg.spins.map(unpack);
+    const both = (set) => ({ 2: set[2].map(unpack), 6: set[6].map(unpack) });
+    const empty = unpack(egg.empty), alone = unpack(egg.alone), crawl = unpack(egg.crawl), kneel = unpack(egg.kneel);
+    const mark = egg.mark.map(unpack), spins = egg.spins.map(unpack), carry = both(egg.carry), walk = both(egg.walk);
+    const hoist = { 2: unpack(egg.hoist[2]), 6: unpack(egg.hoist[6]) };
     const [mx, my] = egg.muzzle, [rx, ry] = egg.rear, [tx, ty] = egg.tan, [hx, hy] = egg.home, [cx, cy] = egg.middle;
-    const path = way([egg.home, [hx - 28, 20], [wide * 0.5, 14], [24, tall * 0.24], [wide * 0.14, tall * 0.62],
-      [wide * 0.42, tall * 0.74], [wide * 0.66, tall * 0.52], [tx - 8, ty - 34]]);
-    const lying = [tx - 74, ty - 10]; // where the "!" rests before it goes back
     // Well out past the right edge, and just past it, where he crawls back from.
     const off = wide + 64, near = wide + 30;
     let n = 0;
     const blast = burst(() => hash(n++, 47));
+
+    // The "!" bounces off the lawn, once off the left edge, and comes to rest in
+    // front of the base: [when it lands, where, how high it went on the way].
+    const floor = ty - 8, lying = [tx - 70, floor];
+    const bounces = [[HIT, egg.home, 0], [HIT + 9, [wide * 0.42, floor], 46], [HIT + 18, [16, floor - 16], 54],
+      [HIT + 26, [wide * 0.24, floor], 40], [HIT + 33, [wide * 0.46, floor], 24], [HIT + 39, lying, 12]];
+    const REST = bounces[bounces.length - 1][0];
+    for (const [when] of bounces.slice(1)) HEARD[when] = HEARD[when] || 'knock';
+
+    // Back to the "!", a little behind it, then to under its place, where he
+    // puts it back, and home: facing the way he goes.
+    const start = lying[0] + 62, toward = (a, b) => (b > a ? 2 : 6);
+    const going = toward(start, hx), coming = toward(hx, tx);
+    const PUT = CARRY + Math.max(8, Math.ceil(Math.abs(hx - start) / 4)), PLACED = PUT + 8;
+    const BACK = PLACED + Math.max(6, Math.ceil(Math.abs(tx - hx) / 4));
+    // He turns to face the green man, then kneels.
+    const HOME = BACK + 3, END = HOME + 4;
+    HEARD[PLACED] = HEARD[HOME] = 'knock';
+    // Where the "!" lies across his raised hands, standing at x, held in from
+    // the edge of the picture.
+    const held = (x, dir) => [Math.min(x, wide - 1 - mark[6].x - mark[6].w), ty + hoist[dir].y - 2];
 
     const set = (x, y, k) => {
       if (x < 0 || x >= wide || y < 0 || y >= tall) return;
@@ -1032,52 +1044,54 @@
           Math.max(1, r), v < 0.2 ? 0xffffff : v < 0.45 ? 0xfff27a : v < 0.65 ? 0xffb414 : v < 0.85 ? 0xf2601a : 0xc0260c);
       }
     };
+    // Where the "!" has bounced to, and how it is turned.
+    const bounce = (frame) => {
+      const i = bounces.findIndex(([when]) => when > frame), [t0, a] = bounces[i - 1], [t1, b, high] = bounces[i];
+      const k = (frame - t0 + 1) / (t1 - t0);
+      const x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k - Math.sin(Math.min(1, k) * Math.PI) * high;
+      return [x, y, frame >= t1 - 1 && i === bounces.length - 1 ? 6 : (b[0] < a[0] ? 8 - (frame % 8) : frame) % 8];
+    };
+
     const show = (frame) => {
       data.set(base.data);
-      const patch = frame < HIT ? bare : frame < STAND ? empty : frame < BACK ? bare : null;
+      const patch = frame < HIT ? null : frame < PLACED ? empty : frame < HOME ? alone : null;
       if (patch) stamped(patch, 0, 0);
+      const step = Math.floor(frame / 2) % WALKS.length;
 
-      // The launch: a great blast from the bazooka's mouth and out behind it.
-      if (frame < FLY) {
-        for (const [k, [dx, dy, r]] of [[-14, -6, 9], [-22, 4, 11], [-30, -4, 8], [-10, 8, 7]].entries()) {
+      // The bazooka fires, and its rocket flies flat with a straight smoke trail.
+      if (frame < 3) {
+        for (const [k, [dx, dy, r]] of [[-14, -6, 8], [-22, 4, 10], [-28, -4, 7]].entries()) {
           cloud(rx + dx * (1 + frame / 3), ry + dy - frame * 2, r + frame - (k & 1), 0xd8d0c8, frame > 1, k);
         }
-        fire(mx, my, 0, 44 - frame * 9, 11 - frame * 2, frame);
-        for (const angle of [-0.6, 0.6]) fire(mx, my, angle, 26 - frame * 6, 6 - frame, frame + 3);
-        // The "!" shudders on its own fire as it lights.
-        const jolt = frame % 2 ? 1 : -1;
-        fire(hx + jolt, hy + 30, Math.PI / 2, 10 + frame * 7, 5 + frame, frame + 9);
-        stamped(mark[0], hx + jolt, hy - frame);
-      } else if (frame < HIT) {
-        const share = (f) => ((f - FLY + 1) / (HIT - FLY)) ** 1.25;
-        const [x, y] = path(share(frame)), [px, py] = path(share(frame) - 0.03);
-        for (let f = frame - 1; f >= Math.max(FLY, frame - 9); f--) {
-          const [sx, sy] = path(share(f)), age = frame - f;
-          cloud(sx + (hash(f, 1) - 0.5) * 6, sy + (hash(f, 2) - 0.5) * 6, 3 + Math.min(5, age), age > 4 ? 0x9b9276 : 0xd8d0c8, age > 3, f);
-        }
-        const heading = Math.atan2(y - py, x - px);
-        fire(x - Math.cos(heading) * 22, y - Math.sin(heading) * 22, heading + Math.PI, 30, 7, frame);
-        const turn = Math.round((Math.atan2(x - px, py - y) * 4) / Math.PI);
-        stamped(mark[(turn + 8) % 8], x, y);
+        fire(mx, my, 0, 34 - frame * 8, 9 - frame * 2, frame);
+      }
+      if (frame > 0 && frame < HIT) {
+        const along = (k) => mx + (tx - 20 - mx) * k, x = Math.round(along(frame / HIT));
+        for (let t = 1; t < frame; t++) cloud(along(t / HIT) - 10, my, 2 + Math.min(3, frame - t - 1), 0xd8d0c8, frame - t > 2, t);
+        fire(x - 8, my, Math.PI, 16, 4, frame);
+        for (let k = -8; k <= 6; k++) puff(x + k, my, k > 3 ? 1 : 2, k > 3 ? 0x8ba44c : 0x2c3818);
       }
 
       // The blast: a flash, ragged flame, clods and a great heap of smoke.
-      const since = frame - HIT, [bx, by] = [tx - 6, ty - 34];
-      const smoke = () => {
+      const since = frame - HIT, [bx, by] = [tx - 10, my];
+      if (since >= 2 && since < 16) {
         for (const [k, [dx, dy, r]] of [[-24, -8, 12], [-6, -22, 15], [16, -14, 13], [2, 4, 11], [-30, 10, 8], [28, 6, 9]].entries()) {
           const grow = Math.min(since, 8) / 8;
           cloud(bx + dx * (0.6 + grow), by + dy * (0.6 + grow) - since * 1.5, Math.round(r * (0.6 + grow * 0.5)) - (since > 11 ? 3 : 0),
             k & 1 ? 0x4a4036 : 0x655c50, since > 7, k + 20);
         }
-      };
-      if (since >= 2 && since < 16) smoke();
+      }
 
-      // The tan man, blown off his base and out over the border, the "!" with him.
+      // The "!" is knocked off the title and bounces away to the left.
+      if (frame >= HIT && frame < REST) {
+        const [x, y, turn] = bounce(frame);
+        stamped(mark[turn], x, y);
+      } else if (frame >= REST && frame < GRAB) stamped(mark[6], ...lying);
+
+      // The tan man, blown off his base and out over the border.
       if (frame >= HIT && frame < GONE) {
         const k = (frame - HIT + 1) / (GONE - HIT);
-        const x = cx + k * (off - cx), y = cy - Math.sin(k * Math.PI * 0.8) * 75 + k * 16;
-        stamped(mark[(frame * 3) % 8], x + 30, y - 26);
-        stamped(spins[frame % 8], x, y);
+        stamped(spins[frame % 8], cx + k * (off - cx), cy - Math.sin(k * Math.PI * 0.8) * 75 + k * 16);
       }
 
       if (since >= 0 && since < 3) {
@@ -1096,21 +1110,31 @@
         }
       }
 
-      // Back he crawls, pushing the "!" along in front of him.
-      if (frame >= CRAWL && frame < STAND) {
-        const k = (frame - CRAWL + 1) / (STAND - CRAWL), x = near - k * (near - tx), y = ty - (frame & 1);
-        stamped(mark[6], x - 74, lying[1] + (frame & 1));
-        stamped(crawl, x, y);
+      // Back he crawls to the "!", and gets up with it.
+      if (frame >= CRAWL && frame < GRAB) {
+        const k = (frame - CRAWL + 1) / (GRAB - CRAWL), x = near + k * (start - near);
+        stamped(crawl, x, ty - (frame & 2) / 2);
         if (frame & 1) puff(x + 40, ty + 2, 3, 0x9b9276, true);
-      }
-      if (frame >= STAND && frame < TOSS) stamped(mark[6], ...lying);
-      if (frame >= TOSS && frame < BACK) {
-        const k = (frame - TOSS + 1) / (BACK - TOSS);
-        const x = lying[0] + (hx - lying[0]) * k, y = lying[1] + (hy - lying[1]) * k - Math.sin(k * Math.PI) * 30;
-        stamped(mark[k < 1 ? (6 + Math.floor(k * 10)) % 8 : 0], x, y);
-      }
-      if (frame >= BACK) {
-        const reach = 9 - (frame - BACK) * 2;
+      } else if (frame >= GRAB && frame < RISE) {
+        const k = (frame - GRAB + 1) / (RISE - GRAB);
+        stamped(kneel, start, ty);
+        stamped(mark[6], lying[0] + (start - 20 - lying[0]) * k, lying[1] - 30 * k);
+      } else if (frame >= RISE && frame < PUT) {
+        const k = Math.max(0, (frame - CARRY + 1) / (PUT - CARRY)), x = start + k * (hx - start);
+        stamped(k && k < 1 ? carry[going][step] : hoist[going], x, ty);
+        stamped(mark[6], ...held(x, going));
+      } else if (frame >= PUT && frame < PLACED) {
+        // Up and into place, coming upright as it goes.
+        const k = (frame - PUT + 1) / (PLACED - PUT), from = held(hx, going);
+        stamped(hoist[going], hx, ty);
+        stamped(mark[[6, 7, 0, 0][Math.min(3, Math.floor(k * 4))]], from[0] + (hx - from[0]) * k,
+          from[1] + (hy - from[1]) * k - Math.sin(k * Math.PI) * 12);
+      } else if (frame >= PLACED && frame < BACK) {
+        const k = (frame - PLACED + 1) / (BACK - PLACED);
+        stamped(walk[coming][step], hx + k * (tx - hx), ty);
+      } else if (frame >= BACK && frame < HOME) stamped(walk[6][0], tx, ty);
+      if (frame >= PLACED && frame < PLACED + 5) {
+        const reach = 9 - (frame - PLACED) * 2;
         for (let k = -reach; k <= reach; k++) {
           dot(hx + 6 + k, hy - 24, 0xffffff);
           dot(hx + 6, hy - 24 + k, 0xffffff);

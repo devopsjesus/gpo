@@ -1225,8 +1225,8 @@
   // The wait for a battle's ground shows it again, perhaps with the phone turned.
   window.Logo.upright.addEventListener('change', () => window.Logo.splash($('loadingLogo')));
 
-  // An easter egg: eight taps of the menu's logo within half a minute sets off
-  // its "!", which blows the tan man off his base; he crawls back and restores it.
+  // An easter egg: eight taps of the menu's logo within half a minute fire the
+  // green man's bazooka at the tan man (Logo.play).
   let logoTaps = [], eggRunning = false;
   for (const logo of [$('menuLogo'), $('menuLogoTall')]) {
     logo.addEventListener('click', () => {
