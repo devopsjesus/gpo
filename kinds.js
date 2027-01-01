@@ -4,13 +4,16 @@
 (function (root) {
   // `sight`: men cannot see or shoot past it. `size`: the tiles it covers, if
   // more than one. `house`: knocked down a wall at a time. `crush`: a tank drives
-  // over it. `joins`: it changes shape beside its own kind. `ink`: its colour on
-  // the minimap, where one without is drawn as a building.
+  // over it. `joins`: it changes shape beside its own kind. `painted`: a scene
+  // shows it, so it has no picture of its own. `ink`: its colour on the minimap,
+  // where one without is drawn as a building.
   const SCENERY = {
     part: { sight: true }, // the rest of something covering several tiles
     tree: { sight: true, ink: 0x141e10 },
     rock: { sight: true, ink: 0x5c5a50 },
     bag: { crush: true, joins: true, ink: 0x6c6244 },
+    // A sandbag painted into a mission's own scene, which is not drawn again.
+    burlap: { painted: true, crush: true, ink: 0x6c6244 },
     log: { sight: true, crush: true, joins: true, ink: 0x8a4a24 },
     cabin: { sight: true, size: [3, 2], house: true },
     hut: { sight: true, size: [2, 2], house: true },

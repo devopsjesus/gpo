@@ -23,24 +23,35 @@
       }
     }
     start[w] = ys.length;
-    return { x0, y0, w, h, start, ys: Uint16Array.from(ys), lens: Uint8Array.from(lens), rows: Uint8Array.from(rows) };
+    // Signed: the tallest things show above the map's top edge.
+    return { x0, y0, w, h, start, ys: Int16Array.from(ys), lens: Uint8Array.from(lens), rows: Uint8Array.from(rows) };
   }
 
+  const STRIP = 6; // strips of 64 pixels, so that few masks are tried for one
+
   function create(depths) {
-    const masks = depths.map(mask);
+    const masks = depths.map(mask), strips = [];
+    for (const m of masks) {
+      for (let s = m.x0 >> STRIP; s <= (m.x0 + m.w - 1) >> STRIP; s++) (strips[s] || (strips[s] = [])).push(m);
+    }
     // Whether the pixel (x, y) of the field, of something standing on the ground
     // at pixel row `row`, is behind a thing. What is below that row lies on the
     // ground further south.
     function hides(x, y, row) {
+      const strip = strips[x >> STRIP];
+      if (!strip) return false;
       const at = Math.max(row, y) + SLACK;
-      for (const m of masks) {
+      for (const m of strip) {
         const c = x - m.x0;
         if (c < 0 || c >= m.w || y < m.y0 || y >= m.y0 + m.h) continue;
-        for (let k = m.start[c]; k < m.start[c + 1] && m.ys[k] <= y; k++) {
-          if (y >= m.ys[k] + m.lens[k]) continue;
-          if (m.rows[k] * QUARTER > at) return true;
-          break;
+        // The column's runs do not overlap: only the last to start by y can hold it.
+        let k = m.start[c];
+        for (let end = m.start[c + 1]; k < end;) {
+          const mid = (k + end) >> 1;
+          if (m.ys[mid] <= y) k = mid + 1;
+          else end = mid;
         }
+        if (k-- > m.start[c] && y < m.ys[k] + m.lens[k] && m.rows[k] * QUARTER > at) return true;
       }
       return false;
     }

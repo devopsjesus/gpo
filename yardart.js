@@ -47,8 +47,8 @@
   }
 
   // All that stands or lies about, as one mesh drawn into the ground: these are
-  // far too big for the game's scenery pictures. The parts of those that hide
-  // men are kept in `hiding`.
+  // far too big for the game's scenery pictures. Those that hide men are kept
+  // in `hiding`, each on its own.
   function furniture(hiding) {
     const parts = [], houses = [];
     const rnd = window.Sim.seeded(12);
@@ -59,6 +59,7 @@
         house.position.set(x, 0, z);
         house.scale.setScalar(BIGGER);
         houses.push(house);
+        if (M.HIDERS.includes(kind)) hiding.push(house.clone());
         continue;
       }
       const made = kind === 'den' ? window.KiteModels.kiteDen(rnd)
@@ -66,7 +67,7 @@
           : kind === 'brickZ' ? placed(things.brick(rnd), [0, 0, 0], [0, Math.PI / 2, 0])
             : things[kind](rnd, sign);
       const there = placed(kind === 'den' || kind === 'dogHouse' ? mirrored(made) : made, [x, 0, z]);
-      if (M.HIDERS.some(([k, hx, hz]) => k === kind && hx === x && hz === z)) hiding.push(there.filter((p) => !p.soft));
+      if (M.HIDERS.includes(kind)) hiding.push(new THREE.Mesh(window.Models.kit.merge(there.filter((p) => !p.soft))));
       parts.push(...there);
     }
     parts.push(...things.frame(M.box), ...things.rim(M.pool), ...things.slabs(M.patio), ...things.hose(HOSE));
@@ -219,7 +220,7 @@
     return [shadow, picture(split[0], order), picture(split[1], ground)];
   }
 
-  // The parts of the things that hide men, as `lying` built them.
+  // The things that hide men, as `lying` built them.
   const hiding = [];
   window.Scenes = {
     // What view.js needs to draw mission 1: what the ground painter is told, what
@@ -231,8 +232,8 @@
       paint: sand,
       lying: () => new THREE.Group().add(furniture(hiding), fence(W, M.FENCE), window.KiteModels.stringLine(STRING)),
       boxes: () => [[0, 0, W, H]],
-      // A mesh for each thing that hides men, once `lying` has built them.
-      occluders: () => hiding.splice(0).map((parts) => new THREE.Mesh(window.Models.kit.merge(parts))),
+      // Each thing that hides men, once `lying` has built them.
+      occluders: () => hiding.splice(0),
       covers: (state, baker) => forkPictures(state, baker),
       // The ground a man is over when he is drawn elsewhere: stuck in the can,
       // shown at the height of its muck.

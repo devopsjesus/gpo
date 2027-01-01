@@ -44,17 +44,26 @@
       renderer.renderLists.dispose();
     };
 
-    function shoot(scene, w, h, ax, ay, target, scale = SS) {
+    function lens(w, h, ax, ay, target) {
       const camera = new THREE.OrthographicCamera(-ax / PPT, (w - ax) / PPT, ay / PPT, -(h - ay) / PPT, 0.1, 200);
       camera.position.set(target.x, target.y + SIN * 60, target.z + COS * 60);
       camera.lookAt(target);
-      renderer.setSize(w * scale, h * scale, false);
-      renderer.render(scene, camera);
+      return camera;
+    }
+
+    // What has just been rendered, shrunk to w by h.
+    function read(w, h) {
       shrunk.width = w;
       shrunk.height = h;
       shrink.imageSmoothingQuality = 'high';
       shrink.drawImage(renderer.domElement, 0, 0, w, h);
       return shrink.getImageData(0, 0, w, h).data;
+    }
+
+    function shoot(scene, w, h, ax, ay, target) {
+      renderer.setSize(w * SS, h * SS, false);
+      renderer.render(scene, lens(w, h, ax, ay, target));
+      return read(w, h);
     }
 
     // Figures get a harder, lower light than the ground so their shapes read.
@@ -99,21 +108,57 @@
         + ' gl_Position = projectionMatrix * viewMatrix * at; }',
       fragmentShader: 'varying float south; void main() { gl_FragColor = vec4((floor(south * 4.0 + 0.5) + 1.0) / 255.0, 0.0, 0.0, 1.0); }',
     });
-    // The depth of one of the things that hide men, over the box it shows in, in
-    // the field's pixels.
-    function depth(object) {
-      object.updateMatrixWorld(true);
-      const { min, max } = new THREE.Box3().setFromObject(object);
-      const x0 = Math.floor(min.x * PPT) - 1, w = Math.ceil(max.x * PPT) + 1 - x0;
-      const y0 = Math.floor((min.z * SIN - max.y * COS) * PPT) - 1, h = Math.ceil((max.z * SIN - min.y * COS) * PPT) + 1 - y0;
-      const scene = new THREE.Scene(), whole = areaOf();
-      scene.add(object);
+    // The depth of each of the things that hide men, over the box it shows in, in
+    // the field's pixels. They are drawn side by side on squares and read back a
+    // square at a time, which is far quicker than one by one.
+    const SHEET = 1024;
+    function depths(objects) {
+      const boxes = objects.map((object) => {
+        object.updateMatrixWorld(true);
+        const { min, max } = new THREE.Box3().setFromObject(object);
+        const x0 = Math.floor(min.x * PPT) - 1, w = Math.ceil(max.x * PPT) + 1 - x0;
+        const y0 = Math.floor((min.z * SIN - max.y * COS) * PPT) - 1, h = Math.ceil((max.z * SIN - min.y * COS) * PPT) + 1 - y0;
+        return { object, x0, y0, w, h };
+      });
+      const wide = Math.max(SHEET, ...boxes.map((box) => box.w)), high = Math.max(SHEET, ...boxes.map((box) => box.h));
+      // Set out in rows, the tallest first.
+      const sheets = [];
+      let left = 0, top = 0, tall = 0;
+      for (const box of [...boxes].sort((a, b) => b.h - a.h)) {
+        if (left + box.w > wide) { left = 0; top += tall; tall = 0; }
+        if (!sheets.length || top + box.h > high) { sheets.push([]); left = top = tall = 0; }
+        sheets[sheets.length - 1].push(Object.assign(box, { left, top }));
+        left += box.w;
+        tall = Math.max(tall, box.h);
+      }
+      const whole = areaOf(), middle = new THREE.Vector3(W / 2, 0, H / 2);
+      const scene = new THREE.Scene();
       scene.overrideMaterial = southward;
-      const d = shoot(scene, w, h, whole.w / 2 - x0, whole.h / 2 - y0, new THREE.Vector3(W / 2, 0, H / 2), 1);
-      release(object);
-      const south = new Uint8Array(w * h);
-      for (let i = 0; i < w * h; i++) south[i] = d[i * 4 + 3] === 255 ? d[i * 4] : 0;
-      return { depth: south, x0, y0, w, h };
+      for (const sheet of sheets) {
+        renderer.setSize(wide, high, false);
+        renderer.clear();
+        renderer.setScissorTest(true);
+        for (const { object, x0, y0, w, h, left, top } of sheet) {
+          renderer.setViewport(left, high - top - h, w, h);
+          renderer.setScissor(left, high - top - h, w, h);
+          scene.add(object);
+          renderer.render(scene, lens(w, h, whole.w / 2 - x0, whole.h / 2 - y0, middle));
+          scene.remove(object);
+          release(object);
+        }
+        renderer.setScissorTest(false);
+        const d = read(wide, high);
+        for (const box of sheet) {
+          box.depth = new Uint8Array(box.w * box.h);
+          for (let y = 0; y < box.h; y++) {
+            for (let x = 0; x < box.w; x++) {
+              const i = ((box.top + y) * wide + box.left + x) * 4;
+              if (d[i + 3] === 255) box.depth[y * box.w + x] = d[i];
+            }
+          }
+        }
+      }
+      return boxes;
     }
 
     // Draws things that lie flat into the ground picture, with their shadows, a
@@ -170,7 +215,7 @@
       return picture;
     }
 
-    return { sprite, ground, lay, light, depth };
+    return { sprite, ground, lay, light, depths };
   }
 
   window.Baker = createBaker;

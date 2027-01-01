@@ -615,7 +615,7 @@
 
     function placeProp(i) {
       // The other cells of a building are covered by its one sprite.
-      if (layout[i] === 'part') return props.delete(i);
+      if (layout[i] === 'part' || window.Kinds.SCENERY[layout[i]]?.painted) return props.delete(i);
       const [w, d] = window.Sim.FOOTPRINT[layout[i]] || [1, 1];
       // Drawn when it first comes into view, or in a spare moment before that.
       let made = null;
@@ -670,7 +670,7 @@
         yield 0.85;
         baker.lay(picture, over, lying, scene.boxes());
         const things = scene.occluders?.() || [];
-        if (things.length) hiding = window.Occlusion.create(things.map((thing) => baker.depth(thing)));
+        if (things.length) hiding = window.Occlusion.create(baker.depths(things));
       } else if (dressing?.hose) baker.lay(picture, over, window.YardModels.lying(dressing), window.YardModels.lyingBoxes(dressing));
       groundSeed = map;
       area = over;
@@ -1047,37 +1047,49 @@
       }
     }
 
-    // Whether nearly all of a man's figure is behind something.
+    // Whether nearly all of a man's figure is behind something. Looked for again
+    // only when he moves or is drawn differently.
     function buried(v) {
       if (!cover.near(v.x - 40, v.y - 60, v.x + 40, v.y + 20)) return false;
-      const s = { x: v.x, y: v.y, ...unitImage(v) };
+      const s = { x: v.x, y: v.y, ...unitImage(v) }, was = v.buried;
+      if (was && was.cover === cover && was.x === s.x && was.y === s.y && was.sink === s.sink && was.layers.length === s.layers.length
+        && was.layers.every((layer, i) => layer.every((part, k) => part === s.layers[i][k]))) return was.is;
       let all = 0, behind = 0;
       solid(s, (x, y) => {
         all++;
         if (cover.hides(x, y, v.y)) behind++;
       });
-      return behind > 0.85 * all;
+      v.buried = { cover, x: s.x, y: s.y, sink: s.sink, layers: s.layers, is: behind > 0.85 * all };
+      return v.buried.is;
     }
 
-    // Paints for something on ground row `row`, leaving out what a thing covers.
+    // Paints for something on ground row `row`, leaving out what a thing covers,
+    // and noting in `masked` that some of it was.
+    let masked = false;
     const covered = (paint, row) => (at, color) => {
-      if (!cover.hides((at % canvas.width) + cx, Math.floor(at / canvas.width) + cy, row)) paint(at, color);
+      if (cover.hides((at % canvas.width) + cx, Math.floor(at / canvas.width) + cy, row)) masked = true;
+      else paint(at, color);
     };
 
     // The edge of as much of a hidden man as a thing covers, two pixels wide.
+    let figure = new Uint8Array(0); // his solid pixels, in the box round them
     function outline(s, row, colour) {
-      const width = area.x + area.w, figure = new Set();
-      solid(s, (x, y) => figure.add(y * width + x));
+      const [x0, y0, x1, y1] = bounds(s);
+      const wide = x1 - x0 + 2, size = wide * (y1 - y0 + 2); // a clear pixel all round
+      if (figure.length < size) figure = new Uint8Array(size);
+      else figure.fill(0, 0, size);
+      solid(s, (x, y) => { figure[(y - y0 + 1) * wide + x - x0 + 1] = 1; });
       const trace = (x, y) => {
         const sx = x - cx, sy = y - cy;
         if (sx < 0 || sy < 0 || sx >= canvas.width || sy >= canvas.height || !cover.hides(x, y, row)) return;
         screen[sy * canvas.width + sx] = colour;
         toys[sy * canvas.width + sx] = 1;
       };
-      for (const key of figure) {
-        const x = key % width, y = Math.floor(key / width);
+      for (let at = wide; at < size - wide; at++) {
+        if (!figure[at]) continue;
+        const x = x0 - 1 + (at % wide), y = y0 - 1 + Math.floor(at / wide);
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          if (figure.has(key + dy * width + dx)) continue;
+          if (figure[at + dy * wide + dx]) continue;
           trace(x, y);
           trace(x + dx, y + dy);
         }
@@ -1432,6 +1444,7 @@
         const row = rowOf(s), cut = !!cover && row < Infinity && cover.near(...bounds(s));
         const man = s.view?.unit;
         if (cut) paint = covered(paint, row);
+        masked = false;
         const flash = () => {
           const at = (mouth) => mouth.map(([x, y]) => [s.x + x, s.y + sink + y]);
           if (s.mouth) muzzleFlash(dot, at(s.mouth), s.dir, s.age);
@@ -1448,7 +1461,7 @@
         if (s.sink) ripple(s.x, s.y, true);
         // What a thing hides of one of ours, or of a tan man who has fired, is
         // outlined.
-        if (cut && man && man.order !== 'held' && (man.team === 'green' || s.view.fired)) {
+        if (cut && masked && man && man.order !== 'held' && (man.team === 'green' || s.view.fired)) {
           outline(s, row, ink(man.team === 'green' ? 0x8fdc4a : 0xf0d4a0));
         }
       }
