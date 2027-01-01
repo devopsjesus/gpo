@@ -407,12 +407,26 @@
     }
 
     // A man at `scale` times his size in the game, for pictures off the battlefield,
-    // with where the ends of his weapon fall on it.
-    function portrait(kind, name, dir, scale) {
-      const group = new THREE.Group().add(figure(whole(kind, name), facing(dir)), plate(half, material));
+    // with where the ends of his weapon fall on it. `base` or `man` false leaves
+    // one out; `spin` turns him about his middle, whose place is then `centre`;
+    // `legs` walks him on a walking pose's legs, as when carrying overhead.
+    function portrait(kind, name, dir, scale, { base = true, man = true, spin = null, legs = null } = {}) {
+      const group = new THREE.Group();
+      if (man && legs) {
+        group.add(figure(slice(kind, name, HIP_CUT, Infinity), facing(dir)),
+          figure(slice('rifle', legs, -Infinity, HIP_CUT + 0.03), facing(dir)));
+      } else if (man) group.add(figure(whole(kind, name), facing(dir)));
+      if (base) group.add(plate(half, material));
       group.scale.setScalar(scale);
-      const image = baker.sprite(group, 192, 176, 88, 128, 0);
-      for (const end of ['muzzle', 'rear']) {
+      let image;
+      if (spin === null) image = baker.sprite(group, 192, 176, 88, 128, 0);
+      else {
+        const middle = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3()).setZ(0);
+        group.rotation.z = spin;
+        group.position.copy(middle).sub(middle.clone().applyAxisAngle(new THREE.Vector3(0, 0, 1), spin));
+        image = { ...baker.sprite(group, 320, 320, 160, 220, 0), centre: project(middle) };
+      }
+      for (const end of man && spin === null ? ['muzzle', 'rear'] : []) {
         const found = dataOf(kind, name)[end];
         if (!found) continue;
         const at = new THREE.Vector3(...found).applyAxisAngle(new THREE.Vector3(0, 1, 0), facing(dir)).multiplyScalar(SIZE * scale);

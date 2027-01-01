@@ -48,6 +48,10 @@
   const SETTLE = 2; // seconds a follower stays where he last had a shot
   // Loose ranks of three behind the leader: how far back and to the side.
   const rank = (slot) => [2 + Math.floor(slot / 3) * 1.8, ((slot % 3) - 1) * 1.8];
+  // The patrol's wedge in Quick Play, each place [behind, to the side] of the
+  // leader. It is mostly ahead of him: his first four men, the riflemen, lead,
+  // and the heavy weapons come behind. Men beyond it fall in by ranks.
+  const WEDGE = [[-1.2, -0.8], [-1.2, 0.8], [-0.2, -1.6], [-0.2, 1.6], [0.9, -0.9], [0.9, 0.9], [2.2, 0]];
 
   // A small seeded generator, so a map can be rebuilt from its number.
   function seeded(seed) {
@@ -656,7 +660,7 @@
     const state = createState({ seed, mapVersion: 2, theme, props: [], units: [] }, rand);
     const { start, camp, picket, woodpile } = settingOf(theme).furnish(state, rand);
 
-    // Soldiers. The patrol forms up in two ranks behind its leader.
+    // Soldiers. The patrol forms up in its wedge about the leader.
     const units = [];
     const taken = (p) => units.some(([, , x, z]) => Math.hypot(x - p.x, z - p.z) < 1.4);
     const post = (team, kind, x, z, spread) => {
@@ -671,14 +675,11 @@
     post('green', 'leader', start.x, start.z, 3);
     // The patrol starts in the very ranks it marches in, facing east.
     const [, , lx, lz] = units[0];
-    ['rifle', 'rifle', 'rifle', 'rifle', 'rocket', 'grenade'].forEach((kind, n) => {
-      const [back, side] = rank(n);
-      units.push(['green', kind, lx - back, lz - side]);
+    ['rifle', 'rifle', 'rifle', 'rifle', 'rocket', 'grenade', 'mortar'].forEach((kind, n) => {
+      // A place may reach past the cleared ground.
+      const [back, side] = WEDGE[n], at = nearestWalkable(state, lx - back, lz - side, true);
+      units.push(['green', kind, at.x, at.z]);
     });
-    // The mortar man is a rank further back, which may reach past the cleared ground.
-    const [back, side] = rank(6);
-    const rear = nearestWalkable(state, lx - back, lz - side, true);
-    units.push(['green', 'mortar', rear.x, rear.z]);
     for (const kind of CAMP) post('tan', kind, camp.x - 2, camp.z, 6);
     const guard = picket();
     for (const kind of PICKET) post('tan', kind, guard.x, guard.z, 4);
@@ -1803,7 +1804,7 @@
   Object.assign(SETTINGS.field, { terrain: fieldTerrain, furnish: openField });
 
   root.Sim = {
-    W, H, GRASS, DIRT, WATER, BRIDGE, SAND, PATIO, FOOTPRINT, seeded, place, remove, idx, walkable, findPath, canSee, inCover, createState, serialize,
+    W, H, GRASS, DIRT, WATER, BRIDGE, SAND, PATIO, FOOTPRINT, WEDGE, seeded, place, remove, idx, walkable, findPath, canSee, inCover, createState, serialize,
     generate, addUnit, leaderOf, moveLeader, canHit, engage, command, shootAt, step,
     BRIDGE_COST, dropLog, shatter, bridgeSite, canBridge, layBridge, STATS, SETUP, DROP,
     findTarget, damage, fire, launch, release, lobs, alert, aidFoe, nearestWalkable, within, keepHeadDown, shotAt,

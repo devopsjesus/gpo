@@ -211,6 +211,8 @@
       #logo, #loadingLogo { width: 314.67px; } /* twice size on a 3x screen */
       @media (resolution: 2dppx) { #logo, #loadingLogo { width: 236px; } }
     }
+    /* The tall arrangement, three times on a 3x screen and twice on a 2x one. */
+    #loadingLogo[data-layout="tall"] { width: 374px; }
 
     /* Held upright: the panel stacks in rows, with the kinds of man at the very bottom. */
     @media (orientation: portrait) and (max-width: 599px) {
@@ -322,6 +324,7 @@
   [data-letters] { display: inline-flex; vertical-align: middle; }
   #menuScreen { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0; }
   #menuLogo { display: block; width: 472px; max-width: 100%; image-rendering: pixelated; }
+  #menuLogoTall { display: none; width: 374px; image-rendering: pixelated; }
   @media (max-width: 499px) { #menuLogo { width: 236px; } }
   #modes { display: grid; grid-template-columns: 272px 272px; gap: 14px 18px; }
   /* The big moulded buttons of the time: a hard bevel and a rivet in each corner. */
@@ -443,9 +446,11 @@
     .m { gap: 4px; padding: 2px 4px; font-size: 10px; }
     .m em { font-size: 9px; }
   }
-  /* Narrow or short windows fold the popup, so that it covers nothing. */
+  /* Narrow or short windows fold the popup, so that it covers nothing. Under the
+     tall logo a window is short up to 800. */
   @media (orientation: landscape) and (max-width: 760px), (min-height: 501px) and (max-width: 899px) and (orientation: landscape),
-    (min-height: 501px) and (max-height: 599px) and (orientation: landscape), (orientation: portrait) and (max-height: 720px) {
+    (min-height: 501px) and (max-height: 599px) and (orientation: landscape), (orientation: portrait) and (max-height: 720px),
+    (orientation: portrait) and (min-width: 374px) and (max-width: 599px) and (max-height: 799px) {
     #introPopup { width: auto; }
     #introPopup > :not(#replayIntro) { display: none; }
     #introPopup #replayIntro { padding: 4px 8px; }
@@ -455,6 +460,12 @@
     #menuScreen { padding-bottom: 118px; }
     #menuLogo { width: 314.67px; }
     @media (resolution: 2dppx) { #menuLogo { width: 236px; } }
+    /* Tall enough to spare the height, the tall arrangement, three times on a 3x
+       screen and twice on a 2x one. */
+    @media (min-width: 374px) and (min-height: 640px) {
+      #menuLogo { display: none; }
+      #menuLogoTall { display: block; }
+    }
     #modes { grid-template-columns: 290px; gap: 12px; }
     #campaignButton { order: 1; }
     #tutorialOption { order: 2; }
@@ -572,6 +583,7 @@
 <div id="front">
   <div id="menuScreen">
     <canvas id="menuLogo" width="472" height="148" role="img" aria-label="Go Play Outside!"></canvas>
+    <canvas id="menuLogoTall" width="374" height="224" role="img" aria-label="Go Play Outside!"></canvas>
     <div id="modes">
       <button id="campaignButton" class="plate"><span data-letters="CAMPAIGN" data-tall="26" data-short="22"></span></button>
       <button id="quickButton" class="plate"><span data-letters="QUICK PLAY" data-tall="26" data-short="22"></span></button>
@@ -688,16 +700,16 @@
   <div id="loadingBar" class="progress" role="progressbar" aria-label="Loading" hidden><div id="loadingDone"></div></div>
 </div>
 <!-- Ahead of everything else, so that the logo is up while the rest loads. -->
-<script src="logo.js?v=0365db0a"></script>
-<script src="assets/splash.js?v=aa48b5f4"></script>
+<script src="logo.js?v=d007a2dc"></script>
+<script src="assets/splash.js?v=23d21555"></script>
 
 <script src="stats.js?v=a2b5a48e"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
-<script src="kinds.js?v=f94e0565"></script>
-<script src="sim.js?v=acda17d1"></script>
+<script src="kinds.js?v=beec48bb"></script>
+<script src="sim.js?v=0881018c"></script>
 <script src="yard.js?v=460851b6"></script>
 <script src="vehicles.js?v=18adb4a1"></script>
-<script src="missions.js?v=12c76d66"></script>
+<script src="missions.js?v=fbda3bf6"></script>
 <!-- The campaign: its mission data and rules, and progress. -->
 <script src="mission1.js?v=7f10ed3d"></script>
 <script src="ladder.js?v=40eb21f3"></script>
@@ -719,12 +731,14 @@
 <!-- Arms up, for carrying and cheering. -->
 <script src="assets/hoist.js?v=8316c3ba"></script>
 <script src="occlusion.js?v=e032714c"></script>
-<script src="view.js?v=55da0a9c"></script>
+<script src="view.js?v=59fda3d8"></script>
 <!-- Loads the art drawn with the sun of the player's time of day, in its place. -->
-<script src="daylight.js?v=f0b4feb8" data-night-src="assets/art.js?v=a90ae16d" data-morning-src="assets/art-morning.js?v=29df7a3b" data-noon-src="assets/art-noon.js?v=4efefdb4" data-evening-src="assets/art-evening.js?v=92a92695"></script>
+<script src="daylight.js?v=f0b4feb8" data-night-src="assets/art.js?v=013bf9d1" data-morning-src="assets/art-morning.js?v=1425a145" data-noon-src="assets/art-noon.js?v=6aaeb9b1" data-evening-src="assets/art-evening.js?v=4bd471b3"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
 <script src="assets/fallen.js?v=ad362426" async></script>
-<script src="soldiers.js?v=6e0b5141"></script>
+<!-- The logo's easter egg, wanted only after eight taps. -->
+<script src="assets/egg.js?v=1649d2a0" async></script>
+<script src="soldiers.js?v=ecff9c61"></script>
 <script src="casualties.js?v=c71629fe"></script>
 <script src="sounds.js?v=bd52deb2"></script>
 <script src="assets/voices.js?v=fc77929e"></script>
@@ -736,7 +750,7 @@
 <script src="intro.js?v=f901d99f"></script>
 <script src="lettering.js?v=12576c4f"></script>
 <script src="menu.js?v=e722ae2f"></script>
-<script src="main.js?v=1306c245"></script>
+<script src="main.js?v=84bcb283"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 </body>
 </html>

@@ -193,9 +193,17 @@
   const captiveWords = (state, holder) => (state.units.find((u) => u.id === holder.captive).order === 'held'
     ? 'Find your man' : 'Bring him home');
 
+  // One rifleman fewer stands over a flag or a captive, as their tank or
+  // half-track guards it too: the one nearest the camp.
+  function spare(state, mission) {
+    const [guard] = tans(state).filter((u) => u.kind === 'rifle').sort((a, b) => dist(a, mission.camp) - dist(b, mission.camp));
+    if (guard) state.units.splice(state.units.indexOf(guard), 1);
+  }
+
   const KINDS = {
     flag: {
       setup(state, mission) {
+        spare(state, mission);
         mission.flag = { ...mission.camp };
         mission.flagAt = mission.camp;
         mission.carrier = null;
@@ -212,9 +220,7 @@
 
     rescue: {
       setup(state, mission) {
-        // One man fewer stands over the captive, as their tank or half-track does.
-        const [guard] = tans(state).filter((u) => u.kind === 'rifle').sort((a, b) => dist(a, mission.camp) - dist(b, mission.camp));
-        if (guard) state.units.splice(state.units.indexOf(guard), 1);
+        spare(state, mission);
         takeCaptive(state, mission, mission.camp);
       },
       step(state, mission) {
@@ -625,8 +631,11 @@
 
   // Sets a freshly made battle up for the mission with this id.
   function setup(state, id) {
+    // Every Quick Play patrol marches in a wedge, and no tan man falls back.
+    state.ranks = root.Sim.WEDGE;
+    for (const u of state.units) if (u.team === 'tan') u.spooked = Infinity;
     const kind = KINDS[id];
-    if (!kind) return;
+    if (!kind) return; // clearing the tabletop needs nothing else
     const leader = root.Sim.leaderOf(state);
     const home = clearing(state, leader.x + 1.5, leader.z);
     const mission = { id, kind: id, home, camp: campOf(state, home), clock: 0 };
