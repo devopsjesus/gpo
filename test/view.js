@@ -1626,11 +1626,14 @@
       baker.light();
       return made;
     };
-    // A man at `scale` times his size in the game. The logo's are kept.
+    // A man at `scale` times his size in the game. The logo's are kept, but not
+    // those tipped over, which are only for drawing ahead (logo.js, `tumble`).
     const portraits = new Map();
-    const portrait = (team, kind, pose, facing, scale, from) => {
+    const portrait = (team, kind, pose, facing, scale, from, lean = 0) => {
+      const draw = () => under(from, () => cutout(troops[team].portrait(kind, pose, facing, scale, lean)));
+      if (lean) return draw();
       const key = [team, kind, pose, facing, scale, from].join('/');
-      if (!portraits.has(key)) portraits.set(key, under(from, () => cutout(troops[team].portrait(kind, pose, facing, scale))));
+      if (!portraits.has(key)) portraits.set(key, draw());
       return portraits.get(key);
     };
     // A flat shape moulded in the green army men's plastic, lit and coloured as

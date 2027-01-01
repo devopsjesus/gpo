@@ -407,11 +407,15 @@
     }
 
     // A man at `scale` times his size in the game, for pictures off the battlefield,
-    // with where the ends of his weapon fall on it.
-    function portrait(kind, name, dir, scale) {
+    // with where the ends of his weapon fall on it. `lean` tips him toward the
+    // left of the picture, on the left edge of his base.
+    function portrait(kind, name, dir, scale, lean = 0) {
       const group = new THREE.Group().add(figure(whole(kind, name), facing(dir)), plate(half, material));
       group.scale.setScalar(scale);
-      const image = baker.sprite(group, 192, 176, 88, 128, 0);
+      group.rotation.z = lean;
+      const edge = (half / PPT) * scale; // the base's half width, out of pixels
+      group.position.set(-edge * (1 - Math.cos(lean)), edge * Math.sin(lean), 0);
+      const image = lean ? baker.sprite(group, 384, 256, 232, 192, 0) : baker.sprite(group, 192, 176, 88, 128, 0);
       for (const end of ['muzzle', 'rear']) {
         const found = dataOf(kind, name)[end];
         if (!found) continue;

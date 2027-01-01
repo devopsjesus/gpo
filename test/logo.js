@@ -579,20 +579,28 @@
     sunset: { name: 'Backyard evening', note: 'Moon, stars and fireflies, with the lamps on.' },
   };
   // The logo shows the time of day it is now: morning from 5, afternoon from
-  // noon and evening from 6.
+  // noon and evening from 6. `?time=` shows another, as for the battlefield
+  // (daylight.js), whose test copy steps through them.
   const hour = new Date().getHours();
-  const DEFAULT = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'sunset';
+  const ASKED = { morning: 'morning', noon: 'afternoon', evening: 'sunset', night: 'sunset' };
+  const DEFAULT = ASKED[/[?&]time=(\w+)/.exec(root.location?.search || '')?.[1]]
+    || (hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'sunset');
   // The men on the lawn, side on, aiming at each other:
   // [team, kind, pose, facing, x, feet y, mirrored], x below nought from the
   // right and y as in the wide arrangement. The bazooka man is drawn facing away
   // and mirrored, or his tube hides his face.
   // Both men keep the same clear space to the frame: the green one's smoke on the
   // left, the tan one's base on the right.
-  const CAST = [['green', 'rocket', 'kneel', 6, 55, 124, true], ['tan', 'rifle', 'kneel', 6, -31, 124]];
+  const CAST = [['green', 'rocket', 'kneel', 6, 66, 124, true], ['tan', 'rifle', 'kneel', 6, -38, 124]];
+  const BIG = 1.8; // times their size in the game
+  const EDGE = 0xfffbe0, LAMPLIT_EDGE = 0xffd890; // round each man, so he stands out
 
   // `pictures` draws the game's own soldiers and houses, as { portrait, building }.
-  // Without it the yard is empty of both. `layout` is 'wide' or 'tall'.
-  function draw(canvas, id, pictures, bangId, layout) {
+  // Without it the yard is empty of both. `layout` is 'wide' or 'tall'. For the
+  // easter egg, `egg` tips the tan man over by `lean`, or with null leaves him
+  // out, and keeps every colour. Gives where the bazooka's mouth and the tan
+  // man are.
+  function draw(canvas, id, pictures, bangId, layout, egg = {}) {
     lay = LAYOUTS[layout] || LAYOUTS.wide;
     ({ W, H } = lay);
     DY = H - LAYOUTS.wide.H;
@@ -652,10 +660,12 @@
       pixels = pixels.filter(([dx, dy]) => !beyond(dx) || kept.has(`${dx - Math.sign(dx)},${dy}`));
       return { x, y, pixels };
     });
-    const men = (pictures ? CAST : []).map(([team, kind, pose, facing, across, down, mirrored]) => {
+    const cast_ = egg.lean === null ? CAST.filter(([team]) => team !== 'tan') : CAST;
+    const men = (pictures ? cast_ : []).map(([team, kind, pose, facing, across, down, mirrored]) => {
       const x = across < 0 ? W + across : across, y = down + DY;
       // A mirrored man is lit from the other side, and ends up right.
-      const image = pictures.portrait(team, kind, pose, facing, 1.4, from(x, time.key, mirrored ? -1 : 1));
+      const image = pictures.portrait(team, kind, pose, facing, BIG, from(x, time.key, mirrored ? -1 : 1),
+        team === 'tan' ? egg.lean || 0 : 0);
       const turn = (points) => (mirrored && points ? points.map(([px, py, ...rest]) => [-1 - px, py, ...rest]) : points);
       return { team, kind, x, y, pixels: turn(image.pixels), muzzle: turn(image.muzzle), rear: turn(image.rear) };
     });
@@ -768,11 +778,15 @@
 
     const solid = title.slice(); // the lettering, the men and their flames: never washed over
     for (const { team, kind, x, y, pixels, muzzle, rear } of men) {
-      // A dark edge first, so he stands out from whatever is behind him.
-      for (const [dx, dy] of pixels) {
-        for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-          dot(x + dx + i, y + dy + j, INK);
-          solid[(y + dy + j) * W + x + dx + i] = 1;
+      // A dark line and outside it a thick pale one, so he stands out from
+      // whatever is behind him.
+      const own = silhouette({ pixels, x, y });
+      for (const [radius, colour] of [[3, time.night ? LAMPLIT_EDGE : EDGE], [1, INK]]) {
+        const ring = stamp(new Uint8Array(W * H), own, 0, 0, radius);
+        for (let i = 0; i < ring.length; i++) {
+          if (!ring[i]) continue;
+          framed(i % W, Math.floor(i / W), colour);
+          solid[i] = 1;
         }
       }
       // Their green plastic is brightened a little, or he is lost against the
@@ -811,8 +825,155 @@
         clear(x, y, 0xfcffd0);
       }
     }
-    indexed(data);
+    if (!egg.raw) indexed(data);
     ctx.putImageData(picture, 0, 0);
+    const bazooka = men.find((man) => man.muzzle?.length), mouth = bazooka?.muzzle[bazooka.muzzle.length >> 1];
+    return { muzzle: mouth && [bazooka.x + mouth[0], bazooka.y + mouth[1]], tan: [W - 38, CAST[1][5] + DY] };
+  }
+
+  // ---------- the easter egg ----------
+  // Tipped this far at each step of the tan man's fall, the last a bounce.
+  const LEANS = [0, 18, 40, 65, 90, 80].map((degrees) => (degrees * Math.PI) / 180);
+  const rgbOf = (data, i) => (data[4 * i] << 16) | (data[4 * i + 1] << 8) | data[4 * i + 2];
+  // The colour of a palette (but its first, which is clear) nearest to `color`.
+  function matcher(palette) {
+    const found = new Map();
+    return (color) => {
+      let best = found.get(color);
+      if (best !== undefined) return best;
+      let far = Infinity;
+      for (let k = 1; k < palette.length; k++) {
+        const c = palette[k], r = (c >> 16) - (color >> 16), g = ((c >> 8) & 255) - ((color >> 8) & 255), b = (c & 255) - (color & 255);
+        if (r * r + g * g + b * b < far) [best, far] = [k, r * r + g * g + b * b];
+      }
+      found.set(color, best);
+      return best;
+    };
+  }
+
+  // Draws the fall ahead, for tools/bake.py: the patch of picture the tan man
+  // stands on without him, and him at each tip of it as only what differs from
+  // that, all in the logo's own colours.
+  function tumble(pictures, id, layout) {
+    const canvas = document.createElement('canvas');
+    const shot = (lean) => {
+      const made = draw(canvas, id, pictures, undefined, layout, { lean, raw: lean !== undefined });
+      return { ...made, data: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data };
+    };
+    const full = shot(undefined), none = shot(null), poses = LEANS.map(shot);
+    const wide = canvas.width;
+    const palette = [-1];
+    const seen = new Set();
+    for (let i = 0; i < full.data.length / 4; i++) {
+      const color = rgbOf(full.data, i);
+      if (full.data[4 * i + 3] && !seen.has(color)) seen.add(color) && palette.push(color);
+    }
+    const nearest = matcher(palette);
+    const differs = (pose, i) => rgbOf(pose.data, i) !== rgbOf(none.data, i);
+    let [x0, y0, x1, y1] = [Infinity, Infinity, 0, 0];
+    for (const pose of poses) {
+      for (let i = 0; i < pose.data.length / 4; i++) {
+        if (!differs(pose, i)) continue;
+        const x = i % wide, y = Math.floor(i / wide);
+        [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x + 1), Math.max(y1, y + 1)];
+      }
+    }
+    const cut = (pose, keep) => {
+      let text = '';
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = y * wide + x;
+          text += String.fromCharCode(pose.data[4 * i + 3] && keep(i) ? nearest(rgbOf(pose.data, i)) : 0);
+        }
+      }
+      return btoa(text);
+    };
+    return {
+      palette, x: x0, y: y0, w: x1 - x0, h: y1 - y0, muzzle: full.muzzle, tan: full.tan,
+      patch: cut(none, () => true), poses: poses.map((pose) => cut(pose, (i) => differs(pose, i))),
+    };
+  }
+
+  // The tan man's tips, by frame at 12 a second, from the blast at frame 5.
+  const FALL = [0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 1, 0, 0, 0];
+  const HIT = 5, LANDS = 8, UPRIGHT_AGAIN = 27, RATE = 12;
+
+  // The green man fires, the blast throws the tan man on to his face, and after
+  // a moment he gets up again. `art` is assets/egg.js, `burst` the game's
+  // explosion and `hear(kind)` makes the sounds; `done` is called at the end.
+  function play(canvas, art, burst, hear, done) {
+    const layout = canvas.dataset.layout, egg = art[DEFAULT][layout], { W: wide, H: tall } = LAYOUTS[layout];
+    const ctx = canvas.getContext('2d'), base = ctx.getImageData(0, 0, wide, tall);
+    const nearest = matcher(egg.palette), bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const patch = bytes(egg.patch), poses = egg.poses.map(bytes);
+    const [mx, my] = egg.muzzle, [tx, ty] = [egg.tan[0] + 6, egg.tan[1] - 34];
+    let n = 0;
+    const blast = burst(() => hash(n++, 47));
+    const picture = ctx.createImageData(wide, tall), data = picture.data;
+    const dot = (x, y, color) => {
+      if (x < 3 || x >= wide - 3 || y < 3 || y >= tall - 3) return;
+      const c = egg.palette[nearest(color)];
+      data.set([c >> 16, (c >> 8) & 255, c & 255, 255], (y * wide + x) * 4);
+    };
+    const blit = (pixels) => {
+      for (let i = 0; i < pixels.length; i++) {
+        if (!pixels[i]) continue;
+        const c = egg.palette[pixels[i]], at = ((egg.y + Math.floor(i / egg.w)) * wide + egg.x + (i % egg.w)) * 4;
+        data.set([c >> 16, (c >> 8) & 255, c & 255, 255], at);
+      }
+    };
+    const puff = (x, y, r, color, thin) => {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r && !(thin && (x + dx + y + dy) & 1)) dot(x + dx, y + dy, color);
+      }
+    };
+    const along = (k) => [Math.round(mx + (tx - mx) * k), Math.round(my + (ty - my) * k)];
+    const show = (frame) => {
+      data.set(base.data);
+      blit(patch);
+      blit(poses[FALL[Math.min(frame, FALL.length - 1)]]);
+      if (frame < HIT) {
+        // The rocket, its smoke hanging behind it.
+        const k = (frame + 1) / (HIT + 1), [x, y] = along(k);
+        for (let t = 0.06; t < k; t += 0.07) puff(...along(t), 2 + (k - t > 0.3), 0xd8d0c8, k - t > 0.25);
+        flame(dot, x - 4, y, -1, 8, 3);
+        puff(x, y, 2, 0x283018);
+        puff(x + 3, y, 1, 0x70903a);
+        return;
+      }
+      const since = frame - HIT;
+      if (since === 0) {
+        for (const [way, dy] of [[1, 0], [-1, 0], [1, -6], [-1, -6], [1, 6], [-1, 6]]) flame(dot, tx, ty + dy, way, dy ? 12 : 20, 4);
+        puff(tx, ty, 7, 0xfff4ac);
+      } else if (since < 3) {
+        for (const [dx, dy, color] of blast) dot(tx + dx, ty + dy - (since - 1) * 5, color);
+      } else if (since < 12) {
+        const rise = since * 2;
+        for (const [dx, dy, r] of [[-9, -4, 6], [3, -10, 7], [11, 0, 5]]) puff(tx + dx, ty + dy - rise, r - (since > 8 ? 2 : 0), 0x8c8478, since > 5);
+      }
+    };
+    let shown = -1, from = null;
+    const step = (now) => {
+      from = from ?? now;
+      const frame = Math.floor(((now - from) * RATE) / 1000);
+      if (frame >= FALL.length) {
+        ctx.putImageData(base, 0, 0);
+        done();
+        return;
+      }
+      if (frame !== shown) {
+        // Every sound the frames passed over, should the phone be slow.
+        for (let k = shown + 1; k <= frame; k++) {
+          const kind = { 0: 'shot', [HIT]: 'boom', [LANDS]: 'fall', [UPRIGHT_AGAIN]: 'knock' }[k];
+          if (kind) hear(kind);
+        }
+        shown = frame;
+        show(frame);
+        ctx.putImageData(picture, 0, 0);
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   // A phone held upright, tall enough to spare the height, has the tall
@@ -837,5 +998,5 @@
     ctx.putImageData(picture, 0, 0);
   }
 
-  root.Logo = { draw, splash, upright: UPRIGHT, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG, glyphs: GLYPHS };
+  root.Logo = { draw, splash, tumble, play, upright: UPRIGHT, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG, glyphs: GLYPHS };
 })(window);
