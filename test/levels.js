@@ -53,23 +53,24 @@
     })(),
     {
       ...CAMPAIGN,
-      id: 'flower-bed', theme: 'yard', size: [48, 28], verdict: 'Their flag is yours!',
-      ground: [[':', 0, 13, 48, 2]],
-      props: [['brick', 16, 8, 1, 13], ['brick', 12, 7, 5, 1], ['brick', 12, 21, 5, 1], ['brick', 33, 10, 1, 9],
-        ['flower', 24, 5, 3, 1], ['flower', 24, 21, 3, 1]],
-      men: [['green', 'leader', 4, 14], ['green', 'rifle', 6, 12], ['green', 'rifle', 6, 16], ['green', 'rifle', 7, 10],
-        ['green', 'rifle', 7, 17], ['green', 'rifle', 5, 9], ['green', 'rifle', 5, 19],
-        ...column(4, 36, 10, 19).map(([kind, x, z], k) => ['tan', kind, x + (k % 2), z])],
-      goals: [[{ type: 'flag', at: [40, 14] }]],
+      // Mission 2, Mom's flower bed: take their flag from under the sunflower and
+      // carry it home while they come after it.
+      id: 'flower-bed', theme: 'yard', size: [root.Mission2.W, root.Mission2.H], at: [0, 0], exact: true,
+      verdict: 'Their flag is yours!', paint: root.Mission2.ground, shut: root.Mission2.shut, sight: 12,
+      props: root.Mission2.STONES, scene: 'bed', fog: { sight: 11 }, still: ['gate', 'ambush'],
+      home: [root.Mission2.START.x, root.Mission2.START.z],
+      men: [...root.Mission2.PATROL.map(([kind, x, z]) => ['green', kind, x, z]),
+        ...Object.entries(root.Mission2.TAN).flatMap(([group, spots]) => spots.map(([x, z]) => ['tan', 'rifle', x, z, group]))],
+      goals: [[{ type: 'flag', at: root.Mission2.FLAG, hands: true }]],
       triggers: [
-        { when: { time: 0.5 }, do: [{ teach: { text: 'Pick some of your men and only they go. Send them behind the bricks.', point: [15, 14] } }] },
-        { when: { near: [16, 14, 3] }, do: [{ teach: { text: 'Press Hold, and they stay there.', point: 'defend' } }] },
-        { when: { time: 8 }, do: [{ raid: column(3, 46, 3, 25) }, { radio: 'They are coming over the bed! Hold the bricks.' }] },
         {
-          when: { near: [29, 14, 8] },
-          do: [{ raid: [['rifle', 24, 1], ['rifle', 24, 26]] }, { radio: 'Ambush from the flower beds!' }],
+          name: 'taken', when: { carrying: true },
+          do: [{ raid: root.Mission2.CHASE.map(([x, z]) => ['rifle', x, z]) }, { radio: 'They saw you! Run for home!' }],
         },
-        { when: { time: 110 }, do: [{ raid: column(3, 46, 3, 25) }, { radio: 'More of them coming!' }], every: 20, times: 5 },
+        {
+          when: { after: ['taken', 10] },
+          do: [{ raid: root.Mission2.CUT_OFF.map(([x, z]) => ['rifle', x, z]) }, { radio: 'More of them, across the lawn!' }],
+        },
       ],
     },
     {
@@ -197,10 +198,12 @@
   // them by. A boss mission is two levels, its halves. Those marked `screens`
   // can be played from mission select.
   const MISSIONS = [['kite'], ['flower-bed'], ['block-wall', 'block-wall-home']]
-    .map((levels, i) => ({ number: i + 1, name: CHAPTERS[0].missions[i], levels, screens: i === 0 }));
+    .map((levels, i) => ({ number: i + 1, name: CHAPTERS[0].missions[i], levels, screens: i < 2 }));
   // The level to play for mission `number`, from its `half` (1 or 2), or null if
   // it is not built.
   const levelFor = (number, half = 1) => MISSIONS.find((m) => m.number === number)?.levels[half - 1] || null;
+  // The mission a level belongs to; level 0, and any other, is 0.
+  const numberOf = (id) => MISSIONS.find((m) => m.levels.includes(id))?.number || 0;
 
   // A battle ready to play.
   function state(id, random, options) {
@@ -222,5 +225,5 @@
     return made;
   }
 
-  root.Levels = { LIST: LEVELS, TUTORIAL, CHAPTERS, MISSIONS, AT, find, level, mission, levelFor, state };
+  root.Levels = { LIST: LEVELS, TUTORIAL, CHAPTERS, MISSIONS, AT, find, level, mission, levelFor, numberOf, state };
 })(typeof window !== 'undefined' ? window : globalThis);

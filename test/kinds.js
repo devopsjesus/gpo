@@ -13,6 +13,8 @@
     tree: { sight: true, hides: true, ink: 0x141e10 },
     rock: { sight: true, ink: 0x5c5a50 },
     bag: { crush: true, joins: true, ink: 0x6c6244 },
+    // Slate stones painted into a mission's own scene: cover to shoot over.
+    edging: { painted: true, ink: 0x464a52 },
     // A sandbag painted into a mission's own scene, which is not drawn again.
     burlap: { painted: true, crush: true, ink: 0x6c6244 },
     log: { sight: true, crush: true, joins: true, ink: 0x8a4a24 },

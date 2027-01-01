@@ -16,30 +16,48 @@
     aside: '*his* *fault!*',
     doodle: 'kite',
   };
+  // Day 1's end, as it turns to day 2.
   const DONE = {
     title: 'Day 1: I got it back!',
     body: ['*GOT* *MY* *KITE!!* Well, most of it.', 'His tan guys ran off into the flower bed.', 'Tomorrow we go after them. *ALL* of us!'],
     aside: '*ha* *ha!*',
   };
-  // Only day 1 can be played yet.
-  const NEXT = {
+  const BED = {
     title: 'Day 2: The flower bed',
-    body: ['Mom says stay *OUT* of her flower bed.', 'His tan guys are in there!', '*COMING*'],
-    soon: true,
+    body: ['Mom says stay *OUT* of her flower bed. His tan guys are in there!', 'Their *FLAG* is way at the back, under the sunflower.', 'Grab it and run it *HOME!*'],
     aside: '*shhh!*',
   };
-  // The end of day 1, with the word that brings progress back; `kept` is false
+  const BED_DONE = {
+    title: 'Day 2: Got their flag!',
+    body: ['*WE* *GOT* *IT!!* Mom didnt even see.', 'His tan guys ran behind my blocks.', 'Tomorrow. *ALL* of us!'],
+    aside: '*ha* *ha!*',
+  };
+  // Only days 1 and 2 can be played yet.
+  const NEXT = {
+    title: 'Day 3: The block wall',
+    body: ['They built a *WALL* out of my blocks.', '*COMING*'],
+    soon: true,
+    aside: '*just* *wait!*',
+  };
+  // Each campaign battle's pages, by its level, and what is said as it is won.
+  const DAYS = {
+    setup: { brief: DRILL },
+    kite: { brief: BRIEF, done: DONE, cheer: '"We got the kite back!"', voice: ['won'] },
+    'flower-bed': { brief: BED, done: BED_DONE, cheer: '"We got their flag!"' },
+  };
+  // The end of a day, with the word that brings progress back; `kept` is false
   // if this device could not save it.
-  const done = ({ word, kept }) => ({
-    ...DONE,
-    body: [...DONE.body, `My secret word is *${word}*. ${kept ? 'Write it down!' : 'This thing CANT save it. WRITE IT DOWN!'}`],
+  const done = (page, { word, kept }) => ({
+    ...page,
+    body: [...page.body, `My secret word is *${word}*. ${kept ? 'Write it down!' : 'This thing CANT save it. WRITE IT DOWN!'}`],
   });
   const AFTER = 3000, PAUSE = 700; // ms: cheering after the bugle, then quiet
 
-  // `replay` starts the day again, `leave` goes to the main menu, `fanfare`
-  // saves the win, sounds the bugle and returns its length in seconds, and
-  // `word` gives the save word after it.
-  window.Story = ({ replay, leave, fanfare, word, say }) => {
+  // `replay` starts the day again, `next` plays a level, `leave` goes to the
+  // main menu, `fanfare` saves the win, sounds the bugle (and with `voice` the
+  // radio's words) and returns its length in seconds, and `word` gives the save
+  // word after it.
+  window.Story = ({ replay, next, leave, fanfare, word, say }) => {
     let page = null, paper = null, sheet = null, row = null, shown = null, reading = false;
     let won = 0, cheering = 0, ended = false, clock = 0;
 
@@ -68,7 +86,7 @@
         width = Math.min(upright - 36, across);
         height = Math.round(width * 0.89); // as much as shows upright, inside a browser's bars
       } else {
-        const small = shown !== BRIEF && shown !== DRILL;
+        const small = shown !== BRIEF && shown !== DRILL && shown !== BED;
         width = Math.min(small ? 340 : 640, across);
         height = Math.max(120, Math.min(small ? 400 : 560, whole.height - under - 84));
       }
@@ -115,17 +133,17 @@
       paper.scrollTop = 0;
     }
 
-    // The leader steps into the doorway, and our men throw up their arms, in
-    // turns, facing us; nobody else moves. The cheer runs on past the bugle,
-    // then the arms come down.
+    // The leader steps into the doorway (in mission 1), and our men throw up
+    // their arms, in turns, facing us; nobody else moves. The cheer runs on past
+    // the bugle, then the arms come down.
     function cheer(state, dt) {
       clock += dt;
-      const door = window.Mission1.DOOR, waving = performance.now() - won < cheering;
+      const door = state.mission.id === 'kite' && window.Mission1.DOOR, waving = performance.now() - won < cheering;
       let k = 0;
       for (const u of state.units) {
         if (!u.alive) continue;
         Object.assign(u, { moving: false, path: [] });
-        if (u.kind === 'leader') {
+        if (door && u.kind === 'leader') {
           const dx = door.x - u.x, dz = door.z - 1.2 - u.z, far = Math.hypot(dx, dz);
           if (far > 0.1) {
             const step = Math.min(far, 3 * dt);
@@ -143,8 +161,8 @@
       get reading() {
         return reading;
       },
-      // The day's briefing, level 0's or mission 1's.
-      brief: (level) => open(level === 'setup' ? DRILL : BRIEF),
+      // The day's briefing.
+      brief: (level) => open(DAYS[level].brief),
       // A new battle: nothing won, and nothing left open.
       reset() {
         won = 0;
@@ -155,16 +173,18 @@
       // cheering, and then the end of the day.
       frame(state, dt) {
         if (state.over !== 'win') return;
+        const id = state.mission.id, day = DAYS[id];
         if (!won) {
           won = performance.now();
-          cheering = fanfare() * 1000 + AFTER;
-          say('"We got the kite back!"');
+          cheering = fanfare(day.voice) * 1000 + AFTER;
+          say(day.cheer);
         }
         cheer(state, dt);
         if (!ended && performance.now() - won > cheering + PAUSE) {
           ended = true;
-          open(done(word()), [['Play again', replay],
-            ['Next mission', () => open(NEXT, [['Play Day 1 again', replay], ['Main menu', leave]])]]);
+          const after = id === 'kite' ? () => next('flower-bed')
+            : () => open(NEXT, [['Play Day 2 again', replay], ['Main menu', leave]]);
+          open(done(day.done, word()), [['Play again', replay], ['Next mission', after]]);
         }
       },
     };

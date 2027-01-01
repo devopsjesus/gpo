@@ -48,5 +48,22 @@
   const step = (a, b, v) => smooth(Math.min(1, Math.max(0, (v - a) / (b - a))));
   const variantRnd = (variant) => seeded(Math.imul(variant + 1, 0x9e3779b1) >>> 0);
 
-  window.ArtKit = { shape, slab, soft, ball, rod, lump, placed, hash, noise, fbm, mix, step, variantRnd };
+  // The scenery's own paint, speckled, so that big smooth things painted into a
+  // mission's ground sit with the gritty lawn.
+  function gritty() {
+    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGrit;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrit = (modelMatrix * vec4(position, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGrit;\n'
+          + 'float grit(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n'
+          + 'diffuseColor.rgb *= 0.74 + 0.34 * grit(floor(vGrit * 11.0)) + 0.18 * grit(floor(vGrit * 2.3));');
+    };
+    return material;
+  }
+
+  window.ArtKit = { shape, slab, soft, ball, rod, lump, placed, hash, noise, fbm, mix, step, variantRnd, gritty };
 })();

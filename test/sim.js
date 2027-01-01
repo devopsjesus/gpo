@@ -1453,7 +1453,7 @@
   // The enemy the leader is standing to fight, if any.
   function leaderFoe(state) {
     const leader = leaderOf(state);
-    if (!leader || !leader.alive) return null;
+    if (!leader || !leader.alive || leader.bearing) return null;
     const ride = leader.aboard && root.Vehicles.rideOf(state, leader);
     if (ride ? ride.path.length : leader.path.length && !ducking(leader)) return null;
     // From a jeep it is still his own rifle that does the shooting.
@@ -1534,7 +1534,9 @@
     const chosen = unit.focus && (state.units.find((u) => u.id === unit.focus) || state.vehicles.find((v) => v.id === unit.focus));
     if (unit.focus && !(chosen && chosen.alive)) unit.focus = null; // gone, or knocked over
     const needsSpotter = unit.team === 'tan' && unit.kind === 'mortar';
-    const target = chosen && canHit(state, unit, chosen) ? chosen
+    // With a flag held up in both hands, he can shoot nobody.
+    if (unit.bearing) unit.focus = null;
+    const target = unit.bearing ? null : chosen && canHit(state, unit, chosen) ? chosen
       : findTarget(state, unit, range, lobs(unit), min, needsSpotter && ((other) => spotted(state, other)));
     // An enemy too close for a mortar: nothing is gained by walking any nearer.
     const crowded = min > 0 && !!findTarget(state, unit, min, true);
@@ -1547,7 +1549,7 @@
       // While the leader stands and fights, or after a friend is hit, a man with
       // nobody to shoot closes up on that enemy until he has, and afterwards takes
       // his rank again.
-      const foe = marching && (aidFoe(state, unit) || leaderFoe(state));
+      const foe = marching && !unit.bearing && (aidFoe(state, unit) || leaderFoe(state));
       // A man who can hit the enemy he was set on stops to do it, and stays a
       // moment if nudged out of sight, or he would shuffle in and out of it.
       if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (foe && passing(state, unit, slot, foe)) {

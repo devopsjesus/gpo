@@ -151,7 +151,7 @@
 
     function fillSelect(note) {
       const reached = progress().reached;
-      $('selectNote').textContent = note || 'Only mission 1 can be played yet. The rest are coming soon.';
+      $('selectNote').textContent = note || 'Missions 1 and 2 can be played. The rest are coming soon.';
       $('chapters').replaceChildren(...Levels.CHAPTERS.map((chapter, c) => {
         const first = c * 3 + 1, shut = reached < first;
         const built = Levels.MISSIONS.some((m) => m.screens && m.number >= first && m.number < first + 3);
