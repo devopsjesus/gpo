@@ -19,7 +19,7 @@
     sandbox: [[24.8, 47], [24.8, 52]],
     harass: [[7.5, 20.5]], // shooting at the men in the can
     ambush: [[15.5, 10.5], [10.25, 32.75]],
-    ball: [[40.5, 39.4], [41.5, 45.6], [48, 46], [44, 43.5]],
+    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46], [44, 43.5]],
     den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5]],
   };
   // Three run out of the dog house once one of ours comes this near its door.
@@ -55,8 +55,7 @@
   })();
 
   // ---------- what stands in the way ----------
-  // How wide, deep and high each thing is: its cells are shut, and those behind
-  // that it hides.
+  // How wide, deep and high each thing is: its cells are shut.
   const SOLID = {
     dogHouse: [20, 8, 12], wateringCan: [9, 6, 7.5], ball: [7, 5, 7], pot: [6, 5, 4.5], brickX: [6, 3, 2], brickZ: [3, 6, 2],
     block: [2, 2, 2], sprinkler: [4, 3, 2], spade: [6, 2, 5], castle: [5.5, 4, 2.5], pail: [5, 3.2, 2.4],
@@ -76,12 +75,12 @@
     ['spade', 10.5, 45.5], ['trowel', 52, 58.2], ['castle', 17.6, 53], ['pail', 9.8, 54.7],
   ];
   // Low enough to see and shoot over: the bricks, the sprinkler and, being thin,
-  // all round the spade. Also the dog's bowl and the den's flap.
+  // all round the spade. Also the dog's bowl.
   const LOW = ['spade', 'brickX', 'brickZ', 'sprinkler'], BOWL = [64, 18, 71, 24];
-  // Those that hide whoever stands behind them: men may walk there, and are
+  // The kinds that hide whoever stands behind them: men may walk there, and are
   // shown where the thing covers them only if the player can know of them.
-  const HIDERS = [['wateringCan', CAN.x, CAN.z], ['dandelion', 10, 33]];
-  const hider = (kind, x, z) => HIDERS.some(([k, hx, hz]) => k === kind && hx === x && hz === z);
+  const HIDERS = ['wateringCan', 'dogHouse', 'den', 'ball', 'pot', 'block', 'cabin', 'hut', 'cabin_side', 'castle', 'pail',
+    'spade', 'dandelion'];
   // The sandbags before the den's doorway, the game's own, as runs of [kind, x,
   // z, wide, deep] by their tiles. Each run overlaps the next, so that nobody
   // slips between them, and they stop short of the way in.
@@ -107,49 +106,32 @@
     }
     return into;
   };
-  // The dog house's cells that the kite's flap hides, as it shows on the screen:
-  // nobody walks there to be drawn over it.
-  function underFlap() {
-    const COT = Math.cos(0.9) / Math.sin(0.9), into = new Set();
-    const corners = [[-11, 13.4, 6], [0, 20.7, 5.6], [-7.5, 0.4, 13]].map(([x, y, z]) => [DEN.x - x, DEN.z + z - y * COT]);
-    const side = (p, a, b) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    for (let z = TOP; z < DEN.z + 13; z++) {
-      for (let x = DEN.x - 1; x < DEN.x + 12; x++) {
-        const s = corners.map((a, k) => side([x + 0.5, z + 0.5], a, corners[(k + 1) % 3]));
-        if (s.every((v) => v >= 0) || s.every((v) => v <= 0)) into.add(z * W + x);
-      }
-    }
-    return into;
-  }
   // How high each thing's shut ground runs behind it: not at all where it hides.
-  const backing = (kind, x, z) => (hider(kind, x, z) ? 0 : SOLID[kind][2] * 0.6);
+  const backing = (kind) => (HIDERS.includes(kind) ? 0 : SOLID[kind][2] * 0.6);
   const footprint = ([kind, x, z], into) => {
     const [wide, deep] = SOLID[kind];
-    return cells(x - wide / 2, z - deep / 2 - backing(kind, x, z), x + wide / 2, z + deep / 2, into);
+    return cells(x - wide / 2, z - deep / 2 - backing(kind), x + wide / 2, z + deep / 2, into);
   };
-  const around = () => [BOWL];
 
   // Every cell nobody walks in: the fence and beyond, and under the big things.
   function shut() {
-    const into = underFlap();
+    const into = cells(...BOWL, new Set());
     for (let i = 0; i < TOP * W; i++) into.add(i);
     for (const thing of THINGS) if (SOLID[thing[0]]) footprint(thing, into);
-    for (const [x0, z0, x1, z1] of around()) cells(x0, z0, x1, z1, into);
     return [...into];
   }
 
   // Of those, the ones men see and shoot across: shut only so that nobody walks
-  // behind a big thing and is drawn over it, or because they are low.
+  // behind a thing and is drawn over it, or because they are low.
   function seeOver() {
-    const stands = new Set(), hides = underFlap();
-    for (const [x0, z0, x1, z1] of around()) cells(x0, z0, x1, z1, hides);
+    const stands = new Set(), across = cells(...BOWL, new Set());
     for (const [kind, x, z] of THINGS) {
       if (!SOLID[kind]) continue;
       const [wide, deep] = SOLID[kind];
-      cells(x - wide / 2, z - deep / 2 - backing(kind, x, z), x + wide / 2, z - deep / 2, hides);
-      cells(x - wide / 2, z - deep / 2, x + wide / 2, z + deep / 2, LOW.includes(kind) ? hides : stands);
+      cells(x - wide / 2, z - deep / 2 - backing(kind), x + wide / 2, z - deep / 2, across);
+      cells(x - wide / 2, z - deep / 2, x + wide / 2, z + deep / 2, LOW.includes(kind) ? across : stands);
     }
-    return [...hides].filter((i) => !stands.has(i));
+    return [...across].filter((i) => !stands.has(i));
   }
 
   // Three of ours up to their boots in the muck inside the can, placed on the
