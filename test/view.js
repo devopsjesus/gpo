@@ -615,7 +615,7 @@
 
     function placeProp(i) {
       // The other cells of a building are covered by its one sprite.
-      if (layout[i] === 'part') return props.delete(i);
+      if (layout[i] === 'part' || window.Kinds.SCENERY[layout[i]]?.painted) return props.delete(i);
       const [w, d] = window.Sim.FOOTPRINT[layout[i]] || [1, 1];
       // Drawn when it first comes into view, or in a spare moment before that.
       let made = null;

@@ -236,6 +236,15 @@
       parts.push(...rod([-2.6, 13.8, 9.8], [-3.3 + rnd() * 0.8, 12.4 + rnd() * 0.9, 10 + rnd() * 0.4], 0.15, 0.02, 0xa8865a),
         ...rod([-3.5, 11.6, 10.2], [-3.4 + rnd() * 0.7, 12.5 + rnd() * 0.8, 10 + rnd() * 0.3], 0.15, 0.02, 0xa8865a));
     }
+    // A wall of burlap bags before the open side of the door.
+    for (const [x, y, z, turn] of [[1.6, 0.55, 12.2, -0.1], [4.6, 0.55, 12, 0.15], [7.4, 0.55, 11.2, 0.4], [10, 0.55, 9.6, 0.8], [3.1, 1.5, 12.1, 0.05], [8.7, 1.5, 10.4, 0.6]]) {
+      const burlap = rnd() > 0.5 ? 0x5a4a2e : 0x665434, bag = [
+        shape(window.Models.kit.roundBox(2.8, 1.05, 1.5, 0.45, 3), [0, 0, 0], [0, 0, 0], undefined, burlap),
+        // Its stitched seam.
+        ...rod([-1.35, 0.53, 0], [1.35, 0.53, 0], 0.04, 0.04, 0x3a2e1c),
+      ];
+      parts.push(...placed(bag, [x, y, z], [0, turn, 0]));
+    }
     return parts;
   }
 

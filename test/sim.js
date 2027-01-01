@@ -1460,24 +1460,47 @@
     return findTarget(state, gun, STATS[gun.kind].range);
   }
 
-  // Loose ranks behind the leader, facing the way he last marched, or the places
-  // a mission names.
+  // A man's place in the loose ranks behind the leader, facing the way he last
+  // marched, or the place a mission names.
+  function placeOf(state, leader, slot) {
+    const [back, side] = state.ranks?.[slot] || rank(slot), way = state.heading;
+    return nearestWalkable(state,
+      leader.x - Math.sin(way) * back + Math.cos(way) * side,
+      leader.z - Math.cos(way) * back - Math.sin(way) * side,
+      !wet(state, leader.x, leader.z));
+  }
+
+  function atPlace(state, unit, goal) {
+    const off = dist(unit, goal);
+    // A mission's places are kept closely, but a man whose place another stands
+    // on makes do beside it, or the two of them shuffle for ever.
+    return !state.ranks ? off <= 1.2 : off <= 0.5 || (off <= 1.7 && state.units.some((u) => u !== unit && u.alive
+      && u.team === unit.team && !u.moving && !u.path.length && dist(u, goal) < 1.15));
+  }
+
+  // Whether a man of a mission's formation, caught behind a leader who has
+  // stopped, is still going on to a place level with him or nearer the enemy
+  // before he stops to fight.
+  function passing(state, unit, slot, foe) {
+    const leader = leaderOf(state);
+    const goal = state.ranks && leader && !leader.moving && !leader.aboard && placeOf(state, leader, slot);
+    if (!goal || atPlace(state, unit, goal)) {
+      if (unit.passing) unit.path = [];
+      unit.passing = false;
+    } else if (!unit.passing) {
+      const behind = dist(leader, foe) + 0.5;
+      unit.passing = dist(goal, foe) < behind && dist(unit, foe) > behind;
+    }
+    return unit.passing;
+  }
+
   function formUp(state, unit, leader, slot) {
     if (unit.closing) Object.assign(unit, { closing: false, path: [], repath: 0 });
     if (unit.repath > 0) return;
     unit.repath = 0.35;
-    const [back, side] = state.ranks?.[slot] || rank(slot), way = state.heading;
-    const goal = nearestWalkable(state,
-      leader.x - Math.sin(way) * back + Math.cos(way) * side,
-      leader.z - Math.cos(way) * back - Math.sin(way) * side,
-      !wet(state, leader.x, leader.z));
+    const goal = placeOf(state, leader, slot);
     if (!goal) return;
-    const off = dist(unit, goal);
-    // A mission's places are kept closely, but a man whose place another stands
-    // on makes do beside it, or the two of them shuffle for ever.
-    const there = !state.ranks ? off <= 1.2 : off <= 0.5 || (off <= 1.7 && state.units.some((u) => u !== unit && u.alive
-      && u.team === unit.team && !u.moving && !u.path.length && dist(u, goal) < 1.15));
-    if (there) {
+    if (atPlace(state, unit, goal)) {
       if (state.ranks) unit.path = [];
     } else if (!(unit.path.length && dist(unit.path[unit.path.length - 1], goal) < 0.4)) {
       // A way already leading to his place is kept: found again, it starts back at
@@ -1526,7 +1549,9 @@
       const foe = marching && (aidFoe(state, unit) || leaderFoe(state));
       // A man who can hit the enemy he was set on stops to do it, and stays a
       // moment if nudged out of sight, or he would shuffle in and out of it.
-      if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (target && (foe || (unit.focus && target === chosen))) {
+      if (foe && ducking(unit)) { /* finishing his dash to cover */ } else if (foe && passing(state, unit, slot, foe)) {
+        formUp(state, unit, leaderOf(state), slot);
+      } else if (target && (foe || (unit.focus && target === chosen))) {
         const arriving = unit.path.length > 0;
         unit.path = [];
         unit.settled = state.time + SETTLE;
@@ -1669,6 +1694,14 @@
           const side = Math.hypot(x, z);
           if (side < 0.05) nudge(goer, fz * push * 2, -fx * push * 2);
           else nudge(goer, (x / side) * push * 2, (z / side) * push * 2);
+          continue;
+        }
+        // Nor is a leader who has stopped shoved along by his own men: they give
+        // way to him.
+        const chief = a.team === 'green' && b.team === 'green' && (a.kind === 'leader' ? a : b.kind === 'leader' ? b : null);
+        if (chief && !chief.moving) {
+          const [man, away] = chief === a ? [b, 2] : [a, -2];
+          nudge(man, nx * push * away, nz * push * away);
           continue;
         }
         nudge(a, -nx * push, -nz * push);

@@ -81,10 +81,11 @@
   // shown where the thing covers them only if the player can know of them.
   const HIDERS = ['wateringCan', 'dogHouse', 'den', 'ball', 'pot', 'block', 'cabin', 'hut', 'cabin_side', 'castle', 'pail',
     'spade', 'dandelion'];
-  // The sandbags before the den's doorway, the game's own, as runs of [kind, x,
-  // z, wide, deep] by their tiles. Each run overlaps the next, so that nobody
-  // slips between them, and they stop short of the way in.
-  const BAGS = [['bag', 63, 24, 2, 1], ['bag', 64, 25, 4, 1], ['bag', 67, 26, 6, 1]];
+  // The burlap bags before the den's doorway are painted with the kite
+  // (kitemodels.js). These are the tiles under them, as runs of [kind, x, z,
+  // wide, deep], each meeting the next so that nobody slips between them.
+  const BAGS = [['burlap', 63, 22], ['burlap', 63, 23, 2], ['burlap', 64, 24, 3], ['burlap', 65, 25, 6], ['burlap', 68, 26, 6],
+    ['burlap', 72, 25, 2]];
 
   // The worn way from the sandbox to the den.
   const WAY = [[0, 50], [21, 50], [31, 47], [40, 42], [50, 37], [58, 32], [66, 29.5], [73.5, 27.5], [74, 20]];
