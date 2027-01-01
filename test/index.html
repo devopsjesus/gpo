@@ -347,7 +347,8 @@
     background: #1f2416; border: 2px dashed #d4c868; color: #e8e4c0; text-align: left; }
   #homeOffer button { min-height: 36px; min-width: 36px; }
   #homeGo { background: #6b7034; color: #000; }
-  #startHelp { position: fixed; left: 10px; bottom: 10px; min-height: 40px; box-shadow: 3px 3px 0 #000; }
+  #corner { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 8px; }
+  #corner button { min-height: 40px; box-shadow: 3px 3px 0 #000; }
   /* The intro, popping up in the corner as such things did. Seen, or short of
      room, it folds down to its button. */
   #introPopup { position: fixed; right: 8px; bottom: 8px; width: 128px; background: #c8c8c0; border: 2px solid; border-color: #fff #000 #000 #fff;
@@ -427,7 +428,8 @@
     @media (resolution: 2dppx) { #menuLogo { width: 236px; } }
     #modes { grid-template-columns: 250px 250px; gap: 10px 16px; }
     button.plate { min-height: 48px; }
-    #startHelp { left: 8px; bottom: 8px; min-height: 34px; }
+    #corner { left: 8px; bottom: 8px; }
+    #corner button { min-height: 34px; }
     .card { padding: 6px 10px; font-size: 11px; line-height: 1.2; }
     .card p { margin: 3px 0; }
     #notebook > .card { gap: 6px; padding: 6px; }
@@ -592,7 +594,7 @@
       <button id="loadButton" class="plate"><span data-letters="LOAD SAVE" data-tall="26" data-short="22"></span></button>
     </div>
     <div id="homeOffer" hidden><span id="homeText"></span><button id="homeGo">How</button><button id="homeClose" aria-label="No thanks">&#215;</button></div>
-    <button id="startHelp">Help</button>
+    <div id="corner"><button id="startHelp">Help</button><button id="startShare">Share</button></div>
     <div id="introPopup">
       <div id="popupTitle">NEW!<button id="popupClose" aria-label="Close">&#215;</button></div>
       <div id="popupBody"><span data-burst="62"></span><span data-letters="WATCH" data-style="fire" data-tall="17"></span><b>the</b><span data-letters="INTRO!" data-style="fire" data-tall="17"></span></div>
@@ -752,10 +754,10 @@
 <script src="maps.js?v=35fb17af"></script>
 <script src="intro.js?v=1232c678"></script>
 <script src="lettering.js?v=12576c4f"></script>
-<script src="menu.js?v=b8ac199a"></script>
+<script src="menu.js?v=67c4afb6"></script>
 <script src="main.js?v=4300525d"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=7e2a9fda"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST a33f772</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST b4ede78</button>
 </body>
 </html>
