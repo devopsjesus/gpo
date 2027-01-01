@@ -1226,11 +1226,12 @@
   window.Logo.upright.addEventListener('change', () => window.Logo.splash($('loadingLogo')));
 
   // An easter egg: eight taps of the menu's logo within half a minute fire the
-  // green man's bazooka at the tan man (Logo.play).
+  // green man's bazooka at the tan man (Logo.play). Each lift counts: an iPhone
+  // need not make a click of every quick tap.
   let logoTaps = [], eggRunning = false;
   for (const logo of [$('menuLogo'), $('menuLogoTall')]) {
-    logo.addEventListener('click', () => {
-      if (eggRunning || !window.LogoEgg) return;
+    logo.addEventListener('pointerup', (e) => {
+      if (e.button || eggRunning || !window.LogoEgg) return;
       const now = performance.now();
       logoTaps = [...logoTaps.filter((at) => now - at < 30000), now];
       if (logoTaps.length < 8) return;
