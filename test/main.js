@@ -1215,15 +1215,15 @@
   }
 
   // The logo shows the time of day it is now. The splash already has it, baked
-  // ahead for the wait for the map, so the start screens copy it.
+  // ahead for the wait for the map, so the start screens paint it from that: the
+  // main menu both arrangements, and the style sheet shows one.
   function showLogo() {
-    const baked = $('loadingLogo');
-    for (const logo of [$('logo'), $('menuLogo')]) {
-      logo.width = baked.width;
-      logo.height = baked.height;
-      logo.getContext('2d').drawImage(baked, 0, 0);
-    }
+    window.Logo.splash($('logo'), undefined, 'wide');
+    window.Logo.splash($('menuLogo'), undefined, 'wide');
+    window.Logo.splash($('menuLogoTall'), undefined, 'tall');
   }
+  // The wait for a battle's ground shows it again, perhaps with the phone turned.
+  window.Logo.upright.addEventListener('change', () => window.Logo.splash($('loadingLogo')));
   intro.showFirst();
   showLogo();
   load();

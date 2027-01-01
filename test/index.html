@@ -212,6 +212,8 @@
       #logo, #loadingLogo { width: 314.67px; } /* twice size on a 3x screen */
       @media (resolution: 2dppx) { #logo, #loadingLogo { width: 236px; } }
     }
+    /* The tall arrangement, three times on a 3x screen and twice on a 2x one. */
+    #loadingLogo[data-layout="tall"] { width: 374px; }
 
     /* Held upright: the panel stacks in rows, with the kinds of man at the very bottom. */
     @media (orientation: portrait) and (max-width: 599px) {
@@ -323,6 +325,7 @@
   [data-letters] { display: inline-flex; vertical-align: middle; }
   #menuScreen { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0; }
   #menuLogo { display: block; width: 472px; max-width: 100%; image-rendering: pixelated; }
+  #menuLogoTall { display: none; width: 374px; image-rendering: pixelated; }
   @media (max-width: 499px) { #menuLogo { width: 236px; } }
   #modes { display: grid; grid-template-columns: 272px 272px; gap: 14px 18px; }
   /* The big moulded buttons of the time: a hard bevel and a rivet in each corner. */
@@ -444,9 +447,11 @@
     .m { gap: 4px; padding: 2px 4px; font-size: 10px; }
     .m em { font-size: 9px; }
   }
-  /* Narrow or short windows fold the popup, so that it covers nothing. */
+  /* Narrow or short windows fold the popup, so that it covers nothing. Under the
+     tall logo a window is short up to 800. */
   @media (orientation: landscape) and (max-width: 760px), (min-height: 501px) and (max-width: 899px) and (orientation: landscape),
-    (min-height: 501px) and (max-height: 599px) and (orientation: landscape), (orientation: portrait) and (max-height: 720px) {
+    (min-height: 501px) and (max-height: 599px) and (orientation: landscape), (orientation: portrait) and (max-height: 720px),
+    (orientation: portrait) and (min-width: 374px) and (max-width: 599px) and (max-height: 799px) {
     #introPopup { width: auto; }
     #introPopup > :not(#replayIntro) { display: none; }
     #introPopup #replayIntro { padding: 4px 8px; }
@@ -456,6 +461,12 @@
     #menuScreen { padding-bottom: 118px; }
     #menuLogo { width: 314.67px; }
     @media (resolution: 2dppx) { #menuLogo { width: 236px; } }
+    /* Tall enough to spare the height, the tall arrangement, three times on a 3x
+       screen and twice on a 2x one. */
+    @media (min-width: 374px) and (min-height: 640px) {
+      #menuLogo { display: none; }
+      #menuLogoTall { display: block; }
+    }
     #modes { grid-template-columns: 290px; gap: 12px; }
     #campaignButton { order: 1; }
     #tutorialOption { order: 2; }
@@ -573,6 +584,7 @@
 <div id="front">
   <div id="menuScreen">
     <canvas id="menuLogo" width="472" height="148" role="img" aria-label="Go Play Outside!"></canvas>
+    <canvas id="menuLogoTall" width="374" height="224" role="img" aria-label="Go Play Outside!"></canvas>
     <div id="modes">
       <button id="campaignButton" class="plate"><span data-letters="CAMPAIGN" data-tall="26" data-short="22"></span></button>
       <button id="quickButton" class="plate"><span data-letters="QUICK PLAY" data-tall="26" data-short="22"></span></button>
@@ -689,8 +701,8 @@
   <div id="loadingBar" class="progress" role="progressbar" aria-label="Loading" hidden><div id="loadingDone"></div></div>
 </div>
 <!-- Ahead of everything else, so that the logo is up while the rest loads. -->
-<script src="logo.js?v=0365db0a"></script>
-<script src="assets/splash.js?v=aa48b5f4"></script>
+<script src="logo.js?v=fb7cb8aa"></script>
+<script src="assets/splash.js?v=60b85a1a"></script>
 
 <script src="stats.js?v=a2b5a48e"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
@@ -737,9 +749,9 @@
 <script src="intro.js?v=1232c678"></script>
 <script src="lettering.js?v=12576c4f"></script>
 <script src="menu.js?v=b62400c5"></script>
-<script src="main.js?v=67b70baa"></script>
+<script src="main.js?v=fe05222f"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 <script src="perf.js?v=7e2a9fda"></script>
-<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST bcd2a01</button>
+<button id="testTag" title="Change the time of day" style="position:fixed;top:0;right:0;z-index:3;padding:6px 8px;background:#000;border:0;color:#d4c868;font-size:10px;text-transform:none">TEST bc60e6a</button>
 </body>
 </html>

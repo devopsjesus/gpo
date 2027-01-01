@@ -2,7 +2,23 @@
 // chrome "Outside!" in a backyard, drawn once in hard pixels. The lettering and
 // scenery are our own.
 (function (root) {
-  const W = 472, H = 148;
+  // Two arrangements of the one picture: wide, and tall for a phone held upright,
+  // with bigger letters over a deeper lawn. Where things are that the letters
+  // would hide: `hut` and `burning` are the houses' [across, foot], `blast` the
+  // burst's, the last two across from the right; `suns` is the sun or moon at
+  // each time, and a bird's x below nought is from the right.
+  const LAYOUTS = {
+    wide: {
+      W: 472, H: 148, grow: 1, kite: [97, 23], hut: [49, 99], burning: [39, 99], blast: [41, 48],
+      suns: { morning: [94, 42], afternoon: [242, 62], sunset: [94, 22] }, birds: [[79, 12], [85, 25], [-84, 14]],
+    },
+    tall: {
+      W: 374, H: 224, grow: 1.2, kite: [30, 58], hut: [49, 188], burning: [36, 194], blast: [38, 162],
+      suns: { morning: [28, 70], afternoon: [193, 62], sunset: [28, 56] }, birds: [[30, 48], [38, 60], [-26, 40]],
+    },
+  };
+  // The arrangement being drawn, and how much deeper than the wide one it is.
+  let lay = LAYOUTS.wide, W = lay.W, H = lay.H, DY = 0;
   const BOWL = 3.4, TURN = 1.2; // corner sizes, in grid units
 
   // Letters on a grid 14 units tall: width, then outlines and their holes. A
@@ -23,9 +39,9 @@
     '!': [4.6, [[0, 0], [4.6, 0], [3.8, 9.4], [0.8, 9.4]], [[0.2, 10.8], [4.4, 10.8], [4.4, 14], [0.2, 14]]],
   };
   // Each line: unit width and height in pixels, top edge, gap and depth.
-  const LINES = [
-    { text: 'GO PLAY', sx: 3.1, sy: 3.1, top: 10, gap: 4, depth: 4, chamfer: false },
-    { text: 'OUTSIDE!', sx: 3.35, sy: 4, top: 64, gap: 4, depth: 4, chamfer: true },
+  const lines = (grow) => [
+    { text: 'GO PLAY', sx: 3.1 * grow, sy: 3.1 * grow, top: 10, gap: 4, depth: 4, chamfer: false },
+    { text: 'OUTSIDE!', sx: 3.35 * grow, sy: 4 * grow, top: Math.round(20.6 + 43.4 * grow), gap: 4, depth: 4, chamfer: true },
   ];
   const SLANT = 0.2; // one pixel along for every five up, so edges step evenly
   // Each pair set so that about the same space shows between them, whatever their
@@ -144,7 +160,7 @@
 
   // A plain diamond kite in two colours, its string running down out of sight.
   function kite(x, y, color) {
-    const [cx, cy, half, up, down] = [97, 23, 9, 11, 15];
+    const [cx, cy] = lay.kite, [half, up, down] = [9, 11, 15];
     const dx = x - cx, dy = y - cy, edge = Math.abs(dx) / half + Math.abs(dy) / (dy < 0 ? up : down);
     if (edge <= 1) {
       if (edge > 0.8) return 0x3a0e08;
@@ -153,11 +169,11 @@
     }
     // The tail snakes down and away, with three bows tied along it.
     const tail = (at) => Math.round(cx + Math.sin((at - cy - down) / 4.4) * 4);
-    for (const [by, bow] of [[44, 0xf0341c], [51, 0xffd21c], [58, 0xf0341c]]) {
+    for (const [by, bow] of [[cy + 21, 0xf0341c], [cy + 28, 0xffd21c], [cy + 35, 0xf0341c]]) {
       const bx = tail(by);
       if (Math.abs(y - by) <= 2 && Math.abs(x - bx) <= 3 && Math.abs(x - bx) >= Math.abs(y - by)) return bow;
     }
-    if (dy > down && y <= 58 && x === tail(y)) return 0x40302c;
+    if (dy > down && dy <= 35 && x === tail(y)) return 0x40302c;
     if (y > cy + 2 && x === Math.round(cx - (y - cy) * 0.55 - Math.sin((y - cy) / 30) * 5)) return 0xf4f0e0;
     return color;
   }
@@ -198,7 +214,7 @@
 
   function sky(time, x, y) {
     const { sun, cloud } = time;
-    let color = ramp(time.sky, y / 100, x, y);
+    let color = ramp(time.sky, y / (100 + DY), x, y);
     const angle = Math.atan2(y - sun.y, x - sun.x), far = Math.hypot(x - sun.x, y - sun.y);
     if (time.beam && Math.floor((angle / Math.PI) * 14 + 14) % 2) color = lightened(color, time.beam);
     if (time.burst) {
@@ -222,7 +238,7 @@
       if (y < cy + 6 * size && within(x, y, puffs)) color = within(x, y + 4, puffs) && y < cy + 2 * size ? cloud[0] : cloud[1];
     }
     if (time.birds) {
-      for (const [bx, by] of [[79, 12], [85, 25], [W - 84, 14]]) {
+      for (const [bx, by] of lay.birds.map(([bx, by]) => [bx < 0 ? W + bx : bx, by])) {
         const out = Math.abs(x - bx), up = by - y - Math.round(out * 0.55);
         if (out <= 5 && (up === 0 || (up === -1 && out < 4))) color = 0x2c2e58;
       }
@@ -232,26 +248,27 @@
 
   // The lawn, and behind it the trees and sky.
   function yard(time, x, y) {
-    const horizon = 98;
+    const horizon = 98 + DY;
     if (y >= horizon) {
       // Mown stripes running away from us.
       const depth = (y - horizon) / (H - horizon), stripe = Math.floor((x - W / 2) / (14 + (y - horizon) * 0.8) + 40) % 2;
       return ramp(time.lawn[stripe], depth + (blotch(x, y * 2, 4) - 0.5) * 0.35, x, y);
     }
-    const crowns = 70 - blotch(x, 0, 23) * 24 - Math.sin(x / 5.3) * 2 + Math.sin(x / 2.1);
+    const crowns = 70 + DY - blotch(x, 0, 23) * 24 - Math.sin(x / 5.3) * 2 + Math.sin(x / 2.1);
     if (y > crowns) return time.trees[blotch(x, y, 5) > 0.55 || y > crowns + 17 ? 1 : 0];
     return sky(time, x, y);
   }
 
   // White pickets along the back of the lawn, with two rails behind; null between.
   function fence({ fence: wood }, x, y) {
-    const picket = x % 13, tip = 76 + Math.abs(picket - 4) * 1.2;
-    if (y >= 98) return null;
+    const picket = x % 13, tip = 76 + DY + Math.abs(picket - 4) * 1.2;
+    if (y >= 98 + DY) return null;
     if (picket < 9 && y > tip) {
       if (picket < 2 || y - tip < 1.5) return wood.lit;
       return picket > 6 ? wood.shade : wood.face;
     }
-    return (y >= 82 && y < 85) || (y >= 92 && y < 95) ? wood.rail : null;
+    const rail = y - DY;
+    return (rail >= 82 && rail < 85) || (rail >= 92 && rail < 95) ? wood.rail : null;
   }
 
   // A house that has just been hit, drawn with the game's own burst, and its logs
@@ -355,9 +372,9 @@
         }
       }
     };
-    for (let n = 0; n < 16; n++) tuft(72 + n * 21 + Math.round(hash(n, 1) * 8), 125 + Math.round(hash(n, 2) * 2), 7, n);
+    for (let n = 0; n < 16; n++) tuft(72 + n * 21 + Math.round(hash(n, 1) * 8), 125 + DY + Math.round(hash(n, 2) * 2), 7, n);
     for (let n = 16; n < 37; n++) tuft(8 + (n - 16) * 23 + Math.round(hash(n, 1) * 10), H - 4, 6, n);
-    for (const [x, y] of [[92, 136], [138, 140], [177, 133], [253, 139], [295, 132], [344, 141]]) {
+    for (const [x, y] of [[92, 136], [138, 140], [177, 133], [253, 139], [295, 132], [344, 141]].map(([x, y]) => [x, y + DY])) {
       for (const [i, j] of [[-2, 0], [-1, 0], [1, 0], [2, 0], [0, -1], [0, 1], [-1, -1], [1, -1]]) dot(x + i, y + j, time.daisy || 0xffffff);
       dot(x, y, 0xffc414);
     }
@@ -415,13 +432,13 @@
   }
 
   // The pixels each letter covers.
-  function letters(bang, pictures) {
+  function letters(bang, pictures, set) {
     const scratch = document.createElement('canvas');
     scratch.width = W;
     scratch.height = H;
     const ctx = scratch.getContext('2d', { willReadFrequently: true }), out = [];
     const glyph = (ch) => (ch === '!' && bang.glyph) || GLYPHS[ch];
-    for (const line of LINES) {
+    for (const line of set) {
       const { text, sx, sy, gap, chamfer } = line, tall = 14 * sy;
       const wide = (ch) => (ch === ' ' ? 4 * sx : glyph(ch)[0] * sx + gap);
       const kern = (i) => KERNING[text.slice(i, i + 2)] || 0;
@@ -566,19 +583,29 @@
   const hour = new Date().getHours();
   const DEFAULT = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 18 ? 'afternoon' : 'sunset';
   // The men on the lawn, side on, aiming at each other:
-  // [team, kind, pose, facing, x, feet y, mirrored]. The bazooka man is drawn
-  // facing away and mirrored, or his tube hides his face.
+  // [team, kind, pose, facing, x, feet y, mirrored], x below nought from the
+  // right and y as in the wide arrangement. The bazooka man is drawn facing away
+  // and mirrored, or his tube hides his face.
   // Both men keep the same clear space to the frame: the green one's smoke on the
   // left, the tan one's base on the right.
-  const CAST = [['green', 'rocket', 'kneel', 6, 55, 124, true], ['tan', 'rifle', 'kneel', 6, W - 31, 124]];
-  // Toy log houses at the back of the lawn: [type, spot (for its roof), x, y].
-  // The right one stands far enough over that the rifle does not end on its post.
-  const HOUSES = [['hut', 11, 49, 99], ['hut', 0, W - 39, 99]];
+  const CAST = [['green', 'rocket', 'kneel', 6, 55, 124, true], ['tan', 'rifle', 'kneel', 6, -31, 124]];
 
   // `pictures` draws the game's own soldiers and houses, as { portrait, building }.
-  // Without it the yard is empty of both.
-  function draw(canvas, id, pictures, bangId) {
-    const time = TIMES[id] || TIMES[DEFAULT], bang = BANGS[bangId] || BANGS[DEFAULT_BANG];
+  // Without it the yard is empty of both. `layout` is 'wide' or 'tall'.
+  function draw(canvas, id, pictures, bangId, layout) {
+    lay = LAYOUTS[layout] || LAYOUTS.wide;
+    ({ W, H } = lay);
+    DY = H - LAYOUTS.wide.H;
+    const key = TIMES[id] ? id : DEFAULT, bang = BANGS[bangId] || BANGS[DEFAULT_BANG];
+    const [sunX, sunY] = lay.suns[key], base = TIMES[key];
+    // Everything is lit from the side the wide arrangement's sun is on, wherever
+    // the tall one shows it: so both use the very same men and houses.
+    const side = LAYOUTS.wide.suns[key][0];
+    const time = { ...base, sun: { ...base.sun, x: sunX, y: sunY }, burst: base.burst && { ...base.burst, x: sunX, y: sunY } };
+    // Toy log houses at the back of the lawn: [type, spot (for its roof), x, y].
+    // The right one stands far enough over that the rifle does not end on its post.
+    const built = [['hut', 11, ...lay.hut], ['hut', 0, W - lay.burning[0], lay.burning[1]]];
+    const [blastX, blastY] = [W - lay.blast[0], lay.blast[1]];
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d'), picture = ctx.createImageData(W, H), data = picture.data;
@@ -600,7 +627,7 @@
     };
     panel(dot, (x, y) => yard(time, x, y));
     const pickets = new Uint8Array(W * H);
-    for (let y = 70; y < 98; y++) {
+    for (let y = 70 + DY; y < 98 + DY; y++) {
       for (let x = 3; x < W - 3; x++) {
         const wood = fence(time, x, y);
         if (wood === null) continue;
@@ -612,8 +639,8 @@
     // The men are rendered lit from this hour's side of the sky: how far to that
     // side, how high and how far to the front. The houses keep the game's own
     // angle, mirrored if need be, or their flat colours turn muddy.
-    const from = (x, [aside, up, front], turn = 1) => [turn * Math.sign(time.sun.x - x) * aside, up, front];
-    const houses = (pictures ? HOUSES : []).map(([type, spot, x, y]) => {
+    const from = (x, [aside, up, front], turn = 1) => [turn * Math.sign(side - x) * aside, up, front];
+    const houses = (pictures ? built : []).map(([type, spot, x, y]) => {
       let { pixels } = pictures.building(type, spot, 0.78, 0.5, from(x, [15, 20, 13]));
       // Trim the stray red outside the roof's edging: the beam ends, and the
       // gable where it overhangs the walls. That can leave a pixel hanging loose.
@@ -625,14 +652,15 @@
       pixels = pixels.filter(([dx, dy]) => !beyond(dx) || kept.has(`${dx - Math.sign(dx)},${dy}`));
       return { x, y, pixels };
     });
-    const men = (pictures ? CAST : []).map(([team, kind, pose, facing, x, y, mirrored]) => {
+    const men = (pictures ? CAST : []).map(([team, kind, pose, facing, across, down, mirrored]) => {
+      const x = across < 0 ? W + across : across, y = down + DY;
       // A mirrored man is lit from the other side, and ends up right.
       const image = pictures.portrait(team, kind, pose, facing, 1.4, from(x, time.key, mirrored ? -1 : 1));
       const turn = (points) => (mirrored && points ? points.map(([px, py, ...rest]) => [-1 - px, py, ...rest]) : points);
       return { team, kind, x, y, pixels: turn(image.pixels), muzzle: turn(image.muzzle), rear: turn(image.rear) };
     });
-    const all = letters(bang, pictures);
-    const words = LINES.map((line) => {
+    const text = lines(lay.grow), all = letters(bang, pictures, text);
+    const words = text.map((line) => {
       const set = all.filter((l) => l.line === line), face = new Uint8Array(W * H);
       for (const l of set) stamp(face, l.mask, 0, 0);
       const body = face.slice();
@@ -648,7 +676,7 @@
       const thrown = new Uint8Array(W * H);
       for (let i = 0; i < mask.length; i++) {
         if (!mask[i]) continue;
-        const x = i % W, to = x + Math.round(Math.max(-reach, Math.min(reach, (x - time.sun.x) / 14)));
+        const x = i % W, to = x + Math.round(Math.max(-reach, Math.min(reach, (x - side) / 14)));
         if (inside(to, Math.floor(i / W) + drop)) thrown[i + drop * W + to - x] = 1;
       }
       const spread = stamp(new Uint8Array(W * H), thrown, 0, 0, swell);
@@ -659,12 +687,12 @@
       for (const [dx, dy] of pixels) if (inside(x + dx, y + dy)) mask[(y + dy) * W + x + dx] = 1;
       return mask;
     };
-    cast(pickets, 98, 0);
-    for (const house of houses) cast(silhouette(house), 98);
+    cast(pickets, 98 + DY, 0);
+    for (const house of houses) cast(silhouette(house), 98 + DY);
     // Of the men and letters only the feet throw it: any higher, and it leaves
     // dark stripes on whatever is behind them.
-    for (const man of men) cast(silhouette(man), 114);
-    for (const word of words) cast(word.body, 114);
+    for (const man of men) cast(silhouette(man), 114 + DY);
+    for (const word of words) cast(word.body, 114 + DY);
     for (let i = 0; i < ground.length; i++) if (ground[i]) shade(i % W, Math.floor(i / W), darkness);
 
     const hit = new Set(); // where the second house, the one hit, shows
@@ -675,7 +703,7 @@
         const glass = (c) => (c & 255) > (c >> 16) + 10 && (c >> 16) < 90 && ((c >> 8) & 255) < 90;
         const panes = pixels.filter(([, , color]) => glass(color));
         if (panes.length) lights.push([x + panes[panes.length >> 1][0], y + panes[panes.length >> 1][1] + 4, 26, 0xffa838, 0.6]);
-        pixels = sunlit(pixels, Math.sign(time.sun.x - x), time.rim)
+        pixels = sunlit(pixels, Math.sign(side - x), time.rim)
           .map(([dx, dy, color], k) => [dx, dy, glass(built[k][2]) ? time.lamp : tint(color, time.houses[n])]);
       }
       for (const [dx, dy, color] of pixels) {
@@ -685,8 +713,8 @@
       }
     }
     // One of them has just been hit.
-    if (pictures) explosion(dot, shade, hit, pictures, W - 41, 48, time.ash, Math.sign(time.sun.x - (W - 41)));
-    lights.push([W - 41, 50, 40, 0xffa030, 0.45], [94, 22, 22, 0x8090d0, 0.4]);
+    if (pictures) explosion(dot, shade, hit, pictures, blastX, blastY, time.ash, Math.sign(side - blastX));
+    lights.push([blastX, blastY + 2, 40, 0xffa030, 0.45], [time.sun.x, time.sun.y, 22, 0x8090d0, 0.4]);
 
     const title = new Uint8Array(W * H); // everywhere the lettering and its ink line reach
     for (const { line, set, face, body } of words) {
@@ -754,7 +782,7 @@
       // his own flash, the tan one by the house going up, or moonlight turns him
       // grey.
       const rim = time.night ? (team === 'green' ? 0xffb050 : 0xffc070) : time.rim;
-      const lit = rim ? sunlit(pixels, Math.sign(time.sun.x - x), rim) : pixels;
+      const lit = rim ? sunlit(pixels, Math.sign(side - x), rim) : pixels;
       const dim = team === 'green' ? time.men : time.tan;
       for (const [dx, dy, color] of lit) dot(x + dx, y + dy, tint(dim ? tint(color, dim) : color, lift));
       // A bazooka throws flame from its mouth and a bigger cloud out behind.
@@ -777,7 +805,7 @@
     if (time.night) {
       for (const light of lights) glow(data, solid, light);
       const clear = (x, y, color) => { if (!solid[y * W + x]) framed(x, y, color); };
-      for (const [x, y] of FIREFLIES) {
+      for (const [x, y] of FIREFLIES.map(([x, y]) => [Math.round((x * W) / LAYOUTS.wide.W), y + DY])) {
         glow(data, solid, [x, y, 6, 0xc8f040, 0.65]);
         for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) clear(x + i, y + j, 0xc4e850);
         clear(x, y, 0xfcffd0);
@@ -787,13 +815,21 @@
     ctx.putImageData(picture, 0, 0);
   }
 
+  // A phone held upright, tall enough to spare the height, has the tall
+  // arrangement while the game loads and on the main menu.
+  const UPRIGHT = root.matchMedia('(orientation: portrait) and (min-width: 374px) and (max-width: 599px) and (min-height: 640px)');
+
   // Paints the picture of this hour baked by tools/bake.py, at once, for the
-  // splash shown while the game loads. A colour of -1 is clear.
-  function splash(canvas, art) {
-    const { palette, pixels } = art[DEFAULT], bytes = atob(pixels);
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d'), picture = ctx.createImageData(W, H);
+  // splash shown while the game loads. A colour of -1 is clear. Without `art`
+  // it paints what it was last given; without `layout`, the screen's own.
+  let baked = null;
+  function splash(canvas, art, layout = UPRIGHT.matches ? 'tall' : 'wide') {
+    if (art) baked = art[DEFAULT];
+    const { palette, pixels } = baked[layout], bytes = atob(pixels), { W: w, H: h } = LAYOUTS[layout];
+    canvas.width = w;
+    canvas.height = h;
+    canvas.dataset.layout = layout;
+    const ctx = canvas.getContext('2d'), picture = ctx.createImageData(w, h);
     for (let i = 0; i < bytes.length; i++) {
       const color = palette[bytes.charCodeAt(i)];
       if (color >= 0) picture.data.set([color >> 16, (color >> 8) & 255, color & 255, 255], i * 4);
@@ -801,5 +837,5 @@
     ctx.putImageData(picture, 0, 0);
   }
 
-  root.Logo = { draw, splash, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG, glyphs: GLYPHS };
+  root.Logo = { draw, splash, upright: UPRIGHT, styles: STYLES, DEFAULT, bangs: BANGS, DEFAULT_BANG, glyphs: GLYPHS };
 })(window);
