@@ -1225,13 +1225,16 @@
   // The wait for a battle's ground shows it again, perhaps with the phone turned.
   window.Logo.upright.addEventListener('change', () => window.Logo.splash($('loadingLogo')));
 
-  // An easter egg: at the eighth tap of the menu's logo, a shot knocks the tan
-  // man over and he gets up again.
-  let logoTaps = 0, eggRunning = false;
+  // An easter egg: eight taps of the menu's logo within half a minute sets off
+  // its "!", which blows the tan man off his base; he crawls back and restores it.
+  let logoTaps = [], eggRunning = false;
   for (const logo of [$('menuLogo'), $('menuLogoTall')]) {
     logo.addEventListener('click', () => {
-      if (eggRunning || !window.LogoEgg || ++logoTaps < 8) return;
-      [logoTaps, eggRunning] = [0, true];
+      if (eggRunning || !window.LogoEgg) return;
+      const now = performance.now();
+      logoTaps = [...logoTaps.filter((at) => now - at < 30000), now];
+      if (logoTaps.length < 8) return;
+      [logoTaps, eggRunning] = [[], true];
       window.Logo.play(logo, window.LogoEgg, view.explosion, sound, () => { eggRunning = false; });
     });
   }

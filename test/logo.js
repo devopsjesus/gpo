@@ -431,8 +431,8 @@
     return { mask, colors };
   }
 
-  // The pixels each letter covers.
-  function letters(bang, pictures, set) {
+  // The pixels each letter covers, leaving out `skip` but keeping its room.
+  function letters(bang, pictures, set, skip) {
     const scratch = document.createElement('canvas');
     scratch.width = W;
     scratch.height = H;
@@ -447,7 +447,7 @@
       // the first letter below.
       let pen = Math.round((W - length - SLANT * tall - line.depth * 0.6) / 2) + 6;
       for (const [n, ch] of [...text].entries()) {
-        if (ch !== ' ') {
+        if (ch !== ' ' && ch !== skip) {
           const [width, ...outlines] = glyph(ch);
           const { top } = line, cut = chamfer && !(ch === '!' && bang.round);
           const placed = outlines.map((outline) => outline.map(([x, y, size]) => [pen + x * sx + SLANT * (14 - y) * sy, top + y * sy, size && size * sx * (cut ? 0.8 : 1)]));
@@ -595,11 +595,44 @@
   const BIG = 1.8; // times their size in the game
   const EDGE = 0xfffbe0, LAMPLIT_EDGE = 0xffd890; // round each man, so he stands out
 
+  // The side the light comes from: a man or house at `x` is drawn lit from it,
+  // `key` being how far to that side, how high and how far to the front.
+  const lit_from = (side, x, [aside, up, front], turn = 1) => [turn * Math.sign(side - x) * aside, up, front];
+
+  // A man's picture as the logo shows him, as [dx, dy, colour] from where he
+  // stands at `x`: a thick pale ring, a dark line inside it so he stands out
+  // from whatever is behind him, then the man in this hour's light.
+  function dress(team, pixels, x, time, side) {
+    const out = [];
+    for (const [radius, colour] of [[3, time.night ? LAMPLIT_EDGE : EDGE], [1, INK]]) {
+      const ring = new Map();
+      for (const [dx, dy] of pixels) {
+        for (let j = -radius; j <= radius; j++) {
+          for (let k = -radius; k <= radius; k++) {
+            if (k * k + j * j <= radius * radius + 1) ring.set(`${dx + k},${dy + j}`, [dx + k, dy + j, colour]);
+          }
+        }
+      }
+      out.push(...ring.values());
+    }
+    // Their green plastic is brightened a little, or he is lost against the
+    // grass.
+    const lift = team === 'green' ? [1.02, 1.13, 0.9] : [1, 1, 1];
+    // After dark each man is lit by the blast nearest him: the bazooka man by
+    // his own flash, the tan one by the house going up, or moonlight turns him
+    // grey.
+    const rim = time.night ? (team === 'green' ? 0xffb050 : 0xffc070) : time.rim;
+    const lit = rim ? sunlit(pixels, Math.sign(side - x), rim) : pixels;
+    const dim = team === 'green' ? time.men : time.tan;
+    for (const [dx, dy, color] of lit) out.push([dx, dy, tint(dim ? tint(color, dim) : color, lift)]);
+    return out;
+  }
+
   // `pictures` draws the game's own soldiers and houses, as { portrait, building }.
   // Without it the yard is empty of both. `layout` is 'wide' or 'tall'. For the
-  // easter egg, `egg` tips the tan man over by `lean`, or with null leaves him
-  // out, and keeps every colour. Gives where the bazooka's mouth and the tan
-  // man are.
+  // easter egg, `egg` may leave out the "!" (`bang: false`) or all of the tan
+  // man but his base (`tan: 'base'`), and keep every colour (`raw`). Gives where
+  // things are, and which pixels the "!" covers.
   function draw(canvas, id, pictures, bangId, layout, egg = {}) {
     lay = LAYOUTS[layout] || LAYOUTS.wide;
     ({ W, H } = lay);
@@ -647,7 +680,7 @@
     // The men are rendered lit from this hour's side of the sky: how far to that
     // side, how high and how far to the front. The houses keep the game's own
     // angle, mirrored if need be, or their flat colours turn muddy.
-    const from = (x, [aside, up, front], turn = 1) => [turn * Math.sign(side - x) * aside, up, front];
+    const from = (x, key, turn) => lit_from(side, x, key, turn);
     const houses = (pictures ? built : []).map(([type, spot, x, y]) => {
       let { pixels } = pictures.building(type, spot, 0.78, 0.5, from(x, [15, 20, 13]));
       // Trim the stray red outside the roof's edging: the beam ends, and the
@@ -660,16 +693,16 @@
       pixels = pixels.filter(([dx, dy]) => !beyond(dx) || kept.has(`${dx - Math.sign(dx)},${dy}`));
       return { x, y, pixels };
     });
-    const cast_ = egg.lean === null ? CAST.filter(([team]) => team !== 'tan') : CAST;
-    const men = (pictures ? cast_ : []).map(([team, kind, pose, facing, across, down, mirrored]) => {
+    const men = (pictures ? CAST : []).map(([team, kind, pose, facing, across, down, mirrored]) => {
       const x = across < 0 ? W + across : across, y = down + DY;
       // A mirrored man is lit from the other side, and ends up right.
       const image = pictures.portrait(team, kind, pose, facing, BIG, from(x, time.key, mirrored ? -1 : 1),
-        team === 'tan' ? egg.lean || 0 : 0);
+        team === 'tan' && egg.tan === 'base' ? { man: false } : undefined);
       const turn = (points) => (mirrored && points ? points.map(([px, py, ...rest]) => [-1 - px, py, ...rest]) : points);
       return { team, kind, x, y, pixels: turn(image.pixels), muzzle: turn(image.muzzle), rear: turn(image.rear) };
     });
-    const text = lines(lay.grow), all = letters(bang, pictures, text);
+    const text = lines(lay.grow);
+    const all = letters(bang, pictures, text, egg.bang === false ? '!' : '');
     const words = text.map((line) => {
       const set = all.filter((l) => l.line === line), face = new Uint8Array(W * H);
       for (const l of set) stamp(face, l.mask, 0, 0);
@@ -773,32 +806,15 @@
     };
     const chrome = all.filter((l) => l.line.chamfer), edge = (l, across) => l.left + Math.round(across * l.line.sx + SLANT * l.tall);
     glint(edge(chrome[2], 0.6), chrome[2].top + 1, 6);
-    glint(edge(chrome[7], 1), chrome[7].top + 2, 5);
+    if (chrome[7]) glint(edge(chrome[7], 1), chrome[7].top + 2, 5);
     foreground(time, framed);
 
     const solid = title.slice(); // the lettering, the men and their flames: never washed over
     for (const { team, kind, x, y, pixels, muzzle, rear } of men) {
-      // A dark line and outside it a thick pale one, so he stands out from
-      // whatever is behind him.
-      const own = silhouette({ pixels, x, y });
-      for (const [radius, colour] of [[3, time.night ? LAMPLIT_EDGE : EDGE], [1, INK]]) {
-        const ring = stamp(new Uint8Array(W * H), own, 0, 0, radius);
-        for (let i = 0; i < ring.length; i++) {
-          if (!ring[i]) continue;
-          framed(i % W, Math.floor(i / W), colour);
-          solid[i] = 1;
-        }
+      for (const [dx, dy, color] of dress(team, pixels, x, time, side)) {
+        framed(x + dx, y + dy, color);
+        if (inside(x + dx, y + dy)) solid[(y + dy) * W + x + dx] = 1;
       }
-      // Their green plastic is brightened a little, or he is lost against the
-      // grass.
-      const lift = team === 'green' ? [1.02, 1.13, 0.9] : [1, 1, 1];
-      // After dark each man is lit by the blast nearest him: the bazooka man by
-      // his own flash, the tan one by the house going up, or moonlight turns him
-      // grey.
-      const rim = time.night ? (team === 'green' ? 0xffb050 : 0xffc070) : time.rim;
-      const lit = rim ? sunlit(pixels, Math.sign(side - x), rim) : pixels;
-      const dim = team === 'green' ? time.men : time.tan;
-      for (const [dx, dy, color] of lit) dot(x + dx, y + dy, tint(dim ? tint(color, dim) : color, lift));
       // A bazooka throws flame from its mouth and a bigger cloud out behind.
       if (kind === 'rocket') {
         const middle = (end) => end[end.length >> 1];
@@ -827,13 +843,20 @@
     }
     if (!egg.raw) indexed(data);
     ctx.putImageData(picture, 0, 0);
-    const bazooka = men.find((man) => man.muzzle?.length), mouth = bazooka?.muzzle[bazooka.muzzle.length >> 1];
-    return { muzzle: mouth && [bazooka.x + mouth[0], bazooka.y + mouth[1]], tan: [W - 38, CAST[1][5] + DY] };
+    const bazooka = men.find((man) => man.muzzle?.length);
+    const end = (points) => points?.length && [bazooka.x + points[points.length >> 1][0], bazooka.y + points[points.length >> 1][1]];
+    // The "!" and its ink line, if it is there.
+    const letter = all.find((l) => l.ch === '!');
+    let mark = null;
+    if (letter) {
+      const body = stamp(new Uint8Array(W * H), letter.mask, 0, 0);
+      for (let d = 1; d <= letter.line.depth; d++) stamp(body, letter.mask, Math.round(d * 0.6), d);
+      mark = stamp(new Uint8Array(W * H), body, 0, 0, 2);
+    }
+    return { muzzle: end(bazooka?.muzzle), rear: end(bazooka?.rear), tan: [W - 38, CAST[1][5] + DY], mark };
   }
 
   // ---------- the easter egg ----------
-  // Tipped this far at each step of the tan man's fall, the last a bounce.
-  const LEANS = [0, 18, 40, 65, 90, 80].map((degrees) => (degrees * Math.PI) / 180);
   const rgbOf = (data, i) => (data[4 * i] << 16) | (data[4 * i + 1] << 8) | data[4 * i + 2];
   // The colour of a palette (but its first, which is clear) nearest to `color`.
   function matcher(palette) {
@@ -851,125 +874,274 @@
     };
   }
 
-  // Draws the fall ahead, for tools/bake.py: the patch of picture the tan man
-  // stands on without him, and him at each tip of it as only what differs from
-  // that, all in the logo's own colours.
+  // A picture from [dx, dy, colour] about its anchor, later pixels over earlier,
+  // as palette numbers, 0 clear.
+  function sprite(pixels, nearest) {
+    const across = pixels.map(([x]) => x), down = pixels.map(([, y]) => y);
+    const [x, y] = [Math.min(...across), Math.min(...down)], w = Math.max(...across) - x + 1, h = Math.max(...down) - y + 1;
+    const made = new Uint8Array(w * h);
+    for (const [dx, dy, color] of pixels) made[(dy - y) * w + dx - x] = nearest(color);
+    return { x, y, w, h, p: btoa(String.fromCharCode(...made)) };
+  }
+
+  // Turned `angle` clockwise about its anchor, each pixel from its nearest.
+  function turned(pixels, angle) {
+    const at = new Map(pixels.map(([x, y, color]) => [`${x},${y}`, color]));
+    const reach = Math.ceil(Math.max(...pixels.map(([x, y]) => Math.hypot(x, y)))) + 1;
+    const cos = Math.cos(angle), sin = Math.sin(angle), out = [];
+    for (let y = -reach; y <= reach; y++) {
+      for (let x = -reach; x <= reach; x++) {
+        const color = at.get(`${Math.round(x * cos + y * sin)},${Math.round(y * cos - x * sin)}`);
+        if (color !== undefined) out.push([x, y, color]);
+      }
+    }
+    return out;
+  }
+  const TURNS = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => (k * Math.PI) / 4);
+
+  // Draws the easter egg's pictures ahead, for tools/bake.py, all in the logo's
+  // own colours: the patches of it without its "!", with the tan man and without;
+  // the "!" turned each way; him tumbling off his base, and crawling.
   function tumble(pictures, id, layout) {
     const canvas = document.createElement('canvas');
-    const shot = (lean) => {
-      const made = draw(canvas, id, pictures, undefined, layout, { lean, raw: lean !== undefined });
+    const shot = (egg) => {
+      const made = draw(canvas, id, pictures, undefined, layout, egg);
       return { ...made, data: canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data };
     };
-    const full = shot(undefined), none = shot(null), poses = LEANS.map(shot);
-    const wide = canvas.width;
-    const palette = [-1];
+    const full = shot({}), whole = shot({ raw: true }), wide = canvas.width;
+    const bare = shot({ bang: false, raw: true }), empty = shot({ bang: false, tan: 'base', raw: true });
+    const alone = shot({ tan: 'base', raw: true });
     const seen = new Set();
-    for (let i = 0; i < full.data.length / 4; i++) {
-      const color = rgbOf(full.data, i);
-      if (full.data[4 * i + 3] && !seen.has(color)) seen.add(color) && palette.push(color);
-    }
-    const nearest = matcher(palette);
-    const differs = (pose, i) => rgbOf(pose.data, i) !== rgbOf(none.data, i);
-    let [x0, y0, x1, y1] = [Infinity, Infinity, 0, 0];
-    for (const pose of poses) {
-      for (let i = 0; i < pose.data.length / 4; i++) {
-        if (!differs(pose, i)) continue;
+    for (let i = 0; i < full.data.length / 4; i++) if (full.data[4 * i + 3]) seen.add(rgbOf(full.data, i));
+    const palette = [-1, ...seen], nearest = matcher(palette);
+    const patch = (without) => {
+      let [x0, y0, x1, y1] = [Infinity, Infinity, 0, 0];
+      for (let i = 0; i < whole.data.length / 4; i++) {
+        if (rgbOf(whole.data, i) === rgbOf(without.data, i)) continue;
         const x = i % wide, y = Math.floor(i / wide);
         [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x + 1), Math.max(y1, y + 1)];
       }
-    }
-    const cut = (pose, keep) => {
-      let text = '';
-      for (let y = y0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const i = y * wide + x;
-          text += String.fromCharCode(pose.data[4 * i + 3] && keep(i) ? nearest(rgbOf(pose.data, i)) : 0);
-        }
-      }
-      return btoa(text);
+      const pixels = [];
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) pixels.push([x - x0, y - y0, rgbOf(without.data, y * wide + x)]);
+      return { ...sprite(pixels, nearest), x: x0, y: y0 };
     };
+
+    // The "!" as it stands, about its middle.
+    const marked = [];
+    full.mark.forEach((on, i) => on && marked.push([i % wide, Math.floor(i / wide), rgbOf(alone.data, i)]));
+    const middle = (axis) => Math.round((Math.min(...marked.map((p) => p[axis])) + Math.max(...marked.map((p) => p[axis]))) / 2);
+    const home = [middle(0), middle(1)];
+    const mark = marked.map(([x, y, color]) => [x - home[0], y - home[1], color]);
+
+    const key = TIMES[id] ? id : DEFAULT, time = TIMES[key], side = LAYOUTS.wide.suns[key][0];
+    const [tx, ty] = full.tan;
+    const tan = (pose, kind, options) => pictures.portrait('tan', kind, pose, 6, BIG, lit_from(side, tx, time.key), options);
+    const spins = TURNS.map((spin) => {
+      const image = tan('kneel', 'rifle', { base: false, spin });
+      const [cx, cy] = image.centre.map(Math.round);
+      return { centre: [cx, cy], pixels: dress('tan', image.pixels, tx, time, side).map(([x, y, c]) => [x - cx, y - cy, c]) };
+    });
+    const crawl = dress('tan', tan('prone', 'rifle_prone', { base: false }).pixels, tx, time, side);
     return {
-      palette, x: x0, y: y0, w: x1 - x0, h: y1 - y0, muzzle: full.muzzle, tan: full.tan,
-      patch: cut(none, () => true), poses: poses.map((pose) => cut(pose, (i) => differs(pose, i))),
+      palette, muzzle: full.muzzle, rear: full.rear, tan: full.tan,
+      middle: [tx + spins[0].centre[0], ty + spins[0].centre[1]],
+      bare: patch(bare), empty: patch(empty),
+      home, mark: TURNS.map((angle) => sprite(turned(mark, angle), nearest)),
+      spins: spins.map(({ pixels }) => sprite(pixels, nearest)), crawl: sprite(crawl, nearest),
     };
   }
 
-  // The tan man's tips, by frame at 12 a second, from the blast at frame 5.
-  const FALL = [0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 2, 1, 0, 0, 0];
-  const HIT = 5, LANDS = 8, UPRIGHT_AGAIN = 27, RATE = 12;
+  // The easter egg's frames, at 12 a second: the "!" takes off, flies round the
+  // title and comes down on the tan man, who is blown off his base and out of the
+  // picture with it. He crawls back with it, stands, and tosses it into place.
+  const RATE = 12;
+  const FLY = 4, HIT = 24, GONE = 37, CRAWL = 44, STAND = 68, TOSS = 74, BACK = 84, END = 88;
+  const HEARD = { 0: 'shot', [FLY]: 'whistle', [HIT]: 'boom', [GONE - 1]: 'fall', [CRAWL]: 'knock', [STAND]: 'knock', [BACK]: 'knock' };
 
-  // The green man fires, the blast throws the tan man on to his face, and after
-  // a moment he gets up again. `art` is assets/egg.js, `burst` the game's
-  // explosion and `hear(kind)` makes the sounds; `done` is called at the end.
+  // A smooth way through points, as a place at each share `k` of its length.
+  function way(points) {
+    const samples = [points[0]];
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
+      for (let t = 0.05; t <= 1; t += 0.05) {
+        samples.push([0, 1].map((n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * t + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * t * t
+          + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * t * t * t)));
+      }
+    }
+    const far = [0];
+    for (let i = 1; i < samples.length; i++) far.push(far[i - 1] + Math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]));
+    return (k) => {
+      const at = Math.max(0, Math.min(1, k)) * far[far.length - 1], i = Math.max(1, far.findIndex((f) => f >= at));
+      const share = (at - far[i - 1]) / (far[i] - far[i - 1] || 1);
+      return [0, 1].map((n) => Math.round(samples[i - 1][n] + (samples[i][n] - samples[i - 1][n]) * share));
+    };
+  }
+
+  // `art` is assets/egg.js, `burst` the game's explosion and `hear(kind)` makes
+  // the sounds; `done` is called at the end.
   function play(canvas, art, burst, hear, done) {
     const layout = canvas.dataset.layout, egg = art[DEFAULT][layout], { W: wide, H: tall } = LAYOUTS[layout];
     const ctx = canvas.getContext('2d'), base = ctx.getImageData(0, 0, wide, tall);
-    const nearest = matcher(egg.palette), bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-    const patch = bytes(egg.patch), poses = egg.poses.map(bytes);
-    const [mx, my] = egg.muzzle, [tx, ty] = [egg.tan[0] + 6, egg.tan[1] - 34];
+    const picture = ctx.createImageData(wide, tall), shaken = ctx.createImageData(wide, tall), data = picture.data;
+    const nearest = matcher(egg.palette);
+    const unpack = (s) => ({ ...s, p: Uint8Array.from(atob(s.p), (c) => c.charCodeAt(0)) });
+    const bare = unpack(egg.bare), empty = unpack(egg.empty), crawl = unpack(egg.crawl);
+    const mark = egg.mark.map(unpack), spins = egg.spins.map(unpack);
+    const [mx, my] = egg.muzzle, [rx, ry] = egg.rear, [tx, ty] = egg.tan, [hx, hy] = egg.home, [cx, cy] = egg.middle;
+    const path = way([egg.home, [hx - 28, 20], [wide * 0.5, 14], [24, tall * 0.24], [wide * 0.14, tall * 0.62],
+      [wide * 0.42, tall * 0.74], [wide * 0.66, tall * 0.52], [tx - 8, ty - 34]]);
+    const lying = [tx - 74, ty - 10]; // where the "!" rests before it goes back
+    // Well out past the right edge, and just past it, where he crawls back from.
+    const off = wide + 64, near = wide + 30;
     let n = 0;
     const blast = burst(() => hash(n++, 47));
-    const picture = ctx.createImageData(wide, tall), data = picture.data;
-    const dot = (x, y, color) => {
-      if (x < 3 || x >= wide - 3 || y < 3 || y >= tall - 3) return;
-      const c = egg.palette[nearest(color)];
+
+    const set = (x, y, k) => {
+      if (x < 0 || x >= wide || y < 0 || y >= tall) return;
+      const c = egg.palette[k];
       data.set([c >> 16, (c >> 8) & 255, c & 255, 255], (y * wide + x) * 4);
     };
-    const blit = (pixels) => {
-      for (let i = 0; i < pixels.length; i++) {
-        if (!pixels[i]) continue;
-        const c = egg.palette[pixels[i]], at = ((egg.y + Math.floor(i / egg.w)) * wide + egg.x + (i % egg.w)) * 4;
-        data.set([c >> 16, (c >> 8) & 255, c & 255, 255], at);
-      }
+    const dot = (x, y, color) => set(Math.round(x), Math.round(y), nearest(color));
+    const stamped = ({ x, y, w, p }, ax, ay) => {
+      for (let i = 0; i < p.length; i++) if (p[i]) set(Math.round(ax) + x + (i % w), Math.round(ay) + y + Math.floor(i / w), p[i]);
     };
     const puff = (x, y, r, color, thin) => {
       for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r && !(thin && (x + dx + y + dy) & 1)) dot(x + dx, y + dy, color);
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dy * dy <= r * r && !(thin && (Math.round(x) + dx + Math.round(y) + dy) & 1)) dot(x + dx, y + dy, color);
+        }
       }
     };
-    const along = (k) => [Math.round(mx + (tx - mx) * k), Math.round(my + (ty - my) * k)];
+    // A ragged cloud, its edge broken and its top catching the light.
+    const cloud = (x, y, r, color, thin, seed) => {
+      const top = tint(color, [1.3, 1.3, 1.28]);
+      for (let dy = -r - 3; dy <= r + 3; dy++) {
+        for (let dx = -r - 3; dx <= r + 3; dx++) {
+          const edge = r * (0.72 + hash(Math.floor((Math.atan2(dy, dx) + 4) * 3), seed) * 0.5), d = Math.hypot(dx, dy);
+          const odd = (Math.round(x) + dx + Math.round(y) + dy) & 1;
+          if (d <= edge && !(odd && (thin || d > edge - 2))) dot(x + dx, y + dy, dy < -r / 3 && d > r / 3 ? top : color);
+        }
+      }
+    };
+    // A ragged tongue of fire from (x, y) toward `angle`, hot at its root.
+    const fire = (x, y, angle, long, wide_, seed) => {
+      for (let k = long; k >= 0; k -= 2) {
+        const v = k / long, r = Math.round(wide_ * (1 - v * 0.7) * (0.75 + hash(seed, k) * 0.5));
+        const side = (hash(k, seed) - 0.5) * wide_ * v;
+        puff(x + Math.cos(angle) * k - Math.sin(angle) * side, y + Math.sin(angle) * k + Math.cos(angle) * side,
+          Math.max(1, r), v < 0.2 ? 0xffffff : v < 0.45 ? 0xfff27a : v < 0.65 ? 0xffb414 : v < 0.85 ? 0xf2601a : 0xc0260c);
+      }
+    };
     const show = (frame) => {
       data.set(base.data);
-      blit(patch);
-      blit(poses[FALL[Math.min(frame, FALL.length - 1)]]);
-      if (frame < HIT) {
-        // The rocket, its smoke hanging behind it.
-        const k = (frame + 1) / (HIT + 1), [x, y] = along(k);
-        for (let t = 0.06; t < k; t += 0.07) puff(...along(t), 2 + (k - t > 0.3), 0xd8d0c8, k - t > 0.25);
-        flame(dot, x - 4, y, -1, 8, 3);
-        puff(x, y, 2, 0x283018);
-        puff(x + 3, y, 1, 0x70903a);
-        return;
+      const patch = frame < HIT ? bare : frame < STAND ? empty : frame < BACK ? bare : null;
+      if (patch) stamped(patch, 0, 0);
+
+      // The launch: a great blast from the bazooka's mouth and out behind it.
+      if (frame < FLY) {
+        for (const [k, [dx, dy, r]] of [[-14, -6, 9], [-22, 4, 11], [-30, -4, 8], [-10, 8, 7]].entries()) {
+          cloud(rx + dx * (1 + frame / 3), ry + dy - frame * 2, r + frame - (k & 1), 0xd8d0c8, frame > 1, k);
+        }
+        fire(mx, my, 0, 44 - frame * 9, 11 - frame * 2, frame);
+        for (const angle of [-0.6, 0.6]) fire(mx, my, angle, 26 - frame * 6, 6 - frame, frame + 3);
+        // The "!" shudders on its own fire as it lights.
+        const jolt = frame % 2 ? 1 : -1;
+        fire(hx + jolt, hy + 30, Math.PI / 2, 10 + frame * 7, 5 + frame, frame + 9);
+        stamped(mark[0], hx + jolt, hy - frame);
+      } else if (frame < HIT) {
+        const share = (f) => ((f - FLY + 1) / (HIT - FLY)) ** 1.25;
+        const [x, y] = path(share(frame)), [px, py] = path(share(frame) - 0.03);
+        for (let f = frame - 1; f >= Math.max(FLY, frame - 9); f--) {
+          const [sx, sy] = path(share(f)), age = frame - f;
+          cloud(sx + (hash(f, 1) - 0.5) * 6, sy + (hash(f, 2) - 0.5) * 6, 3 + Math.min(5, age), age > 4 ? 0x9b9276 : 0xd8d0c8, age > 3, f);
+        }
+        const heading = Math.atan2(y - py, x - px);
+        fire(x - Math.cos(heading) * 22, y - Math.sin(heading) * 22, heading + Math.PI, 30, 7, frame);
+        const turn = Math.round((Math.atan2(x - px, py - y) * 4) / Math.PI);
+        stamped(mark[(turn + 8) % 8], x, y);
       }
-      const since = frame - HIT;
-      if (since === 0) {
-        for (const [way, dy] of [[1, 0], [-1, 0], [1, -6], [-1, -6], [1, 6], [-1, 6]]) flame(dot, tx, ty + dy, way, dy ? 12 : 20, 4);
-        puff(tx, ty, 7, 0xfff4ac);
-      } else if (since < 3) {
-        for (const [dx, dy, color] of blast) dot(tx + dx, ty + dy - (since - 1) * 5, color);
-      } else if (since < 12) {
-        const rise = since * 2;
-        for (const [dx, dy, r] of [[-9, -4, 6], [3, -10, 7], [11, 0, 5]]) puff(tx + dx, ty + dy - rise, r - (since > 8 ? 2 : 0), 0x8c8478, since > 5);
+
+      // The blast: a flash, ragged flame, clods and a great heap of smoke.
+      const since = frame - HIT, [bx, by] = [tx - 6, ty - 34];
+      const smoke = () => {
+        for (const [k, [dx, dy, r]] of [[-24, -8, 12], [-6, -22, 15], [16, -14, 13], [2, 4, 11], [-30, 10, 8], [28, 6, 9]].entries()) {
+          const grow = Math.min(since, 8) / 8;
+          cloud(bx + dx * (0.6 + grow), by + dy * (0.6 + grow) - since * 1.5, Math.round(r * (0.6 + grow * 0.5)) - (since > 11 ? 3 : 0),
+            k & 1 ? 0x4a4036 : 0x655c50, since > 7, k + 20);
+        }
+      };
+      if (since >= 2 && since < 16) smoke();
+
+      // The tan man, blown off his base and out over the border, the "!" with him.
+      if (frame >= HIT && frame < GONE) {
+        const k = (frame - HIT + 1) / (GONE - HIT);
+        const x = cx + k * (off - cx), y = cy - Math.sin(k * Math.PI * 0.8) * 75 + k * 16;
+        stamped(mark[(frame * 3) % 8], x + 30, y - 26);
+        stamped(spins[frame % 8], x, y);
       }
+
+      if (since >= 0 && since < 3) {
+        if (since === 0) puff(bx, by, 26, 0xfff4ac);
+        for (let k = 0; k < 10; k++) {
+          const angle = (k / 10) * Math.PI * 2 + hash(k, 3) * 0.4;
+          fire(bx, by, angle, (since ? 30 : 46) * (0.7 + hash(k, since) * 0.6), 8 - since * 2, k);
+        }
+        if (since) for (const [dx, dy] of [[-18, -8], [14, -14], [0, 6]]) for (const [x, y, color] of blast) dot(bx + dx + x, by + dy + y - since * 4, color);
+      }
+      if (since >= 0 && since < 14) {
+        for (let k = 0; k < 22; k++) {
+          const vx = (hash(k, 11) - 0.5) * 14, vy = -(3 + hash(k, 13) * 8), t = since + 1;
+          const x = bx + vx * t, y = Math.min(ty + 6, by + vy * t + 0.75 * t * t);
+          puff(x, y, k % 3 ? 1 : 2, [0x6c573a, 0x3b2a1a, 0x70943a, 0xffb414][k % 4]);
+        }
+      }
+
+      // Back he crawls, pushing the "!" along in front of him.
+      if (frame >= CRAWL && frame < STAND) {
+        const k = (frame - CRAWL + 1) / (STAND - CRAWL), x = near - k * (near - tx), y = ty - (frame & 1);
+        stamped(mark[6], x - 74, lying[1] + (frame & 1));
+        stamped(crawl, x, y);
+        if (frame & 1) puff(x + 40, ty + 2, 3, 0x9b9276, true);
+      }
+      if (frame >= STAND && frame < TOSS) stamped(mark[6], ...lying);
+      if (frame >= TOSS && frame < BACK) {
+        const k = (frame - TOSS + 1) / (BACK - TOSS);
+        const x = lying[0] + (hx - lying[0]) * k, y = lying[1] + (hy - lying[1]) * k - Math.sin(k * Math.PI) * 30;
+        stamped(mark[k < 1 ? (6 + Math.floor(k * 10)) % 8 : 0], x, y);
+      }
+      if (frame >= BACK) {
+        const reach = 9 - (frame - BACK) * 2;
+        for (let k = -reach; k <= reach; k++) {
+          dot(hx + 6 + k, hy - 24, 0xffffff);
+          dot(hx + 6, hy - 24 + k, 0xffffff);
+        }
+      }
+
+      // The whole picture jumps with the blast, a whole pixel at a time.
+      const [jx, jy] = [[6, 4], [-6, -3], [4, -4], [-3, 3], [2, -1]][since] || [0, 0];
+      if (!jx && !jy) return picture;
+      shaken.data.fill(0);
+      for (let y = Math.max(0, jy); y < Math.min(tall, tall + jy); y++) {
+        const from = ((y - jy) * wide + Math.max(0, -jx)) * 4, long = (wide - Math.abs(jx)) * 4;
+        shaken.data.set(data.subarray(from, from + long), (y * wide + Math.max(0, jx)) * 4);
+      }
+      return shaken;
     };
+
     let shown = -1, from = null;
     const step = (now) => {
       from = from ?? now;
       const frame = Math.floor(((now - from) * RATE) / 1000);
-      if (frame >= FALL.length) {
+      if (frame >= END) {
         ctx.putImageData(base, 0, 0);
         done();
         return;
       }
       if (frame !== shown) {
         // Every sound the frames passed over, should the phone be slow.
-        for (let k = shown + 1; k <= frame; k++) {
-          const kind = { 0: 'shot', [HIT]: 'boom', [LANDS]: 'fall', [UPRIGHT_AGAIN]: 'knock' }[k];
-          if (kind) hear(kind);
-        }
+        for (let k = shown + 1; k <= frame; k++) if (HEARD[k]) hear(HEARD[k]);
         shown = frame;
-        show(frame);
-        ctx.putImageData(picture, 0, 0);
+        ctx.putImageData(show(frame), 0, 0);
       }
       requestAnimationFrame(step);
     };

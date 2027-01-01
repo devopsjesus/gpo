@@ -1627,11 +1627,14 @@
       return made;
     };
     // A man at `scale` times his size in the game. The logo's are kept, but not
-    // those tipped over, which are only for drawing ahead (logo.js, `tumble`).
+    // those with `options` (soldiers.js), which are only for drawing ahead.
     const portraits = new Map();
-    const portrait = (team, kind, pose, facing, scale, from, lean = 0) => {
-      const draw = () => under(from, () => cutout(troops[team].portrait(kind, pose, facing, scale, lean)));
-      if (lean) return draw();
+    const portrait = (team, kind, pose, facing, scale, from, options) => {
+      const draw = () => under(from, () => {
+        const image = troops[team].portrait(kind, pose, facing, scale, options);
+        return { ...cutout(image), centre: image.centre };
+      });
+      if (options) return draw();
       const key = [team, kind, pose, facing, scale, from].join('/');
       if (!portraits.has(key)) portraits.set(key, draw());
       return portraits.get(key);
