@@ -22,7 +22,7 @@
 
   // The trodden ways on the lawn: from the start in by the west gap, and out by
   // the south gap to the rain barrel.
-  const WAYS = [[[9, 21], [13, 23], [17.5, 23]], [[59, 50], [59, 57], [63, 57]]];
+  const WAYS = [[[9, 21], [13, 23], [17.5, 23]], [[59, 50], [59, 57], [68, 57]]];
   const along = (points, px, pz) => Math.min(...points.slice(1).map((b, k) => {
     const a = points[k], dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz)));
@@ -80,9 +80,10 @@
   ];
   // The broken kite of mission 1 over the dog house, mostly off the west edge.
   const DEN = { x: -2, z: 14, shut: [0, 9, 9, 19] };
-  // The rain barrel, and the plank leaned on its rim that the GameToy goes up.
-  const BARREL = { x: 81, z: 57, r: 6, high: 10 };
-  const RAMP = { foot: [63.5, 57], top: [75.4, 57], high: 10.6, wide: 2.8 };
+  // A half barrel catching rain, and the plank leaned on its rim that the GameToy
+  // goes up.
+  const BARREL = { x: 81, z: 57, r: 6, high: 5 };
+  const RAMP = { foot: [68.5, 57], top: [75.4, 57], high: 5.6, wide: 2.8 };
   const SOLID = { gnome: [5, 3], pot: [6, 5] };
 
   function shut() {

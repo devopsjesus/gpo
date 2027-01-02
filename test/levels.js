@@ -58,7 +58,7 @@
       id: 'gametoy', theme: 'yard', size: [root.Mission2.W, root.Mission2.H], at: [0, 0], exact: true,
       verdict: 'His GameToy is in the barrel!', paint: root.Mission2.ground, shut: root.Mission2.shut, sight: 12,
       props: root.Mission2.PROPS, scene: 'bed', fog: { sight: 11 }, still: ['gate', 'ambush'],
-      home: root.Mission2.HOME,
+      home: root.Mission2.HOME, flagless: true,
       men: [...root.Mission2.PATROL.map(([kind, x, z]) => ['green', kind, x, z]),
         ...Object.entries(root.Mission2.TAN).flatMap(([group, spots]) => spots.map(([x, z]) => ['tan', 'rifle', x, z, group]))],
       goals: [[{ type: 'dunk', at: [root.Mission2.TOY.x, root.Mission2.TOY.z], heading: root.Mission2.TOY.heading }]],

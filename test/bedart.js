@@ -376,17 +376,19 @@
     ];
   }
 
-  // A wooden rain barrel hooped with iron, full to near the brim.
+  // A wooden barrel sawn in half and stood on its bottom, wider at the cut,
+  // hooped with iron and full of rain.
   function barrel() {
-    const { r, high } = M.BARREL, parts = [], staves = 44;
+    const { r, high } = M.BARREL, parts = [], staves = 44, foot = r * 0.86;
+    const lean = Math.atan2(r - foot, high), long = Math.hypot(r - foot, high), wide = (2 * PI * r) / staves + 0.06;
     for (let k = 0; k < staves; k++) {
-      const a = (k / staves) * PI * 2, wide = (2 * PI * r) / staves + 0.06;
-      parts.push(slab(wide, high, 0.5, [Math.sin(a) * (r - 0.25), high / 2, Math.cos(a) * (r - 0.25)], [0, a, 0],
-        [0x3e2a18, 0x342214, 0x46301c][k % 3]));
+      const stave = slab(wide, long, 0.5, [0, high / 2, (r + foot) / 2 - 0.25], [lean, 0, 0], [0x3e2a18, 0x342214, 0x46301c][k % 3]);
+      parts.push(...placed([stave], [0, 0, 0], [0, (k / staves) * PI * 2, 0]));
     }
     const hoop = (y, out, thick, color) => shape(new THREE.TorusGeometry(out, thick, 8, 72), [0, y, 0], [PI / 2, 0, 0], undefined, color);
-    for (const y of [1.3, high * 0.55, high - 1]) parts.push(hoop(y, r, 0.26, IRON));
-    parts.push(hoop(high, r - 0.25, 0.32, 0x4e3820));
+    for (const y of [1, high - 1]) parts.push(hoop(y, foot + ((r - foot) * y) / high, 0.26, IRON));
+    // The sawn rim, pale where it was cut.
+    parts.push(hoop(high, r - 0.25, 0.32, 0x5a4226));
     parts.push(shape(new THREE.CylinderGeometry(r - 0.5, r - 0.5, 0.1, 56), [0, high - 0.7, 0], [0, 0, 0], undefined, 0x142a36));
     for (const [x, z, out] of [[-1.6, 0.8, 1.5], [1.9, -1.2, 1], [0.5, 2.3, 0.7]]) {
       parts.push(shape(new THREE.TorusGeometry(out, 0.06, 6, 32), [x, high - 0.62, z], [PI / 2, 0, 0], undefined, 0x385664));
