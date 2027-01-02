@@ -203,6 +203,7 @@
         const { RAMP } = root.Mission2, foot = { x: RAMP.foot[0], z: RAMP.foot[1] };
         if (dist(men[0], foot) < 5 && (dist(leader, foot) < 5 || men[0] === leader)) {
           goal.step = 'climbing';
+          goal.toy.lift = 0;
           goal.paths = men.map(route);
           goal.climb = 0;
           radio(state, 'Up the plank with it!');
