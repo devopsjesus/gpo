@@ -1197,6 +1197,11 @@
       const kind = u.kind === 'leader' ? 'rifle' : u.kind;
       const shooting = SHOT[Math.floor(v.shot / FRAME)];
       const rest = u.moving ? `walk${Math.floor(v.travel * 4.5) % WALK}` : null;
+      // Getting through a low way, he is flat on his belly.
+      if (kind === 'rifle' && setting?.crawls?.(battle, u)) {
+        v.kneeling = true;
+        return { dir, ...set.compose('rifle_prone', shooting || 'aim', dir) };
+      }
       // With his arms up, he is carrying something overhead, or cheering.
       if (u.hoist) {
         v.kneeling = false;
@@ -1328,8 +1333,11 @@
         // A man climbing is drawn over what he climbs, though he stands south of
         // it, and one in the can over the ground inside.
         const over = v.unit.sortZ ?? setting?.inside?.(battle, v.unit);
-        const depth = over === undefined ? undefined : toY(over);
-        v.image = { x: v.x, y: v.y, depth, view: v, toy: true, ...image };
+        // Up on something that leans, he is drawn higher, but is still over the
+        // same ground.
+        const lift = setting?.lift?.(battle, v.unit) || 0;
+        const depth = over === undefined ? (lift ? v.y : undefined) : toY(over);
+        v.image = { x: v.x, y: v.y - lift, depth, view: v, toy: true, ...image };
         scene.push(v.image);
         if (v.unit.kind === 'leader') leader = v;
       }

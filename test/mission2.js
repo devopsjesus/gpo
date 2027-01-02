@@ -6,23 +6,28 @@
   const W = 88, H = 64;
   const FENCE = root.Mission1.FENCE, TOP = root.Mission1.TOP;
 
-  // The raised bed: planks round it, [x0, x1] by [z0, z1], and the gaps in them.
+  // The raised bed: planks round it, [x0, x1] by [z0, z1]. The ways through are
+  // where a garden fork leans on the west planks and men walk up it and over,
+  // and where the foot of the south ones has rotted away and they crawl under.
   const BED = { x0: 17, x1: 78, z0: 9, z1: 50 };
-  const WEST_GAP = [20, 26], SOUTH_GAP = [56, 62]; // [from, up to)
+  const FORK_WAY = [22, 24], KNOT = [57, 61]; // [from, up to)
   const inBed = (px, pz) => px > BED.x0 && px < BED.x1 + 1 && pz > BED.z0 && pz < BED.z1 + 1;
   const PLANKS = [];
   for (let x = BED.x0; x <= BED.x1; x++) {
     PLANKS.push([x, BED.z0]);
-    if (x < SOUTH_GAP[0] || x >= SOUTH_GAP[1]) PLANKS.push([x, BED.z1]);
+    if (x < KNOT[0] || x >= KNOT[1]) PLANKS.push([x, BED.z1]);
   }
   for (let z = BED.z0 + 1; z < BED.z1; z++) {
-    if (z < WEST_GAP[0] || z >= WEST_GAP[1]) PLANKS.push([BED.x0, z]);
+    if (z < FORK_WAY[0] || z >= FORK_WAY[1]) PLANKS.push([BED.x0, z]);
     PLANKS.push([BED.x1, z]);
   }
+  // The fork, from its grip on the lawn over the plank to its heel in the bed,
+  // [x, height]; `top` is where it crosses the plank.
+  const FORK = { z: 23, grip: [13, 0.35], heel: [19, 2.15], top: [17.5, 1.7] };
 
-  // The trodden ways on the lawn: from the start in by the west gap, and out by
-  // the south gap to the rain barrel.
-  const WAYS = [[[9, 21], [13, 23], [17.5, 23]], [[59, 50], [59, 57], [68, 57]]];
+  // The trodden ways on the lawn: from the start up to the fork, and from the
+  // rotted hole to the rain barrel.
+  const WAYS = [[[9, 21], [11, 23], [12.5, 23]], [[59, 51], [59, 57], [68, 57]]];
   const along = (points, px, pz) => Math.min(...points.slice(1).map((b, k) => {
     const a = points[k], dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz)));
@@ -76,7 +81,10 @@
   const GNOME = ['gnome', 74.5, 31];
   const THINGS = [
     GNOME, ['pot', 72, 40.5], ['sunflower', 81.5, 16], ['trowel', 40, 13],
-    ['dandelion', 11.5, 40.5], ['dandelion', 50.5, 60], ['dandelion', 22, 56],
+    ['dandelion', 11.5, 40.5], ['dandelion', 50.5, 60], ['dandelion', 31, 58],
+    // A bag of compost and the things left round it, shutting off the front lawn,
+    // and a brick wedged behind the garden, shutting off the back.
+    ['compost', 19, 57.5], ['brickX', 18.5, 8.3],
   ];
   // The broken kite of mission 1 over the dog house, mostly off the west edge.
   const DEN = { x: -2, z: 14, shut: [0, 9, 9, 19] };
@@ -84,7 +92,7 @@
   // goes up.
   const BARREL = { x: 81, z: 57, r: 6, high: 5 };
   const RAMP = { foot: [68.5, 57], top: [75.4, 57], high: 5.6, wide: 2.8 };
-  const SOLID = { gnome: [5, 3], pot: [6, 5] };
+  const SOLID = { gnome: [5, 3], pot: [6, 5], compost: [10, 13], brickX: [6, 1] };
 
   function shut() {
     const into = new Set();
@@ -104,7 +112,7 @@
   }
   // Those that hide men from the player.
   const HIDERS = ['carrot', 'cabbage', 'corn', 'lettuce', 'pumpkin', 'onion', 'stake', 'trellis', 'magazine', 'barrel',
-    'gnome', 'pot', 'sunflower', 'dandelion', 'den'];
+    'gnome', 'pot', 'sunflower', 'dandelion', 'den', 'compost', 'knothole'];
 
   const START = { x: 11, z: 20 };
   // The leader and six riflemen in the wedge.
@@ -122,11 +130,11 @@
     guard: [[66.5, 13.5], [75.5, 18.5], [69.5, 21.5]],
   };
   // Who comes once the GameToy is lifted, and who ten seconds after.
-  const CHASE = [[76.5, 24.5], [76.5, 36.5], [45.5, 13.5]];
+  const CHASE = [[76.5, 24.5], [76.5, 36.5]];
   const CUT_OFF = [[36.5, 59.5], [48.5, 56.5]];
 
   root.Mission2 = {
-    W, H, FENCE, TOP, BED, WEST_GAP, SOUTH_GAP, inBed, path, ground, ROWS, PLANKS, PLANTS, TALL, MAGAZINE, TRELLIS,
+    W, H, FENCE, TOP, BED, FORK_WAY, FORK, KNOT, inBed, path, ground, ROWS, PLANKS, PLANTS, TALL, MAGAZINE, TRELLIS,
     STAKES, PROPS, THINGS, SOLID, DEN, BARREL, RAMP, HIDERS, shut, START, PATROL, TOY, HOME, TAN, CHASE, CUT_OFF,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

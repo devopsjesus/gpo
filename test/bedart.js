@@ -164,21 +164,43 @@
     return parts;
   }
 
-  // A brown onion, far bigger than a man's head and shoulders, half out of the
-  // soil, its papery skin lined from root to neck, with its tall green tubes.
+  // A golden onion sitting in a ring of heaped soil, its papery skin peeling,
+  // and long hollow blue-green leaves, the older ones bent over to the ground.
   function onion(rnd) {
-    const parts = [ball(0.9, [0, 0.62, 0], 0x7a4a20, [1, 0.86, 1]),
-      shape(new THREE.ConeGeometry(0.45, 0.7, 14), [0, 1.55, 0], [0, 0, 0], undefined, 0x8a6a40)];
-    for (let k = 0; k < 11; k++) {
-      const a = (k / 11) * PI * 2;
-      const at = (t) => [Math.cos(a) * 0.9 * Math.cos(t), 0.62 + Math.sin(t) * 0.78, Math.sin(a) * 0.9 * Math.cos(t)];
-      for (let n = 0; n < 6; n++) parts.push(...rod(at(-0.5 + n * 0.3), at(-0.2 + n * 0.3), 0.028, 0.028, 0x543014));
+    const SKIN = 0x8a5418, parts = [];
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * PI * 2 + rnd() * 0.4;
+      parts.push(lump(rnd, 0.3, [Math.cos(a) * 1.05, 0.06, Math.sin(a) * 0.95], k & 1 ? 0x3a2412 : 0x2a1a0c, [1.2, 0.5, 1.2], 0.9, 0));
     }
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * PI * 2 + rnd(), lean = 0.35 + rnd() * 0.55, high = 2.9 + rnd() * 1.2;
-      const mid = [Math.cos(a) * lean * 0.5, high, Math.sin(a) * lean * 0.4];
-      parts.push(...rod([0, 1.6, 0], mid, 0.17, 0.11, 0x46683a));
-      if (k & 1) parts.push(...rod(mid, [mid[0] + Math.cos(a) * 0.8, high - 0.6, mid[2] + Math.sin(a) * 0.6], 0.11, 0.03, 0x527040));
+    parts.push(ball(1.1, [0, 0.55, 0], SKIN, [1, 0.68, 1]),
+      shape(new THREE.CylinderGeometry(0.28, 0.62, 0.55, 14), [0, 1.38, 0], [0, 0, 0], undefined, 0x9a7430),
+      shape(new THREE.CylinderGeometry(0.23, 0.3, 0.5, 12), [0, 1.85, 0], [0, 0, 0], undefined, 0x8a8a4a));
+    // The lines of the skin, running from neck to root, and a loose flake of it.
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * PI * 2 + rnd() * 0.25;
+      const at = (t) => [Math.cos(a) * 1.11 * Math.cos(t), 0.55 + Math.sin(t) * 0.755, Math.sin(a) * 1.11 * Math.cos(t)];
+      for (let n = 0; n < 7; n++) parts.push(...rod(at(-0.35 + n * 0.22), at(-0.13 + n * 0.22), 0.03, 0.03, k & 1 ? 0x5a300c : 0xa87028));
+    }
+    const peel = rnd() * 6;
+    parts.push(ball(0.55, [Math.cos(peel) * 1.08, 0.5, Math.sin(peel) * 1.08], 0xa47434, [0.18, 0.9, 0.7], [0, -peel, -0.5]));
+    const TONES = [0x36604a, 0x467056, 0x2e5440];
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * PI * 2 + rnd() * 0.5, c = Math.cos(a), s = Math.sin(a), tone = TONES[k % 3];
+      const bent = k % 3 === 0, high = bent ? 2.9 + rnd() * 0.6 : 3.6 + rnd() * 1.5, out = 0.5 + rnd() * 0.8;
+      const path = bent
+        ? [[0, 2, 0], [0.5, high, 0.5], [1.2, high + 0.15, 1.2], [1.9, high - 0.7, 1.9], [2.5, high - 2, 2.5], [2.9, 0.15, 2.9]]
+        : [[0, 2, 0], [out * 0.25, 2 + (high - 2) * 0.4, 0], [out * 0.55, 2 + (high - 2) * 0.72, 0], [out, high, 0], [out * 1.5, high + 0.3, 0]];
+      // Bent ones run out along the leaf's heading; upright ones lean that way.
+      const pts = path.map(([d, y, w]) => (bent ? [c * d * 0.75, y, s * w * 0.65] : [c * d, y, s * d * 0.8]));
+      for (let n = 1; n < pts.length; n++) {
+        const thick = (m) => 0.23 * (1 - 0.86 * (m / (pts.length - 1)) ** 2.2);
+        parts.push(...rod(pts[n - 1], pts[n], thick(n - 1), thick(n), tone, true));
+      }
+    }
+    // Fine roots showing on the soil.
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * PI * 2 + rnd();
+      parts.push(...rod([Math.cos(a) * 0.7, 0.1, Math.sin(a) * 0.7], [Math.cos(a + 0.25) * 1.55, 0.03, Math.sin(a + 0.25) * 1.45], 0.035, 0.012, 0x8a8064));
     }
     return parts;
   }
@@ -210,11 +232,12 @@
     return parts;
   }
 
-  // Small pictures and letters, in tiny blocks. Rows are bits from the left; an N
-  // is a block wider than the rest, to have room for its stroke.
+  // Small pictures and letters, in tiny blocks. Rows are bits from the left; an M
+  // and an N are wider than the rest, to have room for their strokes.
   const FONT = {
-    A: [7, 5, 7, 5, 5], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], G: [7, 4, 5, 5, 7], M: [5, 7, 7, 5, 5], N: [9, 13, 11, 9, 9],
-    O: [7, 5, 5, 5, 7], R: [6, 5, 6, 5, 5], T: [7, 2, 2, 2, 2], Y: [5, 5, 2, 2, 2],
+    A: [7, 5, 7, 5, 5], C: [7, 4, 4, 4, 7], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], G: [7, 4, 5, 5, 7], M: [17, 27, 21, 17, 17],
+    N: [9, 13, 11, 9, 9], O: [7, 5, 5, 5, 7], P: [7, 5, 7, 4, 4], R: [6, 5, 6, 5, 5], S: [7, 4, 7, 1, 7], T: [7, 2, 2, 2, 2],
+    Y: [5, 5, 2, 2, 2],
   };
   // The lit blocks of `word`, as [column, row] about its middle.
   function lettering(word) {
@@ -250,7 +273,7 @@
       for (const x of [-0.25, 0.25, 0]) dot(x, -0.1, 0.36, x ? 0x8a420e : 0x9a4c10, 0.9, 1.2);
       dot(0, 0.44, 0.1, 0x3a3e1a, 1, 1.6);
     } else if (kind === 'onion') {
-      dot(0, -0.2, 0.38, 0x5c2842);
+      dot(0, -0.2, 0.38, 0x8a5418);
       leaves(0.3);
     } else {
       dot(0, -0.08, 0.46, 0x8c2012);
@@ -293,16 +316,17 @@
     return parts;
   }
 
-  // The plank edges: boards on edge with their grain and joins, held by iron
-  // stakes driven in outside them.
+  // The plank edges: boards on edge with their grain and joins, held by straight
+  // iron stakes driven in outside them, level with the top of the wood.
+  const THICK = 1.1, BOARD = 1.05;
   function planks(rnd) {
-    const { BED, WEST_GAP, SOUTH_GAP } = M, parts = [], THICK = 1.1, TALL = 1.05;
+    const { BED, KNOT, FORK } = M, parts = [];
     // Each straight run of edge: along x or z, at the middle of its row of cells,
     // from one end to the other, with which side is outside.
     const runs = [
       ['x', BED.z0 + 0.5, BED.x0, BED.x1 + 1, -1],
-      ['x', BED.z1 + 0.5, BED.x0, SOUTH_GAP[0], 1], ['x', BED.z1 + 0.5, SOUTH_GAP[1], BED.x1 + 1, 1],
-      ['z', BED.x0 + 0.5, BED.z0, WEST_GAP[0], -1], ['z', BED.x0 + 0.5, WEST_GAP[1], BED.z1 + 1, -1],
+      ['x', BED.z1 + 0.5, BED.x0, KNOT[0] - 1.5, 1], ['x', BED.z1 + 0.5, KNOT[1] + 1.5, BED.x1 + 1, 1],
+      ['z', BED.x0 + 0.5, BED.z0, BED.z1 + 1, -1],
       ['z', BED.x1 + 0.5, BED.z0, BED.z1 + 1, 1],
     ];
     for (const [way, at, from, to, outside] of runs) {
@@ -313,25 +337,190 @@
       const boards = Math.max(1, Math.round((to - from) / 11)), each = (to - from) / boards;
       for (let b = 0; b < boards; b++) {
         const mid = from + each * (b + 0.5), tone = [WOOD, 0x443422, 0x52402c][Math.floor(rnd() * 3)];
-        box(mid, 0, TALL / 2, each - 0.08, TALL, THICK, tone);
-        box(mid, 0, TALL + 0.02, each - 0.2, 0.04, THICK - 0.14, WOOD_LIT);
+        box(mid, 0, BOARD / 2, each - 0.08, BOARD, THICK, tone);
+        box(mid, 0, BOARD + 0.02, each - 0.2, 0.04, THICK - 0.14, WOOD_LIT);
         // Grain on top and on the faces.
         for (let g = 0; g < 5; g++) {
           const long = 1 + rnd() * 2.5, along = mid + (rnd() - 0.5) * Math.max(0, each - long - 0.4);
-          box(along, (rnd() - 0.5) * 0.4, TALL + 0.05, long, 0.02, 0.05, WOOD_DARK);
+          box(along, (rnd() - 0.5) * 0.4, BOARD + 0.05, long, 0.02, 0.05, WOOD_DARK);
           box(along, 0, 0.2 + rnd() * 0.7, long, 0.06, THICK + 0.02, WOOD_DARK);
         }
         for (const end of [-1, 1]) for (const y of [0.3, 0.75]) box(mid + end * (each / 2 - 0.4), 0, y, 0.14, 0.14, THICK + 0.08, IRON);
       }
-      // The stakes, with their heads bent over the board.
       const braces = Math.max(2, Math.round((to - from) / 6) + 1);
       for (let k = 0; k < braces; k++) {
         const along = from + 0.35 + ((to - from - 0.7) * k) / (braces - 1), out = outside * (THICK / 2 + 0.17);
-        parts.push(...rod(point(along, out, 0), point(along, out, TALL + 0.4), 0.18, 0.18, IRON),
-          ...rod(point(along, out, TALL + 0.4), point(along, -outside * 0.18, TALL + 0.34), 0.17, 0.14, IRON),
+        // None where the fork leans.
+        if (way === 'z' && outside < 0 && Math.abs(along - FORK.z - 0.5) < 2) continue;
+        parts.push(...rod(point(along, out, 0), point(along, out, BOARD + 0.08), 0.18, 0.18, IRON),
           ...rod(point(along, out, 0.25), point(along, out, 0.65), 0.22, 0.22, RUST));
       }
     }
+    return parts;
+  }
+
+  // The board in the south edge whose foot has rotted away, leaving a ragged
+  // hole to crawl through. Above the hole only a thin front lip is left, so that
+  // the dark inside shows from above.
+  function knothole(rnd) {
+    const { BED, KNOT } = M, parts = [], z = BED.z1 + 0.5, front = z + THICK / 2, LIP = 0.5;
+    const left = KNOT[0] - 1.5, right = KNOT[1] + 1.5;
+    const hole = [[0.1, 0], [0.2, 0.34], [0.65, 0.66], [1.3, 0.6], [1.75, 0.84], [2.5, 0.8], [3.05, 0.66], [3.6, 0.62], [3.8, 0.3], [3.9, 0]]
+      .map(([x, y]) => [KNOT[0] + x, y]);
+    const piece = (outline, depth) => {
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: false });
+      parts.push(shape(geo, [0, 0, front - depth], [0, 0, 0], undefined, WOOD));
+    };
+    // Whole to either side, and the eaten lip over the hole.
+    const [first] = hole, last = hole[hole.length - 1];
+    piece([[left, 0], first, [first[0], BOARD], [left, BOARD]], THICK);
+    piece([last, [right, 0], [right, BOARD], [last[0], BOARD]], THICK);
+    piece([...hole, [last[0], BOARD], [KNOT[0] + 3, 0.92], [KNOT[0] + 2.2, BOARD - 0.02], [KNOT[0] + 1.1, 0.9], [first[0], BOARD]], LIP);
+    for (const [x, long] of [[left + 0.7, 1.2], [right - 0.8, 1.3]]) {
+      parts.push(slab(long, 0.02, 0.05, [x, BOARD + 0.06, z + (rnd() - 0.5) * 0.5], [0, 0, 0], WOOD_DARK));
+    }
+    // Black rot on the ground within, and soft dark wood round every edge.
+    parts.push(slab(3.8, 0.03, THICK + 0.6, [KNOT[0] + 2, 0.03, z - 0.2], [0, 0, 0], 0x0c0704));
+    for (let k = 1; k < hole.length; k++) {
+      const [ax, ay] = hole[k - 1], [bx, by] = hole[k];
+      parts.push(...rod([ax, ay, front + 0.02], [bx, by, front + 0.02], 0.11, 0.11, 0x1c1008));
+      for (let n = 0; n < 2; n++) {
+        const t = rnd(), px = ax + (bx - ax) * t, py = ay + (by - ay) * t;
+        parts.push(lump(rnd, 0.14, [px, py, front], rnd() > 0.5 ? 0x2a180c : 0x3a2612, [1.2, 0.8, 0.5], 0.8, 0));
+        if (py > 0.3) parts.push(...rod([px, py, front - 0.1], [px + (rnd() - 0.5) * 0.25, py - 0.22 - rnd() * 0.12, front], 0.06, 0.01, 0x6a4c28));
+      }
+    }
+    // The broken ends where the top has gone, with their splinters.
+    for (const [x, into] of [[first[0], 1], [last[0], -1]]) {
+      for (let k = 0; k < 7; k++) {
+        const at = front - LIP - rnd() * (THICK - LIP);
+        parts.push(lump(rnd, 0.2, [x + into * rnd() * 0.15, BOARD - rnd() * 0.15, at], k & 1 ? 0x5a4022 : 0x2a180c, [1, 0.7, 1], 0.9, 0));
+        parts.push(...rod([x, BOARD - 0.1, at], [x + into * (0.3 + rnd() * 0.5), BOARD - 0.25 - rnd() * 0.3, at + (rnd() - 0.5) * 0.2], 0.08, 0.01, 0x7a5a30));
+      }
+    }
+    // Crumbs of rotten wood on the ground.
+    for (let k = 0; k < 60; k++) {
+      const x = KNOT[0] - 0.5 + rnd() * 5, out = front + 0.1 + rnd() * rnd() * 2;
+      parts.push(lump(rnd, 0.07 + rnd() * 0.14, [x, 0.05, out], [0x4a3218, 0x6a4a24, 0x2c1c0c][k % 3], [1.4, 0.6, 1], 0.9, 0));
+    }
+    return parts;
+  }
+
+  // The garden fork leaning on the west planks: its grip on the lawn, its tines
+  // down in the soil inside.
+  function gardenFork() {
+    const { FORK } = M, ASH = 0x7a542a, STEEL = 0x646c68, SHINE = 0x98a29c, GRIP = 0x7a2418, z = FORK.z + 0.5;
+    const grip = [FORK.grip[0], FORK.grip[1], z], head = [FORK.heel[0], FORK.heel[1], z];
+    const along = (t) => grip.map((v, k) => v + (head[k] - v) * t);
+    const parts = [
+      // A D-shaped grip flat on the lawn.
+      ...rod([grip[0] - 1.1, 0.3, z - 0.8], [grip[0] - 1.1, 0.3, z + 0.8], 0.28, 0.28, GRIP, true),
+      ...[-0.8, 0.8].flatMap((side) => rod([grip[0] - 1.1, 0.3, z + side], [grip[0], 0.35, z + side * 0.15], 0.2, 0.2, STEEL, true)),
+      ...rod(grip, along(0.86), 0.38, 0.42, ASH, true),
+      ...rod(along(0.06), along(0.2), 0.42, 0.42, GRIP, true),
+      ...rod([grip[0] + 0.4, grip[1] + 0.42, z + 0.1], [head[0] - 1.4, head[1] + 0.22, z + 0.1], 0.05, 0.05, 0x9a7440),
+      ...rod(along(0.86), head, 0.36, 0.3, STEEL, true),
+      // The crossbar, and four tines going down into the bed.
+      ...rod([head[0], head[1], z - 1.25], [head[0], head[1], z + 1.25], 0.3, 0.3, STEEL, true),
+    ];
+    for (const side of [-1.2, -0.4, 0.4, 1.2]) {
+      const bend = [head[0] + 1.6, head[1] - 0.45, z + side], tip = [head[0] + 2.9, 0, z + side];
+      parts.push(...rod([head[0], head[1], z + side], bend, 0.2, 0.17, STEEL, true), ...rod(bend, tip, 0.17, 0.04, STEEL, true),
+        ...rod([head[0], head[1] + 0.18, z + side], [bend[0], bend[1] + 0.16, bend[2]], 0.04, 0.04, SHINE));
+    }
+    return parts;
+  }
+
+  // An empty terracotta pot about its foot.
+  function emptyPot() {
+    const CLAY = 0x7e4a30;
+    return [
+      shape(new THREE.CylinderGeometry(1.5, 1.05, 2.4, 24, 1, true), [0, 1.2, 0], [0, 0, 0], undefined, CLAY),
+      shape(new THREE.TorusGeometry(1.52, 0.2, 8, 32), [0, 2.4, 0], [PI / 2, 0, 0], undefined, 0x8a5438),
+      shape(new THREE.CylinderGeometry(1.3, 1.3, 0.05, 24), [0, 1.9, 0], [0, 0, 0], undefined, 0x24140a),
+    ];
+  }
+
+  // A gardening glove lying flat, fingers to the north.
+  function glove() {
+    const CANVAS = 0x44566a, HIDE = 0x5a3a20, parts = [
+      soft(1.7, 0.5, 1.9, 0.22, [0, 0.25, 0], [0, 0, 0], CANVAS),
+      slab(1.2, 0.06, 1.1, [0, 0.52, -0.1], [0, 0, 0], HIDE),
+      soft(1.9, 0.6, 0.7, 0.18, [0, 0.3, 1.25], [0, 0, 0], HIDE),
+      ...rod([0.7, 0.25, 0.1], [1.6, 0.22, -0.7], 0.3, 0.24, CANVAS, true),
+    ];
+    for (const [x, long] of [[-0.62, 1.2], [-0.2, 1.5], [0.22, 1.45], [0.64, 1.1]]) {
+      parts.push(...rod([x, 0.25, -0.8], [x * 1.15, 0.22, -0.8 - long], 0.23, 0.2, CANVAS, true));
+    }
+    return parts;
+  }
+
+  // A hand rake, its prongs down.
+  function handRake() {
+    const parts = [...rod([-2.4, 0.4, 0], [0.2, 0.55, 0], 0.4, 0.34, 0x2e5a4a, true), ...rod([0.2, 0.55, 0], [1.5, 0.7, 0], 0.17, 0.17, 0x646c68)];
+    for (const z of [-0.65, 0, 0.65]) {
+      parts.push(...rod([1.5, 0.7, 0], [2, 0.75, z], 0.14, 0.12, 0x646c68), ...rod([2, 0.75, z], [2.7, 0.55, z], 0.12, 0.1, 0x646c68),
+        ...rod([2.7, 0.55, z], [2.85, 0.02, z], 0.1, 0.03, 0x646c68));
+    }
+    return parts;
+  }
+
+  // A packet of seeds dropped flat, with a picture of what is in it.
+  function packet(kind) {
+    const parts = [slab(2.4, 0.1, 3.2, [0, 0.07, 0], [0, 0, 0], 0x6a6450), slab(2.4, 0.02, 0.7, [0, 0.13, -1.25], [0, 0, 0], 0x2e5a5a)];
+    if (kind === 'tomato') {
+      parts.push(ball(0.75, [0, 0.14, 0.25], 0x8a2012, [1, 0.12, 1]), ball(0.3, [0.1, 0.22, -0.4], 0x36561e, [1.4, 0.15, 0.8]));
+    } else {
+      parts.push(shape(new THREE.ConeGeometry(0.38, 1.6, 10), [0, 0.16, 0.45], [PI / 2, 0, 0], [1, 1, 0.2], 0xa04a0c),
+        ball(0.42, [0, 0.16, -0.5], 0x36561e, [1.2, 0.15, 0.9]));
+    }
+    return parts;
+  }
+
+  // The bag of compost, slumped on the lawn and spilling, with what was left
+  // round it. About its own middle.
+  function compost(rnd) {
+    const SACK = 0x232a24, SACK_LIT = 0x313a30, SOIL = [0x2a1a0e, 0x3a2614, 0x1e120a];
+    const bag = [soft(7.4, 2.6, 10, 1.25, [0, 1.35, 0], [0, 0, 0], SACK)];
+    // Slumped and creased.
+    for (let k = 0; k < 16; k++) {
+      const x = (rnd() - 0.5) * 5, z = (rnd() - 0.5) * 7.4;
+      bag.push(ball(1.2 + rnd() * 0.5, [x, 1.5 + rnd() * 0.35, z], SACK, [1.2, 0.65, 1.2]));
+    }
+    for (let k = 0; k < 18; k++) {
+      const x = (rnd() - 0.5) * 6, z = (rnd() - 0.5) * 8.6;
+      bag.push(...rod([x, 2.75 + rnd() * 0.2, z], [x + (rnd() - 0.5) * 2, 2.6 + rnd() * 0.25, z + (rnd() - 0.5) * 2], 0.07, 0.03, SACK_LIT));
+    }
+    // The sealed end, crimped, and the torn one.
+    for (let x = -3.3; x <= 3.3; x += 0.55) {
+      bag.push(slab(0.3, 0.5, 0.8, [x, 0.9, -5.1], [0, (rnd() - 0.5) * 0.4, 0], SACK_LIT));
+      bag.push(slab(0.35, 0.2, 0.6 + rnd() * 0.9, [x, 1 + rnd() * 0.9, 5 + rnd() * 0.25], [(rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.6, 0], SACK_LIT));
+    }
+    // Its label: a sprout and the word.
+    bag.push(slab(6.4, 0.16, 5, [0, 3.05, -0.4], [0, 0, 0], 0x6e6650), slab(6.4, 0.04, 0.55, [0, 3.16, -2.6], [0, 0, 0], 0x7a3018));
+    for (const [c, r] of lettering('COMPOST')) bag.push(slab(0.21, 0.04, 0.34, [c * 0.21, 3.16, 0.9 + r * 0.34], [0, 0, 0], 0x14100c));
+    bag.push(...rod([0, 3.18, -0.5], [0, 3.18, -1.7], 0.12, 0.12, 0x36561e),
+      ball(0.75, [-0.65, 3.14, -1.6], 0x42662a, [1, 0.08, 0.55], [0, 0.5, 0]), ball(0.75, [0.65, 3.14, -1.75], 0x36561e, [1, 0.08, 0.55], [0, -0.5, 0]));
+    const parts = placed(bag, [0, 0, -0.9], [0, 0.14, 0]);
+    // Compost spilled from the torn end.
+    for (let k = 0; k < 150; k++) {
+      const out = rnd() * rnd() * 3.4, x = (rnd() - 0.5) * (6 - out);
+      parts.push(lump(rnd, 0.16 + rnd() * 0.34, [x - 0.6, Math.max(0.05, 0.9 - out * 0.45) * rnd(), 4.2 + out], SOIL[k % 3], [1, 0.7, 1], 0.8, 0));
+    }
+    const put = (made, x, z, turn = 0) => parts.push(...placed(made, [x, 0, z], [0, turn, 0]));
+    put(emptyPot(), -4.4, 4.2);
+    put(placed(emptyPot(), [0, 0.8, 0]), -4.4, 4.2);
+    put(placed(emptyPot(), [0, 1.05, 0], [0, 0, PI / 2 - 0.2]), 3.8, 5.4, 0.7);
+    put(things.spade(rnd), 5, 2.4, 1.2);
+    put(glove(), 4.4, -4.6, -0.5);
+    put(placed(glove(), [0, 0.25, 0], [0.06, 0, 0]), 5, -3.4, 0.4);
+    put(handRake(), -4.2, -4.4, 0.9);
+    put(packet('tomato'), -4.5, -0.6, 0.35);
+    put(packet('carrot'), -4.8, 1.4, -0.5);
+    // A ball of twine.
+    put([ball(0.85, [0, 0.8, 0], 0x6a5a36), ...[[0, 0], [0.9, 0.4], [1.9, -0.5], [0.4, 1.3]].map(([a, b]) => shape(
+      new THREE.TorusGeometry(0.84, 0.06, 6, 24), [0, 0.8, 0], [a, b, 0], undefined, 0x8a7848)),
+    ...rod([0.6, 0.3, 0.6], [2.2, 0.08, 0.2], 0.05, 0.05, 0x8a7848)], -2.6, 5.6);
     return parts;
   }
 
@@ -407,7 +596,7 @@
   }
 
   const PLANTS = { carrot, cabbage, corn, lettuce, pumpkin, onion };
-  const MAKE = { gnome, sunflower, pot: things.pot, trowel: things.trowel, dandelion: things.dandelion };
+  const MAKE = { gnome, sunflower, compost, pot: things.pot, trowel: things.trowel, dandelion: things.dandelion, brickX: things.brick };
   // A real garden gnome, lettuce, pumpkin and plant label stand far over the men.
   const SCALE = { gnome: 1.55, lettuce: 1.5, pumpkin: 1.5, cabbage: 1.1 }, LABEL = 1.8;
   // The things that hide men, as `lying` built them.
@@ -429,6 +618,8 @@
     // One carrot lies pulled up where it grew.
     for (const x of M.ROWS[0][5]) add(placed(pulled(), [x + 1.6, 0, M.ROWS[0][1] + 1.4]));
     add(planks(rnd));
+    add(knothole(rnd), true);
+    add(gardenFork());
     add(magazine(), true);
     const { BARREL, DEN } = M;
     add(placed(barrel(), [BARREL.x, 0, BARREL.z]), true);
@@ -511,14 +702,18 @@
   const dunk = (state) => state.mission?.steps?.[0]?.find((g) => g.type === 'dunk');
   const UP = ['climbing', 'dropping'];
 
+  // Whether a spot is in or at the rotted hole.
+  const atHole = (p) => p.x > M.KNOT[0] - 0.5 && p.x < M.KNOT[1] + 0.5 && Math.abs(p.z - M.BED.z1 - 0.5) < 1.6;
+
   // The GameToy and its shadow, to be drawn among the men: lying, under them all;
   // carried, just behind those carrying it, so that their raised hands close
-  // over it.
+  // over it; and pushed flat through the rotted hole.
   function covers(state, baker) {
     const goal = dunk(state);
     if (!goal || goal.step === 'sunk') return [];
     const { toy } = goal, x = Math.round(toy.x * PPT), y = Math.round(toy.z * PPT * SIN);
-    const up = UP.includes(goal.step), carried = goal.step === 'carried';
+    const through = goal.step === 'carried' && toy.x > M.KNOT[0] - 0.5 && toy.x < M.KNOT[1] + 0.5 && Math.abs(toy.z - M.BED.z1 - 0.5) < 3;
+    const up = UP.includes(goal.step), carried = goal.step === 'carried' && !through;
     // Half tiles of height, so that few sprites are made on the way up.
     const height = up ? Math.round((toy.lift + HEIGHT) * 2) / 2 : carried ? HEIGHT : 0;
     const tip = goal.step === 'dropping' ? Math.round((toy.tipped || 0) * 5) / 5 : 0;
@@ -527,7 +722,9 @@
     if (carried) order = Math.min(...goal.bearers.map((id) => Math.round(state.units.find((u) => u.id === id).z * PPT * SIN))) - 1;
     // Behind those carrying it, on the ground or up the plank.
     else if (up) order = Math.round((M.BARREL.z + M.BARREL.r) * PPT * SIN) - 1;
-    const row = up ? Infinity : y;
+    // Going through the hole it is under the lip of the board, which lies south
+    // of its far end.
+    const row = up ? Infinity : through ? Math.round((toy.z - 2.6) * PPT * SIN) : y;
     return [{ x, y, row, shadow: made.shadow, layers: [] }, { x, y: order, row, layers: [[made.body, 0, y - order]] }];
   }
 
@@ -539,6 +736,15 @@
     boxes: () => [[0, 0, W, H]],
     occluders: () => hiding.splice(0),
     covers,
+    // How high up the leaning fork a man crossing it is, in screen pixels.
+    lift: (state, u) => {
+      const { FORK } = M, { grip, top, heel } = FORK;
+      if (Math.abs(u.z - FORK.z - 0.5) > 0.8 || u.x <= grip[0] || u.x >= heel[0] + 1) return 0;
+      const h = u.x < top[0] ? (top[1] * (u.x - grip[0])) / (top[0] - grip[0]) : (top[1] * (heel[0] + 1 - u.x)) / (heel[0] + 1 - top[0]);
+      return Math.round(h * PPT * Math.cos(0.9));
+    },
+    // Whether a man is down on his belly, getting through the hole.
+    crawls: (state, u) => atHole(u),
     // Up the plank, a man is drawn where one further north would be, but is in
     // front of the barrel.
     inside: (state, u) => {

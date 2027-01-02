@@ -125,7 +125,7 @@
     const pebble = (colour) => [[-1, 0, ground(colour)], [0, 0, ground(colour)],
       [0, -1, ground(colour.map((c) => c * 1.1))], [1, 0, ground(colour.map((c) => c * 0.7))],
       [0, 1, ground(colour.map((c) => c * 0.55))]];
-    const size = look.stripes ? 0.7 : 1; // a mown lawn is short
+    const size = look.mown ? 0.7 : 1; // a mown lawn is short
     return {
       tufts: several(12, (dots) => {
         const base = rgb(look.tufts[Math.floor(rnd() * look.tufts.length)]), k = size * (0.6 + rnd() * 0.8), turn = rnd() * 6.3;
@@ -259,11 +259,7 @@
     const ex = bx + Math.ceil(area.w / PPT), ez = bz + Math.round(area.h / (PPT * SIN));
 
     // What a square is like, taken at its middle.
-    const shade = (x, z) => {
-      const p = step(0.35, 0.68, fbm((x + 0.5) * 0.33, (z + 0.5) * 0.33));
-      const stripe = look.stripes && Math.floor(x / 2) % 2 ? 1 : 0;
-      return Math.min(2, Math.round(p * (look.stripes ? 1 : 2)) + stripe);
-    };
+    const shade = (x, z) => Math.round(2 * step(0.35, 0.68, fbm((x + 0.5) * 0.33, (z + 0.5) * 0.33)));
     const layers = [
       ['dark', (x, z) => +(fbm((x + 0.5) * 0.8 + 31, (z + 0.5) * 0.8) > 0.62)],
       ['mud', (x, z) => +(!!look.mud && fbm((x + 0.5) * 0.45 + 57, (z + 0.5) * 0.45 + 11) > 0.66)],
@@ -308,7 +304,7 @@
         stamp(list, x, z, rnd());
       }
     };
-    scatter(bits.tufts, Math.round((look.stripes ? 4200 : 3200) * spread), GRASS);
+    scatter(bits.tufts, Math.round((look.mown ? 4200 : 3200) * spread), GRASS);
     if (look.daisies && daisies) scatter(bits.daisies, Math.round(110 * spread), GRASS);
     scatter(bits.pebbles, Math.round(((look.ruts ? 800 : 500) * road) / 120), DIRT);
 

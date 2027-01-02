@@ -69,7 +69,7 @@
   // tools for its own things, and `more` adds to them: [tool, label, key].
   // `ground` is what `ground.js` lays: three `shades` of grass and a `dark`
   // patch on them, grass `tufts`, the `fringe` that spills over road edges,
-  // `stripes` from a mower, `mud` patches, a `stream`, wheel `ruts` on the
+  // `mown` short by a mower, `mud` patches, a `stream`, wheel `ruts` on the
   // roads, and `daisies` and fallen `leaves`.
   const SETTINGS = {
     field: {
@@ -85,7 +85,7 @@
       ground: {
         shades: [[42, 62, 38], [50, 68, 40], [60, 76, 45]], dark: [34, 56, 36],
         tufts: [0x3c5628, 0x485e2e, 0x324a24, 0x4e5a30], fringe: [[52, 76, 36], [64, 84, 42], [44, 66, 34]],
-        stripes: true, daisies: true, leaves: true,
+        mown: true, daisies: true, leaves: true,
       },
       tools: {
         tree: ['flower', 'Flower'], rock: ['marble', 'Crayons'], bag: ['brick', 'Brick'], log: ['fence', 'Fence'],
