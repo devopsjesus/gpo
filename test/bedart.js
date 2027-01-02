@@ -210,17 +210,23 @@
     return parts;
   }
 
-  // Small pictures and letters, in tiny blocks. Rows are bits from the left.
+  // Small pictures and letters, in tiny blocks. Rows are bits from the left; an N
+  // is a block wider than the rest, to have room for its stroke.
   const FONT = {
-    A: [7, 5, 7, 5, 5], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], G: [7, 4, 5, 5, 7], M: [5, 7, 7, 5, 5], N: [6, 5, 5, 5, 5],
+    A: [7, 5, 7, 5, 5], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], G: [7, 4, 5, 5, 7], M: [5, 7, 7, 5, 5], N: [9, 13, 11, 9, 9],
     O: [7, 5, 5, 5, 7], R: [6, 5, 6, 5, 5], T: [7, 2, 2, 2, 2], Y: [5, 5, 2, 2, 2],
   };
   // The lit blocks of `word`, as [column, row] about its middle.
   function lettering(word) {
-    const blocks = [], wide = word.length * 4 - 1;
-    [...word].forEach((letter, n) => FONT[letter].forEach((bits, row) => {
-      for (let c = 0; c < 3; c++) if (bits & (4 >> c)) blocks.push([n * 4 + c - (wide - 1) / 2, row - 2]);
-    }));
+    const letters = [...word].map((letter) => [FONT[letter], Math.max(...FONT[letter]).toString(2).length]);
+    const blocks = [];
+    let left = -(letters.reduce((sum, [, wide]) => sum + wide + 1, -1) - 1) / 2;
+    for (const [rows, wide] of letters) {
+      rows.forEach((bits, row) => {
+        for (let c = 0; c < wide; c++) if (bits & (1 << (wide - 1 - c))) blocks.push([left + c, row - 2]);
+      });
+      left += wide + 1;
+    }
     return blocks;
   }
 
@@ -265,13 +271,13 @@
       const on = (u, v, up = 0) => [x + s * (u * Math.cos(slope) + up * Math.sin(slope)), high - u * Math.sin(slope) + up * Math.cos(slope), mid + v];
       const lie = [0, 0, -s * slope];
       const panel = (u, v, across, down, up, color) => parts.push(slab(across, 0.05, down, on(u, v, up), lie, color));
-      panel(long / 2, 0, long, deep, 0, s < 0 ? GREEN : 0x3a2c48);
+      panel(long / 2, 0, long, deep, 0, s > 0 ? GREEN : 0x3a2c48);
       // The pages under the cover, their edges showing at each end.
       parts.push(slab(long, 0.26, deep - 0.25, on(long / 2, 0, -0.17), lie, 0x8a8678));
       panel(long / 2, deep / 2 - 0.12, long, 0.22, 0.04, CREAM);
-      if (s < 0) {
-        // The front cover: its name, and a great big tomato.
-        for (const [c, r] of lettering('GARDEN')) panel(long / 2 - c * 0.26, -deep / 2 + 1.8 + r * 0.32, 0.26, 0.32, 0.07, CREAM);
+      if (s > 0) {
+        // The front cover, on the right as it lies: its name, and a great big tomato.
+        for (const [c, r] of lettering('GARDEN')) panel(long / 2 + c * 0.26, -deep / 2 + 1.8 + r * 0.32, 0.26, 0.32, 0.07, CREAM);
         parts.push(ball(1.3, on(long * 0.52, 1.4, 0.03), 0x8a1e12, [1, 0.07, 1], lie));
         parts.push(ball(0.5, on(long * 0.52 - 0.45, 0.35, 0.06), LEAF_LIT, [0.6, 0.12, 1], lie));
         panel(long * 0.5, deep / 2 - 0.9, long * 0.7, 0.28, 0.05, 0x8a6a14);
