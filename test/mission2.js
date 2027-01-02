@@ -94,7 +94,7 @@
 
   // Other things, [kind, x, z] by their middles.
   const THINGS = [
-    ['gnome', 84, 30], ['pot', 84, 42], ['sunflower', 81.5, 16], ['trowel', 40, 13],
+    ['gnome', 36.5, 41.5], ['pot', 84, 42], ['sunflower', 81.5, 16], ['trowel', 40, 13],
     ['dandelion', 11.5, 40.5], ['dandelion', 50.5, 60], ['dandelion', 31, 58],
     // A bag of compost and the things left round it, on the front lawn.
     ['compost', 17.5, 59.5],
