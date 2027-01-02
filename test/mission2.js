@@ -8,7 +8,7 @@
 
   // The raised bed: planks round it, [x0, x1] by [z0, z1], and the gaps in them.
   const BED = { x0: 17, x1: 78, z0: 9, z1: 50 };
-  const WEST_GAP = [20, 26], SOUTH_GAP = [62, 68]; // [from, up to)
+  const WEST_GAP = [20, 26], SOUTH_GAP = [56, 62]; // [from, up to)
   const inBed = (px, pz) => px > BED.x0 && px < BED.x1 + 1 && pz > BED.z0 && pz < BED.z1 + 1;
   const PLANKS = [];
   for (let x = BED.x0; x <= BED.x1; x++) {
@@ -22,7 +22,7 @@
 
   // The trodden ways on the lawn: from the start in by the west gap, and out by
   // the south gap to the rain barrel.
-  const WAYS = [[[9, 21], [13, 23], [17.5, 23]], [[65, 50], [65, 57], [70, 57]]];
+  const WAYS = [[[9, 21], [13, 23], [17.5, 23]], [[59, 50], [59, 57], [63, 57]]];
   const along = (points, px, pz) => Math.min(...points.slice(1).map((b, k) => {
     const a = points[k], dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz)));
@@ -33,21 +33,23 @@
 
   // The rows, each a crop planted from its first tile at even steps, but for
   // one or two that never came up: [kind, z, from, to, step, missing, wide, deep].
+  // The plants are to scale with a 5 cm man, if a little small.
   const ROWS = [
-    ['carrot', 18, 24, 66, 3, [39, 54], 1, 1],
-    ['cabbage', 24, 24, 64, 4, [44], 2, 2],
-    ['corn', 31, 32, 66, 1, [38, 61], 1, 1],
-    ['lettuce', 37, 24, 66, 3, [45], 1, 1],
-    ['pumpkin', 43, 25, 61, 6, [43, 49], 3, 2],
-    ['onion', 47, 24, 60, 3, [36], 1, 1],
+    ['carrot', 15, 25, 65, 4, [37, 53], 2, 2],
+    ['cabbage', 20, 24, 59, 8, [48], 5, 3],
+    ['corn', 28, 32, 65, 3, [41, 62], 1, 1],
+    ['lettuce', 33, 24, 66, 8, [48], 5, 4],
+    ['pumpkin', 39, 24, 60, 12, [36], 8, 5],
+    ['onion', 46, 24, 64, 4, [36], 2, 2],
   ];
   // Where the corn stops for the magazine: lying open and face down like a ^,
   // it is walked through from end to end. Its two covers are walls.
-  const MAGAZINE = { x: 51.5, z: 31.5, walls: [48, 54], from: 27, to: 36 };
+  const MAGAZINE = { x: 51.5, z: 28.5, walls: [47, 55], from: 24, to: 33 };
   // Tomatoes on trellises along the back: [x from, up to), on row 11.
   const TRELLIS = { z: 11, runs: [[24, 31], [34, 41], [44, 51], [54, 61], [66, 77]] };
-  // A stake at the head of each row says what grows there: [kind, x, z].
-  const STAKES = [...ROWS.map(([kind, z]) => [kind, 21.5, z + 0.5]), ['tomato', 21.5, 11.5]];
+  // A label at the head of each row says what grows there: [kind, x, z], the
+  // tile it stands in.
+  const STAKES = [...ROWS.map(([kind, z, , , , , , deep]) => [kind, 21, z + Math.floor(deep / 2)]), ['tomato', 21, 11]];
 
   const inside = (x, [from, upTo]) => x >= from && x < upTo;
   // Every plant, [kind, x, z, wide, deep], by its north-west tile.
@@ -59,12 +61,13 @@
     }
     return row;
   });
-  // The tall ones block sight and hide men.
+  // The tall ones block sight.
   const TALL = ['corn', 'pumpkin'];
   const prop = (x, z, type, wide = 1, deep = 1) => [type, x, z, wide, deep];
   const PROPS = [
     ...PLANKS.map(([x, z]) => prop(x, z, 'plank')),
     ...PLANTS.map(([kind, x, z, wide, deep]) => prop(x, z, TALL.includes(kind) ? 'stalk' : 'veg', wide, deep)),
+    ...STAKES.map(([, x, z]) => prop(x, z, 'veg')),
     ...TRELLIS.runs.map(([from, upTo]) => prop(from, TRELLIS.z, 'stalk', upTo - from)),
     ...MAGAZINE.walls.map((x) => prop(x, MAGAZINE.from, 'stalk', 1, MAGAZINE.to - MAGAZINE.from)),
   ];
@@ -72,15 +75,15 @@
   // Other things, [kind, x, z] by their middles.
   const GNOME = ['gnome', 74.5, 31];
   const THINGS = [
-    GNOME, ['pot', 72, 40.5], ['sunflower', 76, 10], ['trowel', 40, 13.5],
+    GNOME, ['pot', 72, 40.5], ['sunflower', 81.5, 16], ['trowel', 40, 13],
     ['dandelion', 11.5, 40.5], ['dandelion', 50.5, 60], ['dandelion', 22, 56],
   ];
   // The broken kite of mission 1 over the dog house, mostly off the west edge.
   const DEN = { x: -2, z: 14, shut: [0, 9, 9, 19] };
   // The rain barrel, and the plank leaned on its rim that the GameToy goes up.
-  const BARREL = { x: 81, z: 57, r: 4.4, high: 6.4 };
-  const RAMP = { foot: [69.5, 57], top: [76.6, 57], high: 7, wide: 2.4 };
-  const SOLID = { gnome: [3, 2], pot: [4, 3] };
+  const BARREL = { x: 81, z: 57, r: 6, high: 10 };
+  const RAMP = { foot: [63.5, 57], top: [75.4, 57], high: 10.6, wide: 2.8 };
+  const SOLID = { gnome: [5, 3], pot: [6, 5] };
 
   function shut() {
     const into = new Set();
@@ -99,7 +102,8 @@
     return [...into];
   }
   // Those that hide men from the player.
-  const HIDERS = ['corn', 'pumpkin', 'trellis', 'magazine', 'barrel', 'gnome', 'pot', 'sunflower', 'dandelion', 'den'];
+  const HIDERS = ['carrot', 'cabbage', 'corn', 'lettuce', 'pumpkin', 'onion', 'stake', 'trellis', 'magazine', 'barrel',
+    'gnome', 'pot', 'sunflower', 'dandelion', 'den'];
 
   const START = { x: 11, z: 20 };
   // The leader and six riflemen in the wedge.
@@ -112,12 +116,12 @@
   // The tan army, by where it is posted. Those lying in wait stay hidden behind
   // the corn, the pumpkins and the trellises until they fire.
   const TAN = {
-    gate: [[30.5, 20.5], [29.5, 27.5]],
-    ambush: [[40.5, 28.5], [58.5, 28.5], [32.5, 41.5], [56.5, 41.5], [57.5, 13.5]],
-    guard: [[66.5, 13.5], [75.5, 18.5], [69.5, 20.5]],
+    gate: [[30.5, 18.5], [29.5, 25.5]],
+    ambush: [[38.5, 26.5], [57.5, 26.5], [31.5, 38.5], [51.5, 45.5], [58.5, 13.5]],
+    guard: [[66.5, 13.5], [75.5, 18.5], [69.5, 21.5]],
   };
   // Who comes once the GameToy is lifted, and who ten seconds after.
-  const CHASE = [[76.5, 28.5], [76.5, 34.5], [45.5, 14.5]];
+  const CHASE = [[76.5, 24.5], [76.5, 36.5], [45.5, 13.5]];
   const CUT_OFF = [[36.5, 59.5], [48.5, 56.5]];
 
   root.Mission2 = {

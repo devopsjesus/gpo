@@ -13,31 +13,48 @@
   const STEM = 0x35502a, LEAF = 0x2c4a2a, LEAF_LIT = 0x3c5c32, IRON = 0x24201e, RUST = 0x4a2a18;
   const WOOD = 0x4a3a28, WOOD_DARK = 0x2e2418, WOOD_LIT = 0x5a4830;
 
-  // A leaf blade rising from the ground toward `heading`, its tip drooping.
-  function blade(heading, long, wide, lift, color) {
-    const parts = [];
-    for (let k = 0; k < 6; k++) {
-      const t = (k + 0.5) / 6, r = t * long, y = Math.sin(t * PI * 0.75) * lift;
-      const slope = Math.cos(t * PI * 0.75) * lift * PI * 0.75 / long;
-      parts.push(ball(1, [r, y + 0.06, 0], color, [long / 9, 0.05, wide * Math.sin(PI * (t * 0.8 + 0.1)) / 2], [0, 0, Math.atan(slope)]));
+  // A smooth leaf rising from the ground toward `heading`, folded along its
+  // middle, its tip drooping. `rib` is the colour of its midrib. A `round` one
+  // ends broad, with wavy edges; others come to a point.
+  function blade(heading, long, wide, lift, color, rib, round = false) {
+    const N = 12, rows = [];
+    for (let k = 0; k <= N; k++) {
+      const t = k / N, x = t * long, y = Math.sin(t * PI * 0.75) * lift + 0.08;
+      const half = (wide / 2) * (round ? Math.sqrt(Math.max(0.03, 1 - ((t - 0.55) / 0.47) ** 2))
+        : Math.max(0, Math.sin(PI * (0.12 + t * 0.88))) ** 0.8);
+      const fold = half * 0.3, wave = round ? half * 0.16 * Math.sin(k * 2.1) : 0;
+      rows.push([[x, y + fold + wave, -half], [x, y, 0], [x, y + fold - wave, half]]);
     }
+    const points = [];
+    for (let k = 0; k < N; k++) {
+      for (const side of [0, 1]) {
+        const [a, b, c, d] = [rows[k][side], rows[k + 1][side], rows[k + 1][side + 1], rows[k][side + 1]];
+        // Both faces, so that it is seen from above and from below.
+        points.push(...a, ...c, ...b, ...a, ...d, ...c, ...a, ...b, ...c, ...a, ...c, ...d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.computeVertexNormals();
+    const parts = [shape(geo, [0, 0, 0], [0, 0, 0], [1, 1, 1], color)];
+    if (rib) for (let k = 0; k < N - 1; k++) parts.push(...rod(rows[k][1], rows[k + 1][1], 0.06, 0.04, rib));
     return placed(parts, [0, 0, 0], [0, -heading, 0]);
   }
 
-  // A low orange crown just out of the soil, under a bush of fine feathery tops.
+  // Orange shoulders out of the soil, under a great bush of fine feathery tops.
   function carrot(rnd) {
     const parts = [];
-    for (const [x, z] of [[-0.24, -0.1], [0.26, 0.18]]) {
-      parts.push(ball(0.22, [x, 0.08, z], 0xa85010, [1, 0.8, 1]));
-      for (let k = 0; k < 7; k++) {
-        const a = (k / 7) * PI * 2 + rnd(), out = 0.3 + rnd() * 0.4, high = 1 + rnd() * 0.55;
+    for (const [x, z] of [[-0.5, -0.2], [0.5, 0.35]]) {
+      parts.push(ball(0.46, [x, 0.12, z], 0xa85010, [1, 0.75, 1]));
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * PI * 2 + rnd(), out = 0.4 + rnd() * 0.75, high = 2 + rnd() * 1.1;
         const tip = [x + Math.cos(a) * out, high, z + Math.sin(a) * out * 0.8];
-        parts.push(...rod([x, 0.2, z], tip, 0.03, 0.015, STEM));
-        for (let n = 2; n <= 5; n++) {
-          const t = n / 5.2, p = [x + (tip[0] - x) * t, 0.2 + (high - 0.2) * t, z + (tip[2] - z) * t];
+        parts.push(...rod([x, 0.4, z], tip, 0.05, 0.02, STEM));
+        for (let n = 2; n <= 7; n++) {
+          const t = n / 7.2, p = [x + (tip[0] - x) * t, 0.4 + (high - 0.4) * t, z + (tip[2] - z) * t];
           for (const s of [-1, 1]) {
-            parts.push(ball(1, [p[0] - Math.sin(a) * s * 0.12, p[1], p[2] + Math.cos(a) * s * 0.12], n & 1 ? 0x3e6226 : 0x52742e,
-              [0.035, 0.03, 0.15], [0, -a + s * 0.8, 0]));
+            parts.push(ball(1, [p[0] - Math.sin(a) * s * 0.2, p[1], p[2] + Math.cos(a) * s * 0.2], n & 1 ? 0x3e6226 : 0x52742e,
+              [0.05, 0.04, 0.27], [0, -a + s * 0.8, 0]));
           }
         }
       }
@@ -48,115 +65,146 @@
   // One pulled up and dropped: the long tapering root that says what they are.
   function pulled() {
     const parts = [
-      shape(new THREE.ConeGeometry(0.34, 2, 14), [0.6, 0.3, 0], [0, 0, -PI / 2], undefined, 0xa85010),
-      ball(0.34, [-0.4, 0.3, 0], 0xa85010, [0.5, 1, 1]),
-      ...[0.2, 0.6, 1].flatMap((x) => rod([x, 0.62 - x * 0.16, -0.16], [x, 0.62 - x * 0.16, 0.16], 0.02, 0.02, 0x6a3008)),
+      shape(new THREE.ConeGeometry(0.66, 4, 18), [1.2, 0.6, 0], [0, 0, -PI / 2], undefined, 0xa85010),
+      ball(0.66, [-0.8, 0.6, 0], 0xa85010, [0.5, 1, 1]),
+      ...[0.3, 1.1, 1.9].flatMap((x) => rod([x, 1.22 - x * 0.17, -0.3], [x, 1.22 - x * 0.17, 0.3], 0.04, 0.04, 0x6a3008)),
     ];
-    for (const z of [-0.5, -0.15, 0.2, 0.52]) {
-      parts.push(...rod([-0.5, 0.3, 0], [-1.6, 0.12, z], 0.04, 0.02, STEM));
-      for (let n = 1; n <= 4; n++) parts.push(ball(0.12, [-0.5 - n * 0.27, 0.16, z * (n / 4)], 0x47682c, [1.2, 0.4, 0.9]));
+    for (const z of [-1, -0.35, 0.35, 1]) {
+      parts.push(...rod([-1, 0.6, 0], [-3.2, 0.2, z], 0.08, 0.04, STEM));
+      for (let n = 1; n <= 6; n++) {
+        for (const s of [-1, 1]) {
+          parts.push(...placed(blade(PI + s * 0.7 - z * 0.3, 0.75, 0.2, 0.1, n & 1 ? 0x47682c : 0x3e6226), [-1 - n * 0.34, 0.55 - n * 0.055, z * (n / 6)]));
+        }
+      }
     }
     return placed(parts, [0, 0, 0], [0, 0.4, 0]);
   }
 
-  // A round head cupped in broad blue-green leaves.
+  // A great round head cupped in broad blue-green leaves with pale ribs.
   function cabbage(rnd) {
     const parts = [], turn = rnd() * 6;
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * PI * 2 + turn;
-      parts.push(ball(1, [Math.cos(a) * 0.62, 0.32, Math.sin(a) * 0.55], k & 1 ? 0x2a463c : 0x345448, [0.5, 0.09, 0.44], [0, -a, 0.55]));
-      parts.push(...rod([Math.cos(a) * 0.2, 0.18, Math.sin(a) * 0.2], [Math.cos(a) * 0.92, 0.55, Math.sin(a) * 0.82], 0.04, 0.02, 0x5a7460));
-    }
-    parts.push(ball(0.55, [0, 0.55, 0], 0x466650, [1, 0.88, 1]));
-    for (let k = 0; k < 3; k++) {
-      const a = k * 2.2 + turn;
-      parts.push(ball(0.5, [Math.cos(a) * 0.1, 0.55, Math.sin(a) * 0.1], 0x52705a, [0.34, 0.9, 1], [0, -a, 0.25]));
-    }
-    return parts;
-  }
-
-  // Tall stalks with long drooping leaves, cobs in their husks and tassels.
-  function corn(rnd) {
-    const parts = [], high = 3.8 + rnd() * 0.8, x = (rnd() - 0.5) * 0.3, z = (rnd() - 0.5) * 0.3;
-    parts.push(...rod([x, 0, z], [x, high, z], 0.13, 0.07, 0x47562a));
-    for (let k = 0; k < 5; k++) {
-      const leaf = blade(k * 2.4 + rnd(), 1.1 + rnd() * 0.5, 0.42, 0.6 - k * 0.04, k & 1 ? LEAF_LIT : 0x4a622c);
-      parts.push(...placed(leaf, [x, 0.4 + (k * high) / 6.5, z]));
-    }
-    for (const [side, y] of [[1, high * 0.5], [-1, high * 0.68]]) {
-      parts.push(ball(1, [x + side * 0.2, y, z + 0.12], 0x86701e, [0.14, 0.42, 0.14], [0, 0, -side * 0.35]));
-      parts.push(ball(1, [x + side * 0.15, y - 0.18, z + 0.1], 0x52622a, [0.17, 0.32, 0.17], [0, 0, -side * 0.35]));
-    }
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * PI * 2;
-      parts.push(...rod([x, high, z], [x + Math.cos(a) * 0.35, high + 0.45 + rnd() * 0.25, z + Math.sin(a) * 0.35], 0.035, 0.02, 0x6a5426));
-    }
-    return parts;
-  }
-
-  // A frilled rosette, paler than the cabbages.
-  function lettuce(rnd) {
-    const parts = [];
-    for (const [count, out, y, tone] of [[9, 0.38, 0.2, 0x3e5c22], [7, 0.24, 0.36, 0x4c6c28], [4, 0.1, 0.48, 0x5a7a30]]) {
-      for (let k = 0; k < count; k++) {
-        const a = (k / count) * PI * 2 + rnd();
-        parts.push(lump(rnd, 0.24, [Math.cos(a) * out, y, Math.sin(a) * out], tone, [1.1, 0.5, 1.1], 0.75, 1));
-      }
-    }
-    return parts;
-  }
-
-  // A fat ribbed pumpkin on its vine, with its big leaves.
-  function pumpkin(rnd) {
-    const parts = [], turn = rnd() * 6;
     for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * PI * 2 + turn;
-      parts.push(ball(1, [Math.cos(a) * 0.5, 0.7, Math.sin(a) * 0.45], k & 1 ? 0x8a420e : 0x9a4c10, [0.62, 0.72, 0.52], [0, -a, 0]));
+      const a = (k / 10) * PI * 2 + turn, c = Math.cos(a), s = Math.sin(a), tone = k & 1 ? 0x2a463c : 0x345448;
+      parts.push(ball(1, [c * 1.45, 0.75, s * 1.05], tone, [1.05, 0.16, 0.95], [0, -a, 0.5]));
+      parts.push(...rod([c * 0.5, 0.4, s * 0.4], [c * 2.15, 1.3, s * 1.55], 0.08, 0.02, 0x486654));
+      for (const side of [-1, 1]) {
+        parts.push(...rod([c * 1.25, 0.86, s * 0.95], [c * 1.75 - s * side * 0.5, 1.12, s * 1.3 + c * side * 0.4], 0.035, 0.015, 0x42604e));
+      }
     }
-    parts.push(...rod([0, 1.3, 0], [0.18, 1.8, 0.05], 0.15, 0.1, 0x3a3e1a));
-    for (const [x, z] of [[-1.15, 0.5], [1.2, -0.4]]) {
-      parts.push(...rod([0, 0.1, 0], [x, 0.4, z], 0.06, 0.05, STEM));
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * PI * 2;
-        parts.push(ball(0.34, [x + Math.cos(a) * 0.24, 0.42, z + Math.sin(a) * 0.24], LEAF, [1, 0.14, 1]));
+    parts.push(ball(1.2, [0, 1.5, 0], 0x466650, [1, 0.92, 0.95]));
+    // Leaves wrapped part way round the head.
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * PI * 2 + turn + 0.3, c = Math.cos(a), s = Math.sin(a);
+      parts.push(ball(1, [c * 0.88, 1.35, s * 0.75], k & 1 ? 0x52705a : 0x3e5c4c, [0.28, 1, 0.9], [0, -a, 0.28]));
+      parts.push(...rod([c * 1.1, 0.6, s * 0.95], [c * 1.05, 2.1, s * 0.85], 0.06, 0.03, 0x6a8870));
+    }
+    return parts;
+  }
+
+  // A stalk many times a man's height, with long drooping leaves, cobs in their
+  // husks and a tassel.
+  function corn(rnd) {
+    const parts = [], high = 9.5 + rnd(), x = (rnd() - 0.5) * 0.25, z = (rnd() - 0.5) * 0.25;
+    parts.push(...rod([x, 0, z], [x, high, z], 0.3, 0.14, 0x47562a));
+    for (let k = 0; k < 9; k++) {
+      const leaf = blade(k * 2.4 + rnd(), 3 + rnd(), 0.9, 1.6 - k * 0.09, k & 1 ? LEAF_LIT : 0x4a622c, 0x6a7a3a);
+      parts.push(...placed(leaf, [x, 0.8 + (k * high) / 10.5, z]));
+    }
+    for (const y of [1.6, 3.6, 5.6, 7.4]) parts.push(shape(new THREE.TorusGeometry(0.28, 0.06, 6, 16), [x, y, z], [PI / 2, 0, 0], undefined, 0x5a6a34));
+    for (const [side, y] of [[1, high * 0.45], [-1, high * 0.62]]) {
+      parts.push(ball(1, [x + side * 0.46, y, z + 0.3], 0x86701e, [0.32, 1, 0.32], [0, 0, -side * 0.35]));
+      for (const [off, lean] of [[0.24, 0.5], [0.52, 0.22]]) {
+        parts.push(ball(1, [x + side * off, y - 0.4, z + 0.24], 0x52622a, [0.26, 0.9, 0.3], [0, 0, -side * lean]));
+      }
+      for (let k = 0; k < 4; k++) parts.push(...rod([x + side * 0.8, y + 0.85, z + 0.3], [x + side * (1 + rnd() * 0.3), y + 0.4 + rnd() * 0.5, z + 0.5], 0.03, 0.01, 0x6a3a1c));
+    }
+    // The tassel: fine strands standing up and bending over.
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * PI * 2 + rnd() * 0.3, out = 0.35 + rnd() * 0.65, up = 0.8 + rnd() * 1.1;
+      const mid = [x + Math.cos(a) * out * 0.6, high + up, z + Math.sin(a) * out * 0.6];
+      parts.push(...rod([x, high - 0.1, z], mid, 0.06, 0.045, 0x86702c),
+        ...rod(mid, [x + Math.cos(a) * out * 1.3, high + up - 0.35, z + Math.sin(a) * out * 1.3], 0.045, 0.03, 0x9a8034));
+    }
+    return parts;
+  }
+
+  // An open head of broad, round, wavy leaves, paler than the cabbages.
+  function lettuce(rnd) {
+    const parts = [], turn = rnd() * 6;
+    for (const [count, long, wide, lift, y, tone] of [
+      [7, 2.3, 2.1, 0.8, 0.1, 0x42622a], [5, 1.6, 1.9, 1.3, 0.35, 0x58782e], [4, 0.9, 1.3, 1.6, 0.6, 0x729440],
+    ]) {
+      for (let k = 0; k < count; k++) {
+        const heading = (k / count) * PI * 2 + turn + y * 3 + (rnd() - 0.5) * 0.3;
+        parts.push(...placed(blade(heading, long + rnd() * 0.2, wide, lift, tone, 0x86a05a, true), [0, y, 0]));
       }
     }
     return parts;
   }
 
-  // Fat purple bulbs sitting on the soil, with their green tubes.
+  // A huge ribbed pumpkin on its vine, with its broad leaves.
+  function pumpkin(rnd) {
+    const parts = [], turn = rnd() * 6, size = 0.9 + rnd() * 0.15;
+    const body = [];
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * PI * 2 + turn;
+      body.push(ball(1, [Math.cos(a) * 1.35, 1.75, Math.sin(a) * 0.85], k & 1 ? 0x8a420e : 0x9a4c10, [1.35, 1.75, 0.72], [0, -a, 0]));
+    }
+    body.push(...rod([0, 3.2, 0], [0.15, 4, 0], 0.4, 0.28, 0x3a3e1a), ...rod([0.15, 4, 0], [0.75, 4.5, 0.1], 0.28, 0.22, 0x4a4e22));
+    parts.push(...placed(body, [0, 0, 0], [0, 0, 0], size));
+    // The vine, curling out to its leaves.
+    for (const [x, z] of [[-2.7, 0.9], [2.6, -1], [2.4, 1.3]]) {
+      parts.push(...rod([0, 0.15, 0], [x * 0.6, 0.35, z * 1.3], 0.12, 0.1, STEM), ...rod([x * 0.6, 0.35, z * 1.3], [x, 0.75, z], 0.1, 0.08, STEM));
+      const a = rnd() * 6;
+      for (let k = 0; k < 3; k++) {
+        const leaf = blade(a + k * 2.1, 1.7 + rnd() * 0.5, 1.6, 0.4, k & 1 ? LEAF : 0x35522c, 0x5a7440);
+        parts.push(...placed(leaf, [x, 0.75, z]));
+      }
+    }
+    return parts;
+  }
+
+  // A brown onion, far bigger than a man's head and shoulders, half out of the
+  // soil, its papery skin lined from root to neck, with its tall green tubes.
   function onion(rnd) {
-    const parts = [];
-    for (const [x, z] of [[-0.3, 0.05], [0.28, -0.15]]) {
-      parts.push(ball(0.38, [x, 0.3, z], 0x6e2c4e, [1, 0.88, 1]));
-      parts.push(shape(new THREE.ConeGeometry(0.2, 0.34, 10), [x, 0.74, z], [0, 0, 0], undefined, 0x80604a));
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * PI * 2 + rnd(), lean = 0.18 + rnd() * 0.32, high = 1.2 + rnd() * 0.5;
-        const mid = [x + Math.cos(a) * lean * 0.5, high, z + Math.sin(a) * lean * 0.4];
-        parts.push(...rod([x, 0.75, z], mid, 0.08, 0.05, 0x46683a));
-        if (k & 1) parts.push(...rod(mid, [mid[0] + Math.cos(a) * 0.35, high - 0.2, mid[2] + Math.sin(a) * 0.3], 0.05, 0.02, 0x527040));
-      }
+    const parts = [ball(0.9, [0, 0.62, 0], 0x7a4a20, [1, 0.86, 1]),
+      shape(new THREE.ConeGeometry(0.45, 0.7, 14), [0, 1.55, 0], [0, 0, 0], undefined, 0x8a6a40)];
+    for (let k = 0; k < 11; k++) {
+      const a = (k / 11) * PI * 2;
+      const at = (t) => [Math.cos(a) * 0.9 * Math.cos(t), 0.62 + Math.sin(t) * 0.78, Math.sin(a) * 0.9 * Math.cos(t)];
+      for (let n = 0; n < 6; n++) parts.push(...rod(at(-0.5 + n * 0.3), at(-0.2 + n * 0.3), 0.028, 0.028, 0x543014));
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * PI * 2 + rnd(), lean = 0.35 + rnd() * 0.55, high = 2.9 + rnd() * 1.2;
+      const mid = [Math.cos(a) * lean * 0.5, high, Math.sin(a) * lean * 0.4];
+      parts.push(...rod([0, 1.6, 0], mid, 0.17, 0.11, 0x46683a));
+      if (k & 1) parts.push(...rod(mid, [mid[0] + Math.cos(a) * 0.8, high - 0.6, mid[2] + Math.sin(a) * 0.6], 0.11, 0.03, 0x527040));
     }
     return parts;
   }
 
-  // Tomato plants tied up a lattice of stakes and string, from x 0 to `long`.
+  // Tomato plants tied up a tall frame of poles and string, from x 0 to `long`,
+  // far higher than the fence's foot.
   function trellis(rnd, long) {
-    const parts = [], high = 4.2, gaps = Math.ceil((long - 0.6) / 2.4);
+    const parts = [], high = 11.5, gaps = Math.ceil((long - 0.8) / 3.2);
     for (let k = 0; k <= gaps; k++) {
-      const x = 0.3 + ((long - 0.6) * k) / gaps;
-      parts.push(...rod([x, 0, -0.1], [x, high + 0.4, -0.1], 0.12, 0.1, 0x3e2c1a));
+      const x = 0.4 + ((long - 0.8) * k) / gaps;
+      parts.push(...rod([x, 0, -0.2], [x, high + 0.9, -0.2], 0.3, 0.24, 0x4a341e));
     }
-    for (const y of [1.4, 2.7, high]) parts.push(...rod([0.3, y, -0.05], [long - 0.3, y, -0.05], 0.05, 0.05, 0x6a624e));
-    for (let x = 0.8; x < long - 0.4; x += 1.15) {
-      parts.push(...rod([x, 0, 0.1], [x + 0.2, high - 0.4 - rnd() * 0.8, 0.05], 0.08, 0.05, STEM));
-      for (let k = 0; k < 13; k++) {
-        const y = 0.5 + rnd() * (high - 0.9), dx = (rnd() - 0.5) * 1.2;
-        parts.push(lump(rnd, 0.28, [x + dx, y, 0.1 + rnd() * 0.25], rnd() > 0.5 ? LEAF : LEAF_LIT, [1.2, 0.6, 0.7], 0.8));
+    for (const y of [3, 5.8, 8.6, high]) parts.push(...rod([0.4, y, -0.05], [long - 0.4, y, -0.05], 0.09, 0.09, 0x6a624e));
+    for (let x = 1.2; x < long - 0.6; x += 2.2) {
+      const top = high - 0.4 - rnd() * 1.4;
+      parts.push(...rod([x, 0, 0.15], [x + (rnd() - 0.5) * 0.6, top, 0.1], 0.2, 0.09, STEM));
+      for (let k = 0; k < 34; k++) {
+        const y = 1 + rnd() * (top - 0.8), dx = (rnd() - 0.5) * 2.2;
+        parts.push(...rod([x, y - 0.3, 0.15], [x + dx, y, 0.2], 0.05, 0.03, STEM));
+        parts.push(lump(rnd, 0.52, [x + dx, y, 0.2 + rnd() * 0.35], rnd() > 0.5 ? LEAF : LEAF_LIT, [1.15, 0.6, 0.7], 0.85));
       }
-      for (let k = 0; k < 2; k++) {
-        const y = 0.8 + rnd() * (high - 1.6), dx = (rnd() - 0.5) * 0.8;
-        for (const [ox, oy] of [[0, 0], [0.3, -0.12], [0.1, -0.34]]) parts.push(ball(0.19, [x + dx + ox, y + oy, 0.48], 0x8c2012));
+      for (let k = 0; k < 4; k++) {
+        const y = 1.4 + (k * (top - 2.6)) / 3.4 + rnd() * 0.6, dx = (rnd() - 0.5) * 1.6, ripe = rnd() < 0.2 ? 0x4e6a22 : 0x8c2012;
+        for (const [ox, oy] of [[0, 0], [0.66, -0.25], [0.24, -0.75]]) {
+          parts.push(ball(0.43, [x + dx + ox, y + oy, 0.75], ripe, [1, 0.92, 1]), ball(0.12, [x + dx + ox, y + oy + 0.38, 0.9], 0x47682c, [1.6, 0.6, 1.6]));
+        }
       }
     }
     return parts;
@@ -208,7 +256,7 @@
   // A gardening magazine open and face down, its two halves making a tunnel:
   // walked through from end to end.
   function magazine() {
-    const { x, walls, from, to } = M.MAGAZINE, parts = [], high = 3.7, half = (walls[1] + 1 - walls[0]) / 2 + 0.2;
+    const { x, walls, from, to } = M.MAGAZINE, parts = [], high = 4.8, half = (walls[1] + 1 - walls[0]) / 2 + 0.2;
     const slope = Math.atan2(high, half), long = Math.hypot(high, half), deep = to - from, mid = (from + to) / 2;
     const GREEN = 0x244a36, CREAM = 0x76705e, SMALL = 0x1c1a18;
     for (const s of [-1, 1]) {
@@ -223,7 +271,7 @@
       panel(long / 2, deep / 2 - 0.12, long, 0.22, 0.04, CREAM);
       if (s < 0) {
         // The front cover: its name, and a great big tomato.
-        for (const [c, r] of lettering('GARDEN')) panel(long / 2 - c * 0.2, -deep / 2 + 1.5 + r * 0.24, 0.2, 0.24, 0.07, CREAM);
+        for (const [c, r] of lettering('GARDEN')) panel(long / 2 - c * 0.26, -deep / 2 + 1.8 + r * 0.32, 0.26, 0.32, 0.07, CREAM);
         parts.push(ball(1.3, on(long * 0.52, 1.4, 0.03), 0x8a1e12, [1, 0.07, 1], lie));
         parts.push(ball(0.5, on(long * 0.52 - 0.45, 0.35, 0.06), LEAF_LIT, [0.6, 0.12, 1], lie));
         panel(long * 0.5, deep / 2 - 0.9, long * 0.7, 0.28, 0.05, 0x8a6a14);
@@ -242,7 +290,7 @@
   // The plank edges: boards on edge with their grain and joins, held by iron
   // stakes driven in outside them.
   function planks(rnd) {
-    const { BED, WEST_GAP, SOUTH_GAP } = M, parts = [], THICK = 0.7, TALL = 1.05;
+    const { BED, WEST_GAP, SOUTH_GAP } = M, parts = [], THICK = 1.1, TALL = 1.05;
     // Each straight run of edge: along x or z, at the middle of its row of cells,
     // from one end to the other, with which side is outside.
     const runs = [
@@ -272,10 +320,10 @@
       // The stakes, with their heads bent over the board.
       const braces = Math.max(2, Math.round((to - from) / 6) + 1);
       for (let k = 0; k < braces; k++) {
-        const along = from + 0.35 + ((to - from - 0.7) * k) / (braces - 1), out = outside * (THICK / 2 + 0.14);
-        parts.push(...rod(point(along, out, 0), point(along, out, TALL + 0.35), 0.13, 0.13, IRON),
-          ...rod(point(along, out, TALL + 0.35), point(along, -outside * 0.12, TALL + 0.3), 0.12, 0.1, IRON),
-          ...rod(point(along, out, 0.25), point(along, out, 0.6), 0.16, 0.16, RUST));
+        const along = from + 0.35 + ((to - from - 0.7) * k) / (braces - 1), out = outside * (THICK / 2 + 0.17);
+        parts.push(...rod(point(along, out, 0), point(along, out, TALL + 0.4), 0.18, 0.18, IRON),
+          ...rod(point(along, out, TALL + 0.4), point(along, -outside * 0.18, TALL + 0.34), 0.17, 0.14, IRON),
+          ...rod(point(along, out, 0.25), point(along, out, 0.65), 0.22, 0.22, RUST));
       }
     }
     return parts;
@@ -283,22 +331,22 @@
 
   // The sunflower in the back corner, far the tallest plant in the garden.
   function sunflower() {
-    const GOLD = 0xa0780e, SEED = 0x2c1a0e;
-    const parts = [...rod([0, 0, 0], [0.2, 6.2, 0], 0.26, 0.2, STEM)];
-    for (const [y, heading] of [[1.4, 0.3], [2.6, 3.4], [3.8, 1.6], [4.6, 4.9]]) {
-      parts.push(...placed(blade(heading, 2.2, 1.4, 0.7, LEAF_LIT), [0.05, y, 0]));
+    const GOLD = 0xa0780e, SEED = 0x2c1a0e, high = 13.5;
+    const parts = [...rod([0, 0, 0], [0.4, high, 0], 0.55, 0.4, STEM)];
+    for (const [y, heading] of [[2.5, 0.3], [4.6, 3.4], [6.8, 1.6], [8.8, 4.9], [10.6, 2.4]]) {
+      parts.push(...placed(blade(heading, 4, 2.8, 1.4, LEAF_LIT, 0x5a7a40), [0.15, y, 0]));
     }
     const head = [];
-    for (let p = 0; p < 18; p++) {
-      const b = (p / 18) * PI * 2;
-      head.push(ball(1, [Math.cos(b) * 1.35, 0, Math.sin(b) * 1.35], p & 1 ? GOLD : 0x8c640a, [0.62, 0.07, 0.22], [0, -b, 0]));
+    for (let p = 0; p < 22; p++) {
+      const b = (p / 22) * PI * 2;
+      head.push(ball(1, [Math.cos(b) * 2.6, 0, Math.sin(b) * 2.6], p & 1 ? GOLD : 0x8c640a, [1.15, 0.12, 0.4], [0, -b, 0]));
     }
-    head.push(ball(0.95, [0, 0.1, 0], SEED, [1, 0.35, 1]));
-    for (let k = 0; k < 40; k++) {
-      const a = k * 2.4, r = Math.sqrt(k / 40) * 0.8;
-      head.push(ball(0.08, [Math.cos(a) * r, 0.42, Math.sin(a) * r], 0x4a2e14));
+    head.push(ball(1.85, [0, 0.15, 0], SEED, [1, 0.35, 1]));
+    for (let k = 0; k < 90; k++) {
+      const a = k * 2.4, r = Math.sqrt(k / 90) * 1.65;
+      head.push(ball(0.12, [Math.cos(a) * r, 0.78, Math.sin(a) * r], 0x4a2e14));
     }
-    return [...parts, ...placed(head, [0.2, 6.2, 0.2], [0.9, 0, 0])];
+    return [...parts, ...placed(head, [0.4, high, 0.4], [0.9, 0, 0])];
   }
 
   // Mom's garden gnome.
@@ -324,18 +372,18 @@
 
   // A wooden rain barrel hooped with iron, full to near the brim.
   function barrel() {
-    const { r, high } = M.BARREL, parts = [], staves = 34;
+    const { r, high } = M.BARREL, parts = [], staves = 44;
     for (let k = 0; k < staves; k++) {
       const a = (k / staves) * PI * 2, wide = (2 * PI * r) / staves + 0.06;
-      parts.push(slab(wide, high, 0.4, [Math.sin(a) * (r - 0.2), high / 2, Math.cos(a) * (r - 0.2)], [0, a, 0],
+      parts.push(slab(wide, high, 0.5, [Math.sin(a) * (r - 0.25), high / 2, Math.cos(a) * (r - 0.25)], [0, a, 0],
         [0x3e2a18, 0x342214, 0x46301c][k % 3]));
     }
-    const hoop = (y, out, thick, color) => shape(new THREE.TorusGeometry(out, thick, 8, 64), [0, y, 0], [PI / 2, 0, 0], undefined, color);
-    for (const y of [0.9, high * 0.55, high - 0.7]) parts.push(hoop(y, r, 0.16, IRON));
-    parts.push(hoop(high, r - 0.2, 0.24, 0x4e3820));
-    parts.push(shape(new THREE.CylinderGeometry(r - 0.4, r - 0.4, 0.1, 48), [0, high - 0.5, 0], [0, 0, 0], undefined, 0x142a36));
-    for (const [x, z, out] of [[-1.2, 0.6, 1.1], [1.4, -0.9, 0.7], [0.4, 1.7, 0.5]]) {
-      parts.push(shape(new THREE.TorusGeometry(out, 0.05, 6, 32), [x, high - 0.42, z], [PI / 2, 0, 0], undefined, 0x385664));
+    const hoop = (y, out, thick, color) => shape(new THREE.TorusGeometry(out, thick, 8, 72), [0, y, 0], [PI / 2, 0, 0], undefined, color);
+    for (const y of [1.3, high * 0.55, high - 1]) parts.push(hoop(y, r, 0.26, IRON));
+    parts.push(hoop(high, r - 0.25, 0.32, 0x4e3820));
+    parts.push(shape(new THREE.CylinderGeometry(r - 0.5, r - 0.5, 0.1, 56), [0, high - 0.7, 0], [0, 0, 0], undefined, 0x142a36));
+    for (const [x, z, out] of [[-1.6, 0.8, 1.5], [1.9, -1.2, 1], [0.5, 2.3, 0.7]]) {
+      parts.push(shape(new THREE.TorusGeometry(out, 0.06, 6, 32), [x, high - 0.62, z], [PI / 2, 0, 0], undefined, 0x385664));
     }
     return parts;
   }
@@ -352,6 +400,8 @@
 
   const PLANTS = { carrot, cabbage, corn, lettuce, pumpkin, onion };
   const MAKE = { gnome, sunflower, pot: things.pot, trowel: things.trowel, dandelion: things.dandelion };
+  // A real garden gnome, lettuce, pumpkin and plant label stand far over the men.
+  const SCALE = { gnome: 1.55, lettuce: 1.5, pumpkin: 1.5, cabbage: 1.1 }, LABEL = 1.8;
   // The things that hide men, as `lying` built them.
   const hiding = [];
 
@@ -362,19 +412,14 @@
       if (hides) hiding.push(new THREE.Mesh(window.Models.kit.merge(made.filter((p) => !p.soft))));
       parts.push(...made);
     };
-    const cornRows = new Map();
     for (const [kind, x, z, wide, deep] of M.PLANTS) {
-      const made = placed(PLANTS[kind](rnd), [x + wide / 2, 0, z + deep / 2]);
-      // A row of corn hides as one.
-      if (kind === 'corn') cornRows.set(z, [...(cornRows.get(z) || []), ...made]);
-      else add(made, M.HIDERS.includes(kind));
+      add(placed(PLANTS[kind](rnd), [x + wide / 2, 0, z + deep / 2], [0, 0, 0], SCALE[kind] || 1), M.HIDERS.includes(kind));
     }
-    for (const made of cornRows.values()) add(made, true);
     for (const [from, upTo] of M.TRELLIS.runs) add(placed(trellis(rnd, upTo - from), [from, 0, M.TRELLIS.z + 0.5]), true);
-    for (const [kind, x, z] of M.THINGS) add(placed(MAKE[kind](rnd), [x, 0, z]), M.HIDERS.includes(kind));
-    for (const [kind, x, z] of M.STAKES) add(placed(stake(kind), [x, 0, z]));
-    // By the gaps in the carrots, one lies pulled up.
-    for (const x of M.ROWS[0][5]) add(placed(pulled(), [x + 0.6, 0, M.ROWS[0][1] + 1.6]));
+    for (const [kind, x, z] of M.THINGS) add(placed(MAKE[kind](rnd), [x, 0, z], [0, 0, 0], SCALE[kind] || 1), M.HIDERS.includes(kind));
+    for (const [kind, x, z] of M.STAKES) add(placed(stake(kind), [x + 0.5, 0, z + 0.5], [0, 0, 0], LABEL), true);
+    // One carrot lies pulled up where it grew.
+    for (const x of M.ROWS[0][5]) add(placed(pulled(), [x + 1.6, 0, M.ROWS[0][1] + 1.4]));
     add(planks(rnd));
     add(magazine(), true);
     const { BARREL, DEN } = M;
@@ -450,7 +495,7 @@
       const parts = placed(tipped, [0, y, 0], [0, (k / HEADINGS) * PI * 2 - PI / 2, 0]);
       const mesh = new THREE.Mesh(window.Models.kit.merge(parts), window.Models.kit.solid);
       mesh.castShadow = mesh.receiveShadow = true;
-      art.set(key, baker.sprite(mesh, 240, 360, 120, 300, 0));
+      art.set(key, baker.sprite(mesh, 240, 460, 120, 400, 0));
     }
     return art.get(key);
   }
