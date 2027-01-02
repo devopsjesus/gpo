@@ -53,19 +53,20 @@
     })(),
     {
       ...CAMPAIGN,
-      // Mission 2, Mom's flower bed: take their flag from under the sunflower and
-      // carry it home while they come after it.
-      id: 'flower-bed', theme: 'yard', size: [root.Mission2.W, root.Mission2.H], at: [0, 0], exact: true,
-      verdict: 'Their flag is yours!', paint: root.Mission2.ground, shut: root.Mission2.shut, sight: 12,
-      props: root.Mission2.STONES, scene: 'bed', fog: { sight: 11 }, still: ['gate', 'ambush'],
-      home: [root.Mission2.START.x, root.Mission2.START.z],
+      // Mission 2, dunk his GameToy: lift it from under the tomatoes and walk it
+      // up the plank into the rain barrel, while they come after it.
+      id: 'gametoy', theme: 'yard', size: [root.Mission2.W, root.Mission2.H], at: [0, 0], exact: true,
+      verdict: 'His GameToy is in the barrel!', paint: root.Mission2.ground, shut: root.Mission2.shut, sight: 12,
+      props: root.Mission2.PROPS, scene: 'bed', fog: { sight: 11 }, still: ['gate', 'ambush'],
+      home: root.Mission2.HOME,
       men: [...root.Mission2.PATROL.map(([kind, x, z]) => ['green', kind, x, z]),
         ...Object.entries(root.Mission2.TAN).flatMap(([group, spots]) => spots.map(([x, z]) => ['tan', 'rifle', x, z, group]))],
-      goals: [[{ type: 'flag', at: root.Mission2.FLAG, hands: true }]],
+      goals: [[{ type: 'dunk', at: [root.Mission2.TOY.x, root.Mission2.TOY.z], heading: root.Mission2.TOY.heading }]],
       triggers: [
+        { when: { time: 1 }, do: [{ radio: '"Dusty here. By the tomatoes!"' }] },
         {
           name: 'taken', when: { carrying: true },
-          do: [{ raid: root.Mission2.CHASE.map(([x, z]) => ['rifle', x, z]) }, { radio: 'They saw you! Run for home!' }],
+          do: [{ raid: root.Mission2.CHASE.map(([x, z]) => ['rifle', x, z]) }, { radio: '"Dusty: they saw us! Run!"' }],
         },
         {
           when: { after: ['taken', 10] },
@@ -190,14 +191,14 @@
 
   // The campaign's chapters and the names of their missions, three each.
   const CHAPTERS = [
-    { id: 'backyard', name: 'The backyard', missions: ['Get my kite back!', 'Flower Bed', 'Block Wall'] },
+    { id: 'backyard', name: 'The backyard', missions: ['Get my kite back!', 'Dunk his GameToy!', 'Block Wall'] },
     { id: 'woods', name: 'The woods', missions: ['Past the Fence', 'The Creek', 'The Stick Fort'] },
     { id: 'junkyard', name: 'The junkyard', missions: ['Scrap Run', 'Oil and Iron', 'The TV'] },
   ];
   // The missions whose rules are built, in order, by the number progress counts
   // them by. A boss mission is two levels, its halves. Those marked `screens`
   // can be played from mission select.
-  const MISSIONS = [['kite'], ['flower-bed'], ['block-wall', 'block-wall-home']]
+  const MISSIONS = [['kite'], ['gametoy'], ['block-wall', 'block-wall-home']]
     .map((levels, i) => ({ number: i + 1, name: CHAPTERS[0].missions[i], levels, screens: i < 2 }));
   // The level to play for mission `number`, from its `half` (1 or 2), or null if
   // it is not built.

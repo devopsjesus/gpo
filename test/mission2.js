@@ -1,78 +1,127 @@
-// Campaign mission 2, Mom's flower bed, as numbers: where everything stands.
-// Rules only; the rules (levels.js) and the art (bedart.js) both go by these.
-// Positions are tiles from the map's north-west corner. Load after mission1.js.
+// Campaign mission 2, the vegetable garden, as numbers: where everything stands.
+// Rules only; the rules (levels.js, gametoy.js) and the art (bedart.js) both go
+// by these. Positions are tiles from the map's north-west corner. Load after
+// mission1.js.
 (function (root) {
   const W = 88, H = 64;
   const FENCE = root.Mission1.FENCE, TOP = root.Mission1.TOP;
-  // The bed of dark mulch, its edge wandering.
-  const inBed = (px, pz) => px > 20 + Math.sin(pz / 5) * 1.6 && px < 85 && pz > FENCE && pz < 49 + Math.sin(px / 6) * 1.8;
 
-  // The trodden ways: in by the gap in the west to their flag, and another out
-  // by the gap in the south.
-  const IN = [[9, 54], [14, 45], [23, 40.5], [34, 37], [41, 27], [54, 25], [63, 16], [74, 12]];
-  const OUT = [[74, 14], [70, 26], [66, 40], [54, 48], [52, 55], [30, 57], [11, 55]];
+  // The raised bed: planks round it, [x0, x1] by [z0, z1], and the gaps in them.
+  const BED = { x0: 17, x1: 78, z0: 9, z1: 50 };
+  const WEST_GAP = [20, 26], SOUTH_GAP = [62, 68]; // [from, up to)
+  const inBed = (px, pz) => px > BED.x0 && px < BED.x1 + 1 && pz > BED.z0 && pz < BED.z1 + 1;
+  const PLANKS = [];
+  for (let x = BED.x0; x <= BED.x1; x++) {
+    PLANKS.push([x, BED.z0]);
+    if (x < SOUTH_GAP[0] || x >= SOUTH_GAP[1]) PLANKS.push([x, BED.z1]);
+  }
+  for (let z = BED.z0 + 1; z < BED.z1; z++) {
+    if (z < WEST_GAP[0] || z >= WEST_GAP[1]) PLANKS.push([BED.x0, z]);
+    PLANKS.push([BED.x1, z]);
+  }
+
+  // The trodden ways on the lawn: from the start in by the west gap, and out by
+  // the south gap to the rain barrel.
+  const WAYS = [[[9, 21], [13, 23], [17.5, 23]], [[65, 50], [65, 57], [70, 57]]];
   const along = (points, px, pz) => Math.min(...points.slice(1).map((b, k) => {
     const a = points[k], dx = b[0] - a[0], dz = b[1] - a[1];
     const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz)));
     return Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
   }));
-  const path = (px, pz) => along(IN, px, pz) < 1.1 || along(OUT, px, pz) < 0.9;
+  const path = (px, pz) => !inBed(px, pz) && WAYS.some((way) => along(way, px, pz) < 1);
   const ground = (px, pz) => (pz > TOP && path(px, pz) ? ':' : '.');
 
-  // Mom's ring of slate stones, but for its two gaps: cover to shoot over.
-  const gap = (x, z) => (x < 30 && z >= 37 && z <= 43) || (z > 40 && x >= 50 && x <= 57);
-  const STONES = [];
-  for (let z = TOP; z < H; z++) {
-    for (let x = 14; x < 87; x++) {
-      const px = x + 0.5, pz = z + 0.5;
-      if (inBed(px, pz) && (!inBed(px - 1, pz) || !inBed(px + 1, pz) || !inBed(px, pz + 1)) && !gap(x, z)) STONES.push(['edging', x, z]);
-    }
-  }
-
-  // [kind, x, z], by its middle.
-  const THINGS = [
-    ['hosta', 34, 32], ['hosta', 46, 19], ['hosta', 64, 21], ['hosta', 70, 32], ['hosta', 57, 42], ['hosta', 29, 21],
-    ['tulips', 27.5, 13], ['tulips', 31.5, 15], ['tulips', 53.5, 10], ['tulips', 57.5, 11], ['tulips', 38.5, 45],
-    ['tulips', 42.5, 46], ['tulips', 79.5, 31], ['tulips', 77.5, 35], ['tulips', 48.5, 34], ['tulips', 34.5, 23],
-    ['asters', 25.5, 31], ['asters', 38.5, 10], ['asters', 49.5, 41], ['asters', 61.5, 36], ['asters', 74.5, 43],
-    ['asters', 25.5, 46], ['asters', 53.5, 18], ['asters', 81.5, 21],
-    ['sunflower', 76, 9], ['gnome', 57.5, 30], ['packet', 23.5, 23.5], ['trowel', 40, 14], ['pot', 81, 44],
-    ['dandelion', 11.5, 21.5], ['dandelion', 61.5, 59], ['dandelion', 43.5, 55],
+  // The rows, each a crop planted from its first tile at even steps, but for
+  // one or two that never came up: [kind, z, from, to, step, missing, wide, deep].
+  const ROWS = [
+    ['carrot', 18, 24, 66, 3, [39, 54], 1, 1],
+    ['cabbage', 24, 24, 64, 4, [44], 2, 2],
+    ['corn', 31, 32, 66, 1, [38, 61], 1, 1],
+    ['lettuce', 37, 24, 66, 3, [45], 1, 1],
+    ['pumpkin', 43, 25, 61, 6, [43, 49], 3, 2],
+    ['onion', 47, 24, 60, 3, [36], 1, 1],
   ];
-  // Solid things, [wide, deep] in tiles: their cells are shut.
-  const SOLID = { gnome: [3, 2], pot: [6, 5] };
-  // Those that hide men from the player: the flowers and leaves are walked
-  // through, as mission 1's dandelions are.
-  const HIDERS = ['hosta', 'tulips', 'asters', 'sunflower', 'gnome', 'pot', 'dandelion'];
+  // Where the corn stops for the magazine: lying open and face down like a ^,
+  // it is walked through from end to end. Its two covers are walls.
+  const MAGAZINE = { x: 51.5, z: 31.5, walls: [48, 54], from: 27, to: 36 };
+  // Tomatoes on trellises along the back: [x from, up to), on row 11.
+  const TRELLIS = { z: 11, runs: [[24, 31], [34, 41], [44, 51], [54, 61], [66, 77]] };
+  // A stake at the head of each row says what grows there: [kind, x, z].
+  const STAKES = [...ROWS.map(([kind, z]) => [kind, 21.5, z + 0.5]), ['tomato', 21.5, 11.5]];
+
+  const inside = (x, [from, upTo]) => x >= from && x < upTo;
+  // Every plant, [kind, x, z, wide, deep], by its north-west tile.
+  const PLANTS = ROWS.flatMap(([kind, z, from, to, step, missing, wide, deep]) => {
+    const row = [];
+    for (let x = from; x <= to; x += step) {
+      const behindMagazine = inside(x, [MAGAZINE.walls[0], MAGAZINE.walls[1] + 1]) && z >= MAGAZINE.from && z < MAGAZINE.to;
+      if (!missing.includes(x) && !behindMagazine) row.push([kind, x, z, wide, deep]);
+    }
+    return row;
+  });
+  // The tall ones block sight and hide men.
+  const TALL = ['corn', 'pumpkin'];
+  const prop = (x, z, type, wide = 1, deep = 1) => [type, x, z, wide, deep];
+  const PROPS = [
+    ...PLANKS.map(([x, z]) => prop(x, z, 'plank')),
+    ...PLANTS.map(([kind, x, z, wide, deep]) => prop(x, z, TALL.includes(kind) ? 'stalk' : 'veg', wide, deep)),
+    ...TRELLIS.runs.map(([from, upTo]) => prop(from, TRELLIS.z, 'stalk', upTo - from)),
+    ...MAGAZINE.walls.map((x) => prop(x, MAGAZINE.from, 'stalk', 1, MAGAZINE.to - MAGAZINE.from)),
+  ];
+
+  // Other things, [kind, x, z] by their middles.
+  const GNOME = ['gnome', 74.5, 31];
+  const THINGS = [
+    GNOME, ['pot', 72, 40.5], ['sunflower', 76, 10], ['trowel', 40, 13.5],
+    ['dandelion', 11.5, 40.5], ['dandelion', 50.5, 60], ['dandelion', 22, 56],
+  ];
+  // The broken kite of mission 1 over the dog house, mostly off the west edge.
+  const DEN = { x: -2, z: 14, shut: [0, 9, 9, 19] };
+  // The rain barrel, and the plank leaned on its rim that the GameToy goes up.
+  const BARREL = { x: 81, z: 57, r: 4.4, high: 6.4 };
+  const RAMP = { foot: [69.5, 57], top: [76.6, 57], high: 7, wide: 2.4 };
+  const SOLID = { gnome: [3, 2], pot: [4, 3] };
 
   function shut() {
     const into = new Set();
     for (let i = 0; i < TOP * W; i++) into.add(i);
+    const block = (x0, z0, x1, z1) => {
+      for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) into.add(z * W + x);
+    };
     for (const [kind, x, z] of THINGS) {
       if (!SOLID[kind]) continue;
       const [wide, deep] = SOLID[kind];
-      for (let dz = Math.round(z - deep / 2); dz < Math.round(z + deep / 2); dz++) {
-        for (let dx = Math.round(x - wide / 2); dx < Math.round(x + wide / 2); dx++) into.add(dz * W + dx);
-      }
+      block(Math.round(x - wide / 2), Math.round(z - deep / 2), Math.round(x + wide / 2), Math.round(z + deep / 2));
     }
+    block(...DEN.shut);
+    block(Math.round(BARREL.x - BARREL.r), Math.round(BARREL.z - BARREL.r), Math.round(BARREL.x + BARREL.r), Math.round(BARREL.z + BARREL.r));
+    block(Math.round(RAMP.foot[0] + 1.5), Math.round(RAMP.foot[1] - 1), Math.round(BARREL.x - BARREL.r), Math.round(RAMP.foot[1] + 1));
     return [...into];
   }
+  // Those that hide men from the player.
+  const HIDERS = ['corn', 'pumpkin', 'trellis', 'magazine', 'barrel', 'gnome', 'pot', 'sunflower', 'dandelion', 'den'];
 
-  const START = { x: 10.5, z: 53 };
+  const START = { x: 11, z: 20 };
   // The leader and six riflemen in the wedge.
   const PATROL = [['leader', START.x, START.z],
     ...root.Mission1.WEDGE.slice(0, 6).map(([back, side]) => ['rifle', START.x - back, START.z - side])];
-  const FLAG = [74.5, 12.5];
-  // The tan army, by where it is posted. Those lying in wait are hidden behind
-  // leaves and the gnome until they fire.
+  // The brother's GameToy, lying under the tomatoes, and which way it lies.
+  const TOY = { x: 71.5, z: 14.5, heading: 1.35 };
+  // Where the carriers head for, at the foot of the plank.
+  const HOME = RAMP.foot;
+  // The tan army, by where it is posted. Those lying in wait stay hidden behind
+  // the corn, the pumpkins and the trellises until they fire.
   const TAN = {
-    gate: [[27.5, 39], [28.5, 43]],
-    ambush: [[32.8, 30.2], [35.6, 30.4], [45, 17.4], [47.4, 17.6], [56.6, 27.8], [59, 27.6]],
-    guard: [[72, 11], [77, 14], [70, 10], [81, 12]],
+    gate: [[30.5, 20.5], [29.5, 27.5]],
+    ambush: [[40.5, 28.5], [58.5, 28.5], [32.5, 41.5], [56.5, 41.5], [57.5, 13.5]],
+    guard: [[66.5, 13.5], [75.5, 18.5], [69.5, 20.5]],
   };
-  // Who comes once the flag is taken, and from where.
-  const CHASE = [[84, 22], [84, 26], [84, 30], [62, 9]];
-  const CUT_OFF = [[50, 58], [56, 58], [22, 58]];
+  // Who comes once the GameToy is lifted, and who ten seconds after.
+  const CHASE = [[76.5, 28.5], [76.5, 34.5], [45.5, 14.5]];
+  const CUT_OFF = [[36.5, 59.5], [48.5, 56.5]];
 
-  root.Mission2 = { W, H, FENCE, TOP, inBed, path, ground, STONES, THINGS, SOLID, HIDERS, shut, START, PATROL, FLAG, TAN, CHASE, CUT_OFF };
+  root.Mission2 = {
+    W, H, FENCE, TOP, BED, WEST_GAP, SOUTH_GAP, inBed, path, ground, ROWS, PLANKS, PLANTS, TALL, MAGAZINE, TRELLIS,
+    STAKES, PROPS, THINGS, SOLID, DEN, BARREL, RAMP, HIDERS, shut, START, PATROL, TOY, HOME, TAN, CHASE, CUT_OFF,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

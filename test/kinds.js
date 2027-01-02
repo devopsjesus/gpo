@@ -13,8 +13,11 @@
     tree: { sight: true, hides: true, ink: 0x141e10 },
     rock: { sight: true, ink: 0x5c5a50 },
     bag: { crush: true, joins: true, ink: 0x6c6244 },
-    // Slate stones painted into a mission's own scene: cover to shoot over.
-    edging: { painted: true, ink: 0x464a52 },
+    // Planks, low plants and tall ones painted into a scene: all cover, and the
+    // tall ones block sight too.
+    plank: { painted: true, ink: 0x4e3a24 },
+    veg: { painted: true, ink: 0x3c5c32 },
+    stalk: { painted: true, sight: true, ink: 0x2c4a22 },
     // A sandbag painted into a mission's own scene, which is not drawn again.
     burlap: { painted: true, crush: true, ink: 0x6c6244 },
     log: { sight: true, crush: true, joins: true, ink: 0x8a4a24 },

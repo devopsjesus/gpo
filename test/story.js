@@ -19,23 +19,24 @@
   // Day 1's end, as it turns to day 2.
   const DONE = {
     title: 'Day 1: I got it back!',
-    body: ['*GOT* *MY* *KITE!!* Well, most of it.', 'His tan guys ran off into the flower bed.', 'Tomorrow we go after them. *ALL* of us!'],
+    body: ['*GOT* *MY* *KITE!!* Well, most of it.', 'Dusty says his tan guys ran off into the garden.', "He broke my kite. I'm gonna get *HIM* back!"],
     aside: '*ha* *ha!*',
   };
-  const BED = {
-    title: 'Day 2: The flower bed',
-    body: ['Mom says stay *OUT* of her flower bed. His tan guys are in there!', 'Their *FLAG* is way at the back, under the sunflower.', 'Grab it and run it *HOME!*'],
+  const TOY = {
+    title: 'Day 2: His GameToy',
+    body: ["*REVENGE!* I'm gonna dunk his *GameToy.*", "It's by the tomatoes. Tan guys are guarding it!",
+      '*NOTE:* Take it to the *RAIN* *BARREL.*'],
     aside: '*shhh!*',
   };
-  const BED_DONE = {
-    title: 'Day 2: Got their flag!',
-    body: ['*WE* *GOT* *IT!!* Mom didnt even see.', 'His tan guys ran behind my blocks.', 'Tomorrow. *ALL* of us!'],
+  const TOY_DONE = {
+    title: 'Day 2: SPLOOSH!',
+    body: ['*SPLOOSH!!* His GameToy is at the bottom of the rain barrel.', 'He is *SO* mad. His tan guys are building a castle by the back fence!'],
     aside: '*ha* *ha!*',
   };
   // Only days 1 and 2 can be played yet.
   const NEXT = {
-    title: 'Day 3: The block wall',
-    body: ['They built a *WALL* out of my blocks.', '*COMING*'],
+    title: 'Day 3: The castle',
+    body: ['His guys built a *CASTLE* by the back fence.', '*COMING*'],
     soon: true,
     aside: '*just* *wait!*',
   };
@@ -43,7 +44,7 @@
   const DAYS = {
     setup: { brief: DRILL },
     kite: { brief: BRIEF, done: DONE, cheer: '"We got the kite back!"', voice: ['won'] },
-    'flower-bed': { brief: BED, done: BED_DONE, cheer: '"We got their flag!"' },
+    gametoy: { brief: TOY, done: TOY_DONE, cheer: '"SPLOOSH! Got him back!"' },
   };
   // The end of a day, with the word that brings progress back; `kept` is false
   // if this device could not save it.
@@ -86,7 +87,7 @@
         width = Math.min(upright - 36, across);
         height = Math.round(width * 0.89); // as much as shows upright, inside a browser's bars
       } else {
-        const small = shown !== BRIEF && shown !== DRILL && shown !== BED;
+        const small = shown !== BRIEF && shown !== DRILL && shown !== TOY;
         width = Math.min(small ? 340 : 640, across);
         height = Math.max(120, Math.min(small ? 400 : 560, whole.height - under - 84));
       }
@@ -182,7 +183,7 @@
         cheer(state, dt);
         if (!ended && performance.now() - won > cheering + PAUSE) {
           ended = true;
-          const after = id === 'kite' ? () => next('flower-bed')
+          const after = id === 'kite' ? () => next('gametoy')
             : () => open(NEXT, [['Play Day 2 again', replay], ['Main menu', leave]]);
           open(done(day.done, word()), [['Play again', replay], ['Next mission', after]]);
         }

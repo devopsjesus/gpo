@@ -134,7 +134,7 @@
         edged(x - s, y - s, 2 * s, 2 * s, u.team === 'green' ? INK.green : INK.tan, picked.has(u.id));
       }
       for (const m of Missions.markers(state)) {
-        const goal = m.type === 'flag' ? m : state.units.find((u) => u.id === m.unit);
+        const goal = m.unit === undefined ? m : state.units.find((u) => u.id === m.unit);
         if (!goal || goal.alive === false) continue;
         const [x, y] = at(goal), colour = m.team === 'tan' ? INK.tan : m.type === 'arrow' ? INK.lead : INK.green;
         edged(x, y - 6 * s, 2, 6 * s, INK.white);

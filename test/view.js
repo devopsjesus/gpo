@@ -1525,8 +1525,12 @@
       }
 
       for (const m of markers) {
-        const v = m.type === 'arrow' && units.get(m.unit);
-        if (v && v.unit.alive && !v.concealed) arrow(v.x, v.y);
+        if (m.type !== 'arrow') continue;
+        if (m.unit === undefined) arrow(toX(m.x), toY(m.z));
+        else {
+          const v = units.get(m.unit);
+          if (v && v.unit.alive && !v.concealed) arrow(v.x, v.y);
+        }
       }
 
       const fogged = fog?.paint(screen, canvas.width, canvas.height, cx, cy);

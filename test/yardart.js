@@ -205,6 +205,7 @@
 
   // The things that hide men, as `lying` built them.
   const hiding = [];
+  window.YardArt = { mirrored };
   window.Scenes = {
     // What view.js needs to draw mission 1: what the ground painter is told, what
     // is laid into the ground, what hides men, and what is drawn among them each
