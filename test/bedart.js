@@ -320,12 +320,12 @@
   // iron stakes driven in outside them, level with the top of the wood.
   const THICK = 1.1, BOARD = 1.05;
   function planks(rnd) {
-    const { BED, KNOT, FORK } = M, parts = [];
+    const { BED, ROT, FORK } = M, parts = [];
     // Each straight run of edge: along x or z, at the middle of its row of cells,
     // from one end to the other, with which side is outside.
     const runs = [
       ['x', BED.z0 + 0.5, BED.x0, BED.x1 + 1, -1],
-      ['x', BED.z1 + 0.5, BED.x0, KNOT[0] - 1.5, 1], ['x', BED.z1 + 0.5, KNOT[1] + 1.5, BED.x1 + 1, 1],
+      ['x', BED.z1 + 0.5, BED.x0, ROT[0] - 1.5, 1], ['x', BED.z1 + 0.5, ROT[1] + 1.5, BED.x1 + 1, 1],
       ['z', BED.x0 + 0.5, BED.z0, BED.z1 + 1, -1],
       ['z', BED.x1 + 0.5, BED.z0, BED.z1 + 1, 1],
     ];
@@ -359,49 +359,37 @@
     return parts;
   }
 
-  // The board in the south edge whose foot has rotted away, leaving a ragged
-  // hole to crawl through. Above the hole only a thin front lip is left, so that
-  // the dark inside shows from above.
-  function knothole(rnd) {
-    const { BED, KNOT } = M, parts = [], z = BED.z1 + 0.5, front = z + THICK / 2, LIP = 0.5;
-    const left = KNOT[0] - 1.5, right = KNOT[1] + 1.5;
-    const hole = [[0.1, 0], [0.2, 0.34], [0.65, 0.66], [1.3, 0.6], [1.75, 0.84], [2.5, 0.8], [3.05, 0.66], [3.6, 0.62], [3.8, 0.3], [3.9, 0]]
-      .map(([x, y]) => [KNOT[0] + x, y]);
-    const piece = (outline, depth) => {
-      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth, bevelEnabled: false });
-      parts.push(shape(geo, [0, 0, front - depth], [0, 0, 0], undefined, WOOD));
-    };
-    // Whole to either side, and the eaten lip over the hole.
-    const [first] = hole, last = hole[hole.length - 1];
-    piece([[left, 0], first, [first[0], BOARD], [left, BOARD]], THICK);
-    piece([last, [right, 0], [right, BOARD], [last[0], BOARD]], THICK);
-    piece([...hole, [last[0], BOARD], [KNOT[0] + 3, 0.92], [KNOT[0] + 2.2, BOARD - 0.02], [KNOT[0] + 1.1, 0.9], [first[0], BOARD]], LIP);
-    for (const [x, long] of [[left + 0.7, 1.2], [right - 0.8, 1.3]]) {
-      parts.push(slab(long, 0.02, 0.05, [x, BOARD + 0.06, z + (rnd() - 0.5) * 0.5], [0, 0, 0], WOOD_DARK));
-    }
-    // Black rot on the ground within, and soft dark wood round every edge.
-    parts.push(slab(3.8, 0.03, THICK + 0.6, [KNOT[0] + 2, 0.03, z - 0.2], [0, 0, 0], 0x0c0704));
-    for (let k = 1; k < hole.length; k++) {
-      const [ax, ay] = hole[k - 1], [bx, by] = hole[k];
-      parts.push(...rod([ax, ay, front + 0.02], [bx, by, front + 0.02], 0.11, 0.11, 0x1c1008));
-      for (let n = 0; n < 2; n++) {
-        const t = rnd(), px = ax + (bx - ax) * t, py = ay + (by - ay) * t;
-        parts.push(lump(rnd, 0.14, [px, py, front], rnd() > 0.5 ? 0x2a180c : 0x3a2612, [1.2, 0.8, 0.5], 0.8, 0));
-        if (py > 0.3) parts.push(...rod([px, py, front - 0.1], [px + (rnd() - 0.5) * 0.25, py - 0.22 - rnd() * 0.12, front], 0.06, 0.01, 0x6a4c28));
+  // A length of the south edge that has rotted clean away: ragged stumps of the
+  // boards either side, soft black wood and moss, and crumbs of it all about.
+  // Nothing is left overhead.
+  function rot(rnd) {
+    const { BED, ROT } = M, parts = [], z = BED.z1 + 0.5;
+    const left = ROT[0] - 1.5, right = ROT[1] + 1.5;
+    // Each stump from its whole end toward the gap, stepping down in splinters.
+    for (const [end, edge, into] of [[left, ROT[0], 1], [right, ROT[1], -1]]) {
+      const outline = [[end, 0], [edge + into * 0.5, 0], [edge + into * 0.15, 0.2], [edge + into * 0.4, 0.3], [edge - into * 0.15, 0.44],
+        [edge - into * 0.05, 0.7], [edge - into * 0.55, 0.62], [edge - into * 0.7, BOARD], [end, BOARD]];
+      const geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: THICK, bevelEnabled: false });
+      parts.push(shape(geo, [0, 0, z - THICK / 2], [0, 0, 0], undefined, WOOD));
+      // Punky wood on the broken end, and moss on what is left of the top.
+      for (let k = 0; k < 16; k++) {
+        const y = 0.05 + rnd() * 0.75, x = edge + into * (0.35 - y * 0.9 + rnd() * 0.25);
+        parts.push(lump(rnd, 0.11 + rnd() * 0.12, [x, y, z + (rnd() - 0.5) * THICK], [0x2a180c, 0x1c1008, 0x5a3c1c][k % 3], [1.2, 0.8, 1], 0.9, 0));
+        if (k < 7) parts.push(...rod([x, y, z + (rnd() - 0.5) * THICK], [x + into * (0.25 + rnd() * 0.4), y + rnd() * 0.15, z + (rnd() - 0.5) * THICK], 0.07, 0.01, 0x7a5a30));
+        if (k < 6) {
+          parts.push(lump(rnd, 0.14 + rnd() * 0.1, [edge - into * (0.8 + rnd() * 1.2), BOARD + 0.02, z + (rnd() - 0.5) * 0.8],
+            rnd() > 0.5 ? 0x33461c : 0x435628, [1.3, 0.35, 1.3], 0.9, 0));
+        }
       }
     }
-    // The broken ends where the top has gone, with their splinters.
-    for (const [x, into] of [[first[0], 1], [last[0], -1]]) {
-      for (let k = 0; k < 7; k++) {
-        const at = front - LIP - rnd() * (THICK - LIP);
-        parts.push(lump(rnd, 0.2, [x + into * rnd() * 0.15, BOARD - rnd() * 0.15, at], k & 1 ? 0x5a4022 : 0x2a180c, [1, 0.7, 1], 0.9, 0));
-        parts.push(...rod([x, BOARD - 0.1, at], [x + into * (0.3 + rnd() * 0.5), BOARD - 0.25 - rnd() * 0.3, at + (rnd() - 0.5) * 0.2], 0.08, 0.01, 0x7a5a30));
-      }
+    // The dark, crumbled foot of the board, no higher than a man's boot.
+    for (let k = 0; k < 70; k++) {
+      const x = ROT[0] + 0.2 + rnd() * (ROT[1] - ROT[0] - 0.4), dz = (rnd() - 0.5) * (THICK + 0.5);
+      parts.push(lump(rnd, 0.1 + rnd() * 0.17, [x, 0.03, z + dz], [0x1c1008, 0x2a180c, 0x3a2612, 0x24301a][k % 4], [1.5, 0.45, 1.1], 0.9, 0));
     }
-    // Crumbs of rotten wood on the ground.
-    for (let k = 0; k < 60; k++) {
-      const x = KNOT[0] - 0.5 + rnd() * 5, out = front + 0.1 + rnd() * rnd() * 2;
-      parts.push(lump(rnd, 0.07 + rnd() * 0.14, [x, 0.05, out], [0x4a3218, 0x6a4a24, 0x2c1c0c][k % 3], [1.4, 0.6, 1], 0.9, 0));
+    for (let k = 0; k < 70; k++) {
+      const x = ROT[0] - 0.6 + rnd() * 5.2, out = (rnd() > 0.35 ? 1 : -1) * (THICK / 2 + rnd() * rnd() * 2.2);
+      parts.push(lump(rnd, 0.06 + rnd() * 0.14, [x, 0.04, z + out], [0x4a3218, 0x6a4a24, 0x2c1c0c][k % 3], [1.4, 0.55, 1], 0.9, 0));
     }
     return parts;
   }
@@ -596,9 +584,9 @@
   }
 
   const PLANTS = { carrot, cabbage, corn, lettuce, pumpkin, onion };
-  const MAKE = { gnome, sunflower, compost, pot: things.pot, trowel: things.trowel, dandelion: things.dandelion, brickX: things.brick };
+  const MAKE = { gnome, sunflower, compost, pot: things.pot, trowel: things.trowel, dandelion: things.dandelion };
   // A real garden gnome, lettuce, pumpkin and plant label stand far over the men.
-  const SCALE = { gnome: 1.55, lettuce: 1.5, pumpkin: 1.5, cabbage: 1.1 }, LABEL = 1.8;
+  const SCALE = { gnome: 1.55, lettuce: 1.5, pumpkin: 1.5, cabbage: 1.1, compost: 0.8 }, LABEL = 1.8;
   // The things that hide men, as `lying` built them.
   const hiding = [];
 
@@ -616,9 +604,9 @@
     for (const [kind, x, z] of M.THINGS) add(placed(MAKE[kind](rnd), [x, 0, z], [0, 0, 0], SCALE[kind] || 1), M.HIDERS.includes(kind));
     for (const [kind, x, z] of M.STAKES) add(placed(stake(kind), [x + 0.5, 0, z + 0.5], [0, 0, 0], LABEL), true);
     // One carrot lies pulled up where it grew.
-    for (const x of M.ROWS[0][5]) add(placed(pulled(), [x + 1.6, 0, M.ROWS[0][1] + 1.4]));
+    for (const [x, z] of M.PULLED) add(placed(pulled(), [x + 1.6, 0, z + 1.4]));
     add(planks(rnd));
-    add(knothole(rnd), true);
+    add(rot(rnd));
     add(gardenFork());
     add(magazine(), true);
     const { BARREL, DEN } = M;
@@ -635,8 +623,8 @@
     return new THREE.Group().add(mesh, contact, fence(W, M.FENCE));
   }
 
-  // Tilled soil in the bed, ridged along each row, with trodden lanes at both
-  // ends; outside it the lawn and its ways are the game's own.
+  // Tilled soil in the bed, ridged along each row from edge to edge; outside it
+  // the lawn and its ways are the game's own.
   function paint(picture, area, ink) {
     for (let py = area.y; py < area.y + area.h; py++) {
       for (let px = area.x; px < area.x + area.w; px++) {
@@ -644,16 +632,13 @@
         if (!M.inBed(x, z)) continue;
         const grain = noise(px * 0.28, py * 0.28), fine = hash(px, py), patch = fbm(x * 0.3, z * 0.3);
         let c = mix([42, 27, 18], [54, 35, 22], patch);
-        if (x < 22.5 || x > 69.5) c = mix(c, mix([68, 50, 34], [80, 60, 40], patch), step(0.3, 0.6, patch + (grain - 0.5) * 0.4));
-        else {
-          for (const [, row, , , , , , deep] of M.ROWS) {
-            // The ridge under the row, lit on its north side, dark below.
-            const off = z - (row + deep / 2) + (noise(x * 0.9, row) - 0.5) * 0.18, half = deep / 2 + 0.35;
-            if (Math.abs(off) < half) c = off < -0.1 ? mix(c, [76, 52, 32], 0.6) : off > half - 0.3 ? [24, 15, 10] : mix(c, [60, 40, 25], 0.5);
-          }
-          // Rake lines between the rows.
-          if (Math.sin(z * 11 + noise(x * 0.6, z) * 2) > 0.86) c = mix(c, [24, 16, 10], 0.5);
+        for (const [, row, , , , deep] of M.ROWS) {
+          // The ridge under the row, lit on its north side, dark below.
+          const off = z - (row + deep / 2) + (noise(x * 0.9, row) - 0.5) * 0.18, half = deep / 2 + 0.35;
+          if (Math.abs(off) < half) c = off < -0.1 ? mix(c, [76, 52, 32], 0.6) : off > half - 0.3 ? [24, 15, 10] : mix(c, [60, 40, 25], 0.5);
         }
+        // Rake lines between the rows.
+        if (Math.sin(z * 11 + noise(x * 0.6, z) * 2) > 0.86) c = mix(c, [24, 16, 10], 0.5);
         if (fbm(x * 2.4, z * 2.4) > 0.66) c = mix(c, [28, 18, 12], 0.7);
         const shade = 0.86 + grain * 0.24 + (fine - 0.5) * 0.22;
         picture[(py - area.y) * area.w + px - area.x] = ink(...c.map((v) => Math.min(255, Math.round(v * shade))));
@@ -702,18 +687,14 @@
   const dunk = (state) => state.mission?.steps?.[0]?.find((g) => g.type === 'dunk');
   const UP = ['climbing', 'dropping'];
 
-  // Whether a spot is in or at the rotted hole.
-  const atHole = (p) => p.x > M.KNOT[0] - 0.5 && p.x < M.KNOT[1] + 0.5 && Math.abs(p.z - M.BED.z1 - 0.5) < 1.6;
-
   // The GameToy and its shadow, to be drawn among the men: lying, under them all;
   // carried, just behind those carrying it, so that their raised hands close
-  // over it; and pushed flat through the rotted hole.
+  // over it.
   function covers(state, baker) {
     const goal = dunk(state);
     if (!goal || goal.step === 'sunk') return [];
     const { toy } = goal, x = Math.round(toy.x * PPT), y = Math.round(toy.z * PPT * SIN);
-    const through = goal.step === 'carried' && toy.x > M.KNOT[0] - 0.5 && toy.x < M.KNOT[1] + 0.5 && Math.abs(toy.z - M.BED.z1 - 0.5) < 3;
-    const up = UP.includes(goal.step), carried = goal.step === 'carried' && !through;
+    const up = UP.includes(goal.step), carried = goal.step === 'carried';
     // Half tiles of height, so that few sprites are made on the way up.
     const height = up ? Math.round((toy.lift + HEIGHT) * 2) / 2 : carried ? HEIGHT : 0;
     const tip = goal.step === 'dropping' ? Math.round((toy.tipped || 0) * 5) / 5 : 0;
@@ -722,9 +703,7 @@
     if (carried) order = Math.min(...goal.bearers.map((id) => Math.round(state.units.find((u) => u.id === id).z * PPT * SIN))) - 1;
     // Behind those carrying it, on the ground or up the plank.
     else if (up) order = Math.round((M.BARREL.z + M.BARREL.r) * PPT * SIN) - 1;
-    // Going through the hole it is under the lip of the board, which lies south
-    // of its far end.
-    const row = up ? Infinity : through ? Math.round((toy.z - 2.6) * PPT * SIN) : y;
+    const row = up ? Infinity : y;
     return [{ x, y, row, shadow: made.shadow, layers: [] }, { x, y: order, row, layers: [[made.body, 0, y - order]] }];
   }
 
@@ -743,8 +722,6 @@
       const h = u.x < top[0] ? (top[1] * (u.x - grip[0])) / (top[0] - grip[0]) : (top[1] * (heel[0] + 1 - u.x)) / (heel[0] + 1 - top[0]);
       return Math.round(h * PPT * Math.cos(0.9));
     },
-    // Whether a man is down on his belly, getting through the hole.
-    crawls: (state, u) => atHole(u),
     // Up the plank, a man is drawn where one further north would be, but is in
     // front of the barrel.
     inside: (state, u) => {

@@ -1197,11 +1197,6 @@
       const kind = u.kind === 'leader' ? 'rifle' : u.kind;
       const shooting = SHOT[Math.floor(v.shot / FRAME)];
       const rest = u.moving ? `walk${Math.floor(v.travel * 4.5) % WALK}` : null;
-      // Getting through a low way, he is flat on his belly.
-      if (kind === 'rifle' && setting?.crawls?.(battle, u)) {
-        v.kneeling = true;
-        return { dir, ...set.compose('rifle_prone', shooting || 'aim', dir) };
-      }
       // With his arms up, he is carrying something overhead, or cheering.
       if (u.hoist) {
         v.kneeling = false;
