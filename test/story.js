@@ -27,10 +27,11 @@
     body: ["*REVENGE!* I'm gonna dunk his *GameToy.*", "It's by the tomatoes. Tan guys are guarding it!",
       '*NOTE:* Take it to the *RAIN* *BARREL.*'],
     aside: '*shhh!*',
+    doodle: 'gametoy',
   };
   const TOY_DONE = {
     title: 'Day 2: SPLOOSH!',
-    body: ['*SPLOOSH!!* His GameToy is at the bottom of the rain barrel.', 'He is *SO* mad. His tan guys are building a castle by the back fence!'],
+    body: ['*GOT* *HIM!!* His GameToy is at the bottom of the rain barrel.', 'He is *SO* mad. His tan guys are building a castle by the back fence!'],
     aside: '*ha* *ha!*',
   };
   // Only days 1 and 2 can be played yet.
@@ -44,7 +45,7 @@
   const DAYS = {
     setup: { brief: DRILL },
     kite: { brief: BRIEF, done: DONE, cheer: '"We got the kite back!"', voice: ['won'] },
-    gametoy: { brief: TOY, done: TOY_DONE, cheer: '"SPLOOSH! Got him back!"' },
+    gametoy: { brief: TOY, done: TOY_DONE, cheer: '"Got him back!"' },
   };
   // The end of a day, with the word that brings progress back; `kept` is false
   // if this device could not save it.

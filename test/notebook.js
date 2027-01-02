@@ -292,6 +292,29 @@
       line([[17.6, -9], [20.4, -8.4], [19.8, -11.2]], RED);
     }
 
+    // His GameToy tipping into the rain barrel, as a boy draws it.
+    function dunking(x, y, u) {
+      const line = (points, inks, curved, thick = 0.45) => stroke(points.map(([a, b]) => [x + a * u, y + b * u]), inks, u * thick, curved);
+      line([[10, -4.5], [10.8, 1.4], [19.2, 1.4], [20, -4.5]], BROWN);
+      line([[10.5, -1.6], [19.5, -1.6]], PENCIL);
+      line([[10, -4.5], [12.5, -5.3], [15, -4.4], [17.5, -5.3], [20, -4.5]], PENCIL, true);
+      // The splash.
+      for (const [ax, ay, bx, by] of [[11, -6, 9.2, -8], [19, -6, 20.8, -8], [12, -6.8, 11.4, -9.4], [18, -6.8, 18.6, -9.4]]) line([[ax, ay], [bx, by]], RED);
+      // It, head over heels on the way down.
+      line([[13, -12], [19, -10.6], [17.8, -6.8], [11.8, -8.2], [13, -12]], PENCIL, false, 0.6);
+      line([[14.2, -10.7], [16.6, -10.1], [16.1, -8.4], [13.7, -9], [14.2, -10.7]], PENCIL);
+      line([[17.5, -9.4], [17.7, -9]], RED, false, 0.8);
+      // And the green man who threw it.
+      line([[0, -7], [-1.4, -5.4], [1.5, -5.5], [0, -7]], GREEN);
+      line([[-1.8, -5.3], [1.9, -5.4]], GREEN);
+      line([[0, -5.4], [0.2, -2]], GREEN);
+      line([[0.2, -2], [-1.6, 1.4]], GREEN);
+      line([[0.2, -2], [1.8, 1.4]], GREEN);
+      line([[0, -4], [2.4, -3.6], [4.4, -5.4]], GREEN);
+      line([[3, -10.5], [7, -12.5], [11, -12]], RED, true);
+      line([[9, -13.2], [11.4, -11.9], [9.2, -10.7]], RED);
+    }
+
     const TITLE = entry.title || 'Day 4: Past the Fence';
     const BODY = entry.body || [
       'Mom says we are *NOT* ~alowed~ allowed past the back fence. But she never said anything about army men!',
@@ -388,7 +411,7 @@
       }
       const du = Math.min(u * 1.25, (foot - below) / 14.5);
       if (du > 1.6 * s) {
-        doodle(margin + u * 2, foot - du * 1.4, du);
+        (entry.doodle === 'gametoy' ? dunking : doodle)(margin + u * 2, foot - du * 1.4, du);
         const at = margin + du * 30;
         if (at + widthOf('dont tell', u) < width) write(aside, at, width, foot, u * 0.85, lead, true);
       }

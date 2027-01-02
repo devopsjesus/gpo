@@ -191,7 +191,7 @@
 
   // The campaign's chapters and the names of their missions, three each.
   const CHAPTERS = [
-    { id: 'backyard', name: 'The backyard', missions: ['Get my kite back!', 'Dunk his GameToy!', 'Block Wall'] },
+    { id: 'backyard', name: 'The backyard', missions: ['Get my kite back!', 'Dunk his GameToy!', 'Storm the Castle!'] },
     { id: 'woods', name: 'The woods', missions: ['Past the Fence', 'The Creek', 'The Stick Fort'] },
     { id: 'junkyard', name: 'The junkyard', missions: ['Scrap Run', 'Oil and Iron', 'The TV'] },
   ];

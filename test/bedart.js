@@ -25,18 +25,24 @@
       const fold = half * 0.3, wave = round ? half * 0.16 * Math.sin(k * 2.1) : 0;
       rows.push([[x, y + fold + wave, -half], [x, y, 0], [x, y + fold - wave, half]]);
     }
-    const points = [];
-    for (let k = 0; k < N; k++) {
-      for (const side of [0, 1]) {
-        const [a, b, c, d] = [rows[k][side], rows[k + 1][side], rows[k + 1][side + 1], rows[k][side + 1]];
-        // Both faces, so that it is seen from above and from below.
-        points.push(...a, ...c, ...b, ...a, ...d, ...c, ...a, ...b, ...c, ...a, ...c, ...d);
+    const points = [], faces = [];
+    // Both faces, each with its own corners, so that it is seen from above and
+    // from below, and shaded smoothly.
+    for (const front of [true, false]) {
+      const first = points.length / 3;
+      points.push(...rows.flat(2));
+      for (let k = 0; k < N; k++) {
+        for (const side of [0, 1]) {
+          const a = first + k * 3 + side, b = a + 3, c = b + 1, d = a + 1;
+          faces.push(...(front ? [a, c, b, a, d, c] : [a, b, c, a, c, d]));
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geo.setIndex(faces);
     geo.computeVertexNormals();
-    const parts = [shape(geo, [0, 0, 0], [0, 0, 0], [1, 1, 1], color)];
+    const parts = [shape(geo.toNonIndexed(), [0, 0, 0], [0, 0, 0], [1, 1, 1], color)];
     if (rib) for (let k = 0; k < N - 1; k++) parts.push(...rod(rows[k][1], rows[k + 1][1], 0.06, 0.04, rib));
     return placed(parts, [0, 0, 0], [0, -heading, 0]);
   }
@@ -84,14 +90,14 @@
   function cabbage(rnd) {
     const parts = [], turn = rnd() * 6;
     for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * PI * 2 + turn, c = Math.cos(a), s = Math.sin(a), tone = k & 1 ? 0x2a463c : 0x345448;
+      const a = (k / 10) * PI * 2 + turn, c = Math.cos(a), s = Math.sin(a), tone = k & 1 ? 0x213830 : 0x29443a;
       parts.push(ball(1, [c * 1.45, 0.75, s * 1.05], tone, [1.05, 0.16, 0.95], [0, -a, 0.5]));
-      parts.push(...rod([c * 0.5, 0.4, s * 0.4], [c * 2.15, 1.3, s * 1.55], 0.08, 0.02, 0x486654));
+      parts.push(...rod([c * 0.5, 0.4, s * 0.4], [c * 2.15, 1.3, s * 1.55], 0.08, 0.02, 0x3a5244));
       for (const side of [-1, 1]) {
-        parts.push(...rod([c * 1.25, 0.86, s * 0.95], [c * 1.75 - s * side * 0.5, 1.12, s * 1.3 + c * side * 0.4], 0.035, 0.015, 0x42604e));
+        parts.push(...rod([c * 1.25, 0.86, s * 0.95], [c * 1.75 - s * side * 0.5, 1.12, s * 1.3 + c * side * 0.4], 0.035, 0.015, 0x344c3e));
       }
     }
-    parts.push(ball(1.2, [0, 1.5, 0], 0x466650, [1, 0.92, 0.95]));
+    parts.push(ball(1.2, [0, 1.5, 0], 0x385240, [1, 0.92, 0.95]));
     // Pale veins over the head, and the edges where its leaves overlap.
     const on = (a, t) => [Math.cos(a) * 1.22 * Math.cos(t), 1.5 + Math.sin(t) * 1.13, Math.sin(a) * 1.17 * Math.cos(t)];
     const line = (from, to, thick, color) => {
@@ -102,15 +108,15 @@
     };
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * PI * 2 + turn;
-      line([a, 0.15], [a + 0.5, 1.3], 0.045, 0x6a8a70);
-      line([a + 0.15, 0.6], [a - 0.35, 1.05], 0.03, 0x62806a);
+      line([a, 0.15], [a + 0.5, 1.3], 0.045, 0x547060);
+      line([a + 0.15, 0.6], [a - 0.35, 1.05], 0.03, 0x4e685a);
     }
-    for (const a of [turn + 1, turn + 3.6]) line([a, 0.25], [a + 2, 1.45], 0.04, 0x2e4a3e);
+    for (const a of [turn + 1, turn + 3.6]) line([a, 0.25], [a + 2, 1.45], 0.04, 0x243a30);
     // Leaves wrapped part way round the head.
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * PI * 2 + turn + 0.3, c = Math.cos(a), s = Math.sin(a);
-      parts.push(ball(1, [c * 0.88, 1.35, s * 0.75], k & 1 ? 0x52705a : 0x3e5c4c, [0.28, 1, 0.9], [0, -a, 0.28]));
-      parts.push(...rod([c * 1.1, 0.6, s * 0.95], [c * 1.05, 2.1, s * 0.85], 0.06, 0.03, 0x6a8870));
+      parts.push(ball(1, [c * 0.88, 1.35, s * 0.75], k & 1 ? 0x425a4a : 0x324a3c, [0.28, 1, 0.9], [0, -a, 0.28]));
+      parts.push(...rod([c * 1.1, 0.6, s * 0.95], [c * 1.05, 2.1, s * 0.85], 0.06, 0.03, 0x556e5c));
     }
     return parts;
   }
@@ -146,11 +152,11 @@
   function lettuce(rnd) {
     const parts = [], turn = rnd() * 6;
     for (const [count, long, wide, lift, y, tone] of [
-      [7, 2.3, 2.1, 0.8, 0.1, 0x42622a], [5, 1.6, 1.9, 1.3, 0.35, 0x58782e], [4, 0.9, 1.3, 1.6, 0.6, 0x729440],
+      [7, 2.3, 2.1, 0.8, 0.1, 0x35501e], [5, 1.6, 1.9, 1.3, 0.35, 0x456024], [4, 0.9, 1.3, 1.6, 0.6, 0x597432],
     ]) {
       for (let k = 0; k < count; k++) {
         const heading = (k / count) * PI * 2 + turn + y * 3 + (rnd() - 0.5) * 0.3;
-        parts.push(...placed(blade(heading, long + rnd() * 0.2, wide, lift, tone, 0x86a05a, true), [0, y, 0]));
+        parts.push(...placed(blade(heading, long + rnd() * 0.2, wide, lift, tone, 0x668044, true), [0, y, 0]));
       }
     }
     return parts;
@@ -178,25 +184,25 @@
     return parts;
   }
 
-  // A golden onion sitting in a ring of heaped soil, its papery skin peeling,
-  // and long hollow blue-green leaves, the older ones bent over to the ground.
+  // A red onion sitting in a ring of heaped soil, its papery skin peeling, and
+  // long hollow blue-green leaves, the older ones bent over to the ground.
   function onion(rnd) {
-    const SKIN = 0x8a5418, parts = [];
+    const SKIN = 0x742c48, parts = [];
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * PI * 2 + rnd() * 0.4;
       parts.push(lump(rnd, 0.3, [Math.cos(a) * 1.05, 0.06, Math.sin(a) * 0.95], k & 1 ? 0x3a2412 : 0x2a1a0c, [1.2, 0.5, 1.2], 0.9, 0));
     }
     parts.push(ball(1.1, [0, 0.55, 0], SKIN, [1, 0.68, 1]),
-      shape(new THREE.CylinderGeometry(0.28, 0.62, 0.55, 14), [0, 1.38, 0], [0, 0, 0], undefined, 0x9a7430),
-      shape(new THREE.CylinderGeometry(0.23, 0.3, 0.5, 12), [0, 1.85, 0], [0, 0, 0], undefined, 0x8a8a4a));
+      shape(new THREE.CylinderGeometry(0.28, 0.62, 0.55, 14), [0, 1.38, 0], [0, 0, 0], undefined, 0x864454),
+      shape(new THREE.CylinderGeometry(0.23, 0.3, 0.5, 12), [0, 1.85, 0], [0, 0, 0], undefined, 0x54603a));
     // The lines of the skin, running from neck to root, and a loose flake of it.
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * PI * 2 + rnd() * 0.25;
       const at = (t) => [Math.cos(a) * 1.11 * Math.cos(t), 0.55 + Math.sin(t) * 0.755, Math.sin(a) * 1.11 * Math.cos(t)];
-      for (let n = 0; n < 7; n++) parts.push(...rod(at(-0.35 + n * 0.22), at(-0.13 + n * 0.22), 0.03, 0.03, k & 1 ? 0x5a300c : 0xa87028));
+      for (let n = 0; n < 7; n++) parts.push(...rod(at(-0.35 + n * 0.22), at(-0.13 + n * 0.22), 0.03, 0.03, k & 1 ? 0x44182a : 0x984a62));
     }
     const peel = rnd() * 6;
-    parts.push(ball(0.55, [Math.cos(peel) * 1.08, 0.5, Math.sin(peel) * 1.08], 0xa47434, [0.18, 0.9, 0.7], [0, -peel, -0.5]));
+    parts.push(ball(0.55, [Math.cos(peel) * 1.08, 0.5, Math.sin(peel) * 1.08], 0x8a5058, [0.18, 0.9, 0.7], [0, -peel, -0.5]));
     const TONES = [0x36604a, 0x467056, 0x2e5440];
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * PI * 2 + rnd() * 0.5, c = Math.cos(a), s = Math.sin(a), tone = TONES[k % 3];
@@ -258,13 +264,15 @@
         parts.push(...sprig(rnd, [x + side * out, y, 0.3], side > 0 ? 0.4 : PI - 0.4, TONES[Math.floor(rnd() * 3)]));
         if (k % 2 === 0) parts.push(...sprig(rnd, [x - side * out * 0.5, y + 0.35, 0.1], PI / 2 + (rnd() - 0.5) * 2, TONES[Math.floor(rnd() * 3)]));
       }
-      // Trusses of fruit, ripening from the bottom up.
-      for (let y = 2, k = 0; y < top - 1; y += 2.5, k++) {
-        const dx = (k & 1 ? 0.55 : -0.55) + (rnd() - 0.5) * 0.4, ripe = y > high * 0.7 && rnd() < 0.7 ? 0x4e6a22 : 0x8c2012;
+      // Trusses of fruit, no two alike, ripening from the bottom up.
+      for (let y = 1.4 + rnd() * 2, k = Math.floor(rnd() * 2); y < top - 1; y += 1.7 + rnd() * 2, k++) {
+        const dx = (k & 1 ? 0.5 : -0.5) + (rnd() - 0.5) * 1.1, green = rnd() < (y > high * 0.7 ? 0.5 : 0.08);
+        const size = 0.3 + rnd() * 0.16, count = 2 + Math.floor(rnd() * 3), flip = rnd() < 0.5 ? -1 : 1;
         parts.push(...rod([x, y + 0.5, 0.2], [x + dx, y, 0.85], 0.06, 0.05, STEM));
-        for (const [ox, oy] of [[0, 0], [0.64, -0.3], [0.2, -0.76]]) {
-          parts.push(ball(0.42, [x + dx + ox - 0.2, y + oy, 0.9], ripe, [1, 0.92, 1]),
-            ball(0.12, [x + dx + ox - 0.2, y + oy + 0.37, 1.05], 0x47682c, [1.6, 0.6, 1.6]));
+        for (const [ox, oy] of [[0, 0], [1.5, -0.7], [0.4, -1.75], [-1, -1.1]].slice(0, count)) {
+          const at = [x + dx + ox * size * flip, y + oy * size + (rnd() - 0.5) * 0.2, 0.9 + rnd() * 0.2];
+          const ripe = green ? 0x4a6420 : rnd() < 0.2 ? 0x94400e : 0x86200f;
+          parts.push(ball(size, at, ripe, [1, 0.92, 1]), ball(0.11, [at[0], at[1] + size * 0.9, at[2] + 0.12], 0x47682c, [1.6, 0.6, 1.6]));
         }
       }
     }
@@ -275,7 +283,7 @@
   // and an N are wider than the rest, to have room for their strokes.
   const FONT = {
     A: [7, 5, 7, 5, 5], C: [7, 4, 4, 4, 7], D: [6, 5, 5, 5, 6], E: [7, 4, 6, 4, 7], G: [7, 4, 5, 5, 7], M: [17, 27, 21, 17, 17],
-    N: [9, 13, 11, 9, 9], O: [7, 5, 5, 5, 7], P: [7, 5, 7, 4, 4], R: [6, 5, 6, 5, 5], S: [7, 4, 7, 1, 7], T: [7, 2, 2, 2, 2],
+    N: [17, 25, 21, 19, 17], O: [7, 5, 5, 5, 7], P: [7, 5, 7, 4, 4], R: [6, 5, 6, 5, 5], S: [7, 4, 7, 1, 7], T: [7, 2, 2, 2, 2],
     Y: [5, 5, 2, 2, 2],
   };
   // The lit blocks of `word`, as [column, row] about its middle.
@@ -289,6 +297,16 @@
       });
       left += wide + 1;
     }
+    // Where two blocks meet only at a corner, one between joins them, so that a
+    // slanting stroke holds together on the tilted cover.
+    const has = new Set(blocks.map(String));
+    for (const [c, r] of blocks.slice()) {
+      for (const side of [-1, 1]) {
+        if (has.has(String([c + side, r + 1])) && !has.has(String([c + side, r])) && !has.has(String([c, r + 1]))) {
+          blocks.push([c + side / 2, r + 0.5]);
+        }
+      }
+    }
     return blocks;
   }
 
@@ -296,8 +314,8 @@
   // there.
   function stake(kind) {
     const card = [
-      slab(1.4, 1.7, 0.1, [0, 0, 0], [0, 0, 0], 0x6e6a58),
-      slab(1.4, 0.34, 0.14, [0, 0.68, 0], [0, 0, 0], kind === 'cabbage' || kind === 'lettuce' ? 0x7a2418 : 0x2e5a5a),
+      slab(1.4, 1.7, 0.1, [0, 0, 0], [0, 0, 0], 0x58543e),
+      slab(1.4, 0.34, 0.14, [0, 0.68, 0], [0, 0, 0], kind === 'cabbage' || kind === 'lettuce' ? 0x621c12 : 0x244848),
     ];
     const dot = (x, y, r, color, sx = 1, sy = 1) => card.push(ball(r, [x, y, 0.08], color, [sx, sy, 0.16]));
     const leaves = (y) => [-0.18, 0, 0.18].forEach((x) => dot(x, y + (x ? 0 : 0.08), 0.13, 0x2e4a1c, 0.8, 1.5));
@@ -316,7 +334,7 @@
       for (const x of [-0.25, 0.25, 0]) dot(x, -0.1, 0.36, x ? 0x8a420e : 0x9a4c10, 0.9, 1.2);
       dot(0, 0.44, 0.1, 0x3a3e1a, 1, 1.6);
     } else if (kind === 'onion') {
-      dot(0, -0.2, 0.38, 0x8a5418);
+      dot(0, -0.2, 0.38, 0x742c48);
       leaves(0.3);
     } else {
       dot(0, -0.08, 0.46, 0x8c2012);
@@ -328,7 +346,7 @@
   // A big dog's bone, chewed and grubby, half in a scrape it has dug. About its
   // middle, lying along x.
   function bone(rnd) {
-    const IVORY = 0x8e908a, END = 0x80827a, parts = [
+    const IVORY = 0x66685e, END = 0x5a5c52, parts = [
       ...rod([-2.3, 0.62, 0], [-0.4, 0.55, 0], 0.6, 0.46, IVORY), ...rod([-0.4, 0.55, 0], [2.3, 0.62, 0], 0.46, 0.6, IVORY),
     ];
     for (const end of [-1, 1]) {
@@ -453,13 +471,15 @@
       }
     }
     // The dark, crumbled foot of the board, no higher than a man's boot.
-    for (let k = 0; k < 70; k++) {
-      const x = ROT[0] + 0.2 + rnd() * (ROT[1] - ROT[0] - 0.4), dz = (rnd() - 0.5) * (THICK + 0.5);
-      parts.push(lump(rnd, 0.1 + rnd() * 0.17, [x, 0.03, z + dz], [0x1c1008, 0x2a180c, 0x3a2612, 0x24301a][k % 4], [1.5, 0.45, 1.1], 0.9, 0));
+    for (let k = 0; k < 40; k++) {
+      const x = ROT[0] + 0.2 + rnd() * (ROT[1] - ROT[0] - 0.4), dz = (rnd() - 0.5) * (THICK + 0.3);
+      parts.push(lump(rnd, 0.1 + rnd() * 0.14, [x, 0.02, z + dz], [0x1c1008, 0x2a180c, 0x24301a][k % 3], [1.8, 0.3, 1.2], 0.9, 0));
     }
-    for (let k = 0; k < 70; k++) {
-      const x = ROT[0] - 0.6 + rnd() * 5.2, out = (rnd() > 0.35 ? 1 : -1) * (THICK / 2 + rnd() * rnd() * 2.2);
-      parts.push(lump(rnd, 0.06 + rnd() * 0.14, [x, 0.04, z + out], [0x4a3218, 0x6a4a24, 0x2c1c0c][k % 3], [1.4, 0.55, 1], 0.9, 0));
+    // Flakes and long splinters of it, lying flat, thickest in the gap.
+    for (let k = 0; k < 60; k++) {
+      const x = ROT[0] - 0.4 + rnd() * 4.8, out = (rnd() > 0.35 ? 1 : -1) * rnd() * rnd() * 2.4;
+      parts.push(slab(0.25 + rnd() * 0.75, 0.05 + rnd() * 0.07, 0.07 + rnd() * 0.1, [x, 0.05 + rnd() * 0.08, z + out],
+        [0, (rnd() - 0.5) * 1.6, (rnd() - 0.5) * 0.3], [0x4a3218, 0x6a4a24, 0x2c1c0c][k % 3]));
     }
     return parts;
   }
@@ -674,7 +694,7 @@
     for (const [kind, x, z] of M.THINGS) add(placed(MAKE[kind](rnd), [x, 0, z], [0, 0, 0], SCALE[kind] || 1), M.HIDERS.includes(kind));
     for (const [kind, x, z] of M.STAKES) add(placed(stake(kind), [x + 0.5, 0, z + 0.5], [0, 0, 0], LABEL), true);
     // One carrot lies pulled up where it grew.
-    for (const [x, z] of M.PULLED) add(placed(pulled(), [x + 1.6, 0, z + 1.4], [0, 0, 0], 0.75));
+    M.PULLED.forEach(([x, z], k) => add(placed(pulled(), [x + 1.6, 0, z + 1.4], [0, k ? 2.6 : 0, 0], k ? 0.65 : 0.75)));
     add(placed(bone(rnd), [M.BONE.x, 0, M.BONE.z], [0, M.BONE.turn, 0]));
     add(planks(rnd));
     add(rot(rnd));
@@ -737,16 +757,20 @@
     return parts;
   }
 
-  // Carried well above their helmets: any lower and, from above, they seem to
-  // stand on it.
-  const HEADINGS = 32, HEIGHT = 3.4, art = new Map();
-  // The GameToy as a sprite, lying along `heading` at height `y`, tipped end down
-  // by `tip`; made the first time it is asked for.
-  function sprite(baker, heading, y, tip) {
-    const k = ((Math.round((heading / (PI * 2)) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS;
-    const key = `${k}/${y}/${tip}`;
+  // Carried over their heads on its long edge, its face toward us: laid flat, it
+  // hides one of the two under it, and it seems to float or to be stood on.
+  const HEADINGS = 32, HEIGHT = 3.2, EDGE = 1.2, art = new Map();
+  // The GameToy as a sprite, lying along `heading` at height `y`, or `upright` on
+  // its edge about that height, tipped end down by `tip`; made the first time it
+  // is asked for.
+  function sprite(baker, heading, y, tip, upright) {
+    let k = ((Math.round((heading / (PI * 2)) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS;
+    // Heading west, it is turned end for end, or its face would be upside down.
+    if (upright && k > HEADINGS / 2) k -= HEADINGS / 2;
+    const key = `${k}/${y}/${tip}/${upright}`;
     if (!art.has(key)) {
-      const tipped = placed(gameToy(), [0, 0, 0], [0, 0, -tip * 1.3]);
+      const flat = upright ? placed(placed(gameToy(), [0, -0.4, 0]), [0, 0, 0], [EDGE, 0, 0]) : gameToy();
+      const tipped = placed(flat, [0, 0, 0], [0, 0, -tip * 1.3]);
       const parts = placed(tipped, [0, y, 0], [0, (k / HEADINGS) * PI * 2 - PI / 2, 0]);
       const mesh = new THREE.Mesh(window.Models.kit.merge(parts), window.Models.kit.solid);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -759,8 +783,7 @@
   const UP = ['climbing', 'dropping'];
 
   // The GameToy and its shadow, to be drawn among the men: lying, under them all;
-  // carried, just behind those carrying it, so that their raised hands close
-  // over it.
+  // carried, just behind those carrying it.
   function covers(state, baker) {
     const goal = dunk(state);
     if (!goal || goal.step === 'sunk') return [];
@@ -769,10 +792,11 @@
     // Half tiles of height, so that few sprites are made on the way up.
     const height = up ? Math.round((toy.lift + HEIGHT) * 2) / 2 : carried ? HEIGHT : 0;
     const tip = goal.step === 'dropping' ? Math.round((toy.tipped || 0) * 5) / 5 : 0;
-    const made = sprite(baker, toy.heading, height, tip);
+    const made = sprite(baker, toy.heading, height, tip, up || carried);
     let order = 0;
+    // Behind those carrying it, so that their helmets and raised hands are over
+    // its lower edge, on the ground or up the plank.
     if (carried) order = Math.min(...goal.bearers.map((id) => Math.round(state.units.find((u) => u.id === id).z * PPT * SIN))) - 1;
-    // Behind those carrying it, on the ground or up the plank.
     else if (up) order = Math.round((M.BARREL.z + M.BARREL.r) * PPT * SIN) - 1;
     const row = up ? Infinity : y;
     return [{ x, y, row, shadow: made.shadow, layers: [] }, { x, y: order, row, layers: [[made.body, 0, y - order]] }];
