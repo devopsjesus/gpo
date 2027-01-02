@@ -789,9 +789,11 @@
     if (!goal || goal.step === 'sunk') return [];
     const { toy } = goal, x = Math.round(toy.x * PPT), y = Math.round(toy.z * PPT * SIN);
     const up = UP.includes(goal.step), carried = goal.step === 'carried';
-    // Half tiles of height, so that few sprites are made on the way up.
-    const height = up ? Math.round((toy.lift + HEIGHT) * 2) / 2 : carried ? HEIGHT : 0;
-    const tip = goal.step === 'dropping' ? Math.round((toy.tipped || 0) * 5) / 5 : 0;
+    // Half tiles of height, so that few sprites are made on the way up. Dropping,
+    // it comes down from over their heads into the water.
+    const height = up ? Math.round((toy.lift + HEIGHT * (1 - (toy.sink || 0))) * 2) / 2 : carried ? HEIGHT : 0;
+    // Tilted up the plank, then end down into the water.
+    const tip = up ? Math.round(((toy.tipped || 0) - (toy.tilt || 0) / 1.3) * 5) / 5 : 0;
     const made = sprite(baker, toy.heading, height, tip, up || carried);
     let order = 0;
     // Behind those carrying it, so that their helmets and raised hands are over
