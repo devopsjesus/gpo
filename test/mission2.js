@@ -44,8 +44,8 @@
   const ROWS = [
     ['carrot', 15, 15, [4, 8, 12, 13], 2, 2],
     ['cabbage', 20, 8, [3], 5, 3],
-    ['corn', 28, 20, [7, 12, 14], 1, 1],
-    ['lettuce', 33, 8, [4], 5, 4],
+    ['corn', 30, 20, [7, 12, 14], 1, 1],
+    ['lettuce', 34, 8, [4], 5, 4],
     ['pumpkin', 39, 5, [1], 8, 5],
     ['onion', 46, 15, [4], 2, 2],
   ];
@@ -73,11 +73,19 @@
   // Two carrots were pulled up, and lie where they grew; two more are gone from
   // where the GameToy was put down.
   const PULLED = [4, 8].map((k) => [spot(k, ROWS[0][2], ROWS[0][4]), ROWS[0][1]]);
+  // The brother's dog left his bone on the lawn: where its middle lies, and which
+  // way (radians, turning from east toward north).
+  const BONE = { x: 8, z: 34, turn: 0.6 };
+  const BONE_CELLS = [...new Set([-3, -2, -1, 0, 1, 2, 3].map((d) => {
+    const x = Math.floor(BONE.x + Math.cos(BONE.turn) * d), z = Math.floor(BONE.z - Math.sin(BONE.turn) * d);
+    return z * W + x;
+  }))];
   // The tall ones block sight.
   const TALL = ['corn', 'pumpkin'];
   const prop = (x, z, type, wide = 1, deep = 1) => [type, x, z, wide, deep];
   const PROPS = [
     ...PLANKS.map(([x, z]) => prop(x, z, 'plank')),
+    ...BONE_CELLS.map((i) => prop(i % W, Math.floor(i / W), 'plank')),
     ...PLANTS.map(([kind, x, z, wide, deep]) => prop(x, z, TALL.includes(kind) ? 'stalk' : 'veg', wide, deep)),
     ...STAKES.map(([, x, z]) => prop(x, z, 'veg')),
     ...TRELLIS.runs.map(([from, upTo]) => prop(from, TRELLIS.z, 'stalk', upTo - from)),
@@ -140,6 +148,6 @@
 
   root.Mission2 = {
     W, H, FENCE, TOP, BED, FORK_WAY, FORK, ROT, inBed, path, ground, ROWS, PLANKS, PLANTS, PULLED, TALL, MAGAZINE, TRELLIS,
-    STAKES, PROPS, THINGS, SOLID, DEN, BARREL, RAMP, HIDERS, shut, START, PATROL, TOY, HOME, TAN, CHASE, CUT_OFF,
+    STAKES, PROPS, THINGS, BONE, SOLID, DEN, BARREL, RAMP, HIDERS, shut, START, PATROL, TOY, HOME, TAN, CHASE, CUT_OFF,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

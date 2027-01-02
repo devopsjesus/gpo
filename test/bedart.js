@@ -92,6 +92,20 @@
       }
     }
     parts.push(ball(1.2, [0, 1.5, 0], 0x466650, [1, 0.92, 0.95]));
+    // Pale veins over the head, and the edges where its leaves overlap.
+    const on = (a, t) => [Math.cos(a) * 1.22 * Math.cos(t), 1.5 + Math.sin(t) * 1.13, Math.sin(a) * 1.17 * Math.cos(t)];
+    const line = (from, to, thick, color) => {
+      for (let n = 0; n < 6; n++) {
+        const mix = (k) => from.map((v, i) => v + ((to[i] - v) * k) / 6);
+        parts.push(...rod(on(...mix(n)), on(...mix(n + 1)), thick, thick, color));
+      }
+    };
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * PI * 2 + turn;
+      line([a, 0.15], [a + 0.5, 1.3], 0.045, 0x6a8a70);
+      line([a + 0.15, 0.6], [a - 0.35, 1.05], 0.03, 0x62806a);
+    }
+    for (const a of [turn + 1, turn + 3.6]) line([a, 0.25], [a + 2, 1.45], 0.04, 0x2e4a3e);
     // Leaves wrapped part way round the head.
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * PI * 2 + turn + 0.3, c = Math.cos(a), s = Math.sin(a);
@@ -205,27 +219,52 @@
     return parts;
   }
 
-  // Tomato plants tied up a tall frame of poles and string, from x 0 to `long`,
-  // far higher than the fence's foot.
-  function trellis(rnd, long) {
-    const parts = [], high = 11.5, gaps = Math.ceil((long - 0.8) / 3.2);
-    for (let k = 0; k <= gaps; k++) {
-      const x = 0.4 + ((long - 0.8) * k) / gaps;
-      parts.push(...rod([x, 0, -0.2], [x, high + 0.9, -0.2], 0.3, 0.24, 0x4a341e));
+  // A leaf of a tomato plant: three small blades fanned from a short stalk.
+  function sprig(rnd, at, heading, color) {
+    const parts = [];
+    for (const [turn, long, wide] of [[0, 1, 0.56], [1, 0.75, 0.44], [-1, 0.75, 0.44]]) {
+      parts.push(...blade(heading + turn, long + rnd() * 0.2, wide, 0.28, color));
     }
-    for (const y of [3, 5.8, 8.6, high]) parts.push(...rod([0.4, y, -0.05], [long - 0.4, y, -0.05], 0.09, 0.09, 0x6a624e));
-    for (let x = 1.2; x < long - 0.6; x += 2.2) {
-      const top = high - 0.4 - rnd() * 1.4;
-      parts.push(...rod([x, 0, 0.15], [x + (rnd() - 0.5) * 0.6, top, 0.1], 0.2, 0.09, STEM));
-      for (let k = 0; k < 34; k++) {
-        const y = 1 + rnd() * (top - 0.8), dx = (rnd() - 0.5) * 2.2;
-        parts.push(...rod([x, y - 0.3, 0.15], [x + dx, y, 0.2], 0.05, 0.03, STEM));
-        parts.push(lump(rnd, 0.52, [x + dx, y, 0.2 + rnd() * 0.35], rnd() > 0.5 ? LEAF : LEAF_LIT, [1.15, 0.6, 0.7], 0.85));
+    return placed(parts, at);
+  }
+
+  // Tomato plants climbing a frame of poles and lattice, from x 0 to `long`, so
+  // tall that their tops run off the map.
+  function trellis(rnd, long) {
+    const parts = [], high = 18, gaps = Math.ceil((long - 0.8) / 3.2), POLE = 0x52391f, TWINE = 0x7a7058;
+    const posts = Array.from({ length: gaps + 1 }, (_, k) => 0.4 + ((long - 0.8) * k) / gaps);
+    for (const x of posts) parts.push(...rod([x, 0, -0.2], [x, high + 1, -0.2], 0.3, 0.22, POLE));
+    for (let y = 3; y <= high; y += 2.8) parts.push(...rod([0.4, y, -0.05], [long - 0.4, y, -0.05], 0.11, 0.11, TWINE));
+    // Crossed twine between the posts.
+    for (let k = 0; k < gaps; k++) {
+      for (let y = 3; y + 2.8 <= high; y += 2.8) {
+        parts.push(...rod([posts[k], y, -0.1], [posts[k + 1], y + 2.8, -0.1], 0.05, 0.05, TWINE),
+          ...rod([posts[k + 1], y, -0.1], [posts[k], y + 2.8, -0.1], 0.05, 0.05, TWINE));
       }
-      for (let k = 0; k < 4; k++) {
-        const y = 1.4 + (k * (top - 2.6)) / 3.4 + rnd() * 0.6, dx = (rnd() - 0.5) * 1.6, ripe = rnd() < 0.2 ? 0x4e6a22 : 0x8c2012;
-        for (const [ox, oy] of [[0, 0], [0.66, -0.25], [0.24, -0.75]]) {
-          parts.push(ball(0.43, [x + dx + ox, y + oy, 0.75], ripe, [1, 0.92, 1]), ball(0.12, [x + dx + ox, y + oy + 0.38, 0.9], 0x47682c, [1.6, 0.6, 1.6]));
+    }
+    const TONES = [LEAF, LEAF_LIT, 0x41663a];
+    for (let x = 1.2; x < long - 0.6; x += 2.3) {
+      const top = high + rnd() * 0.6;
+      // The vine winds up its place.
+      let from = [x, 0, 0.15];
+      for (let y = 2; y <= top; y += 2) {
+        const to = [x + (rnd() - 0.5) * 0.9, y, 0.15];
+        parts.push(...rod(from, to, 0.2 - (y / top) * 0.1, 0.19 - (y / top) * 0.1, STEM, true));
+        from = to;
+      }
+      for (let y = 0.8, k = 0; y < top; y += 0.72, k++) {
+        const side = k & 1 ? 1 : -1, out = 0.3 + rnd() * 0.7;
+        parts.push(...rod([x, y - 0.25, 0.15], [x + side * out, y, 0.3], 0.06, 0.04, STEM));
+        parts.push(...sprig(rnd, [x + side * out, y, 0.3], side > 0 ? 0.4 : PI - 0.4, TONES[Math.floor(rnd() * 3)]));
+        if (k % 2 === 0) parts.push(...sprig(rnd, [x - side * out * 0.5, y + 0.35, 0.1], PI / 2 + (rnd() - 0.5) * 2, TONES[Math.floor(rnd() * 3)]));
+      }
+      // Trusses of fruit, ripening from the bottom up.
+      for (let y = 2, k = 0; y < top - 1; y += 2.5, k++) {
+        const dx = (k & 1 ? 0.55 : -0.55) + (rnd() - 0.5) * 0.4, ripe = y > high * 0.7 && rnd() < 0.7 ? 0x4e6a22 : 0x8c2012;
+        parts.push(...rod([x, y + 0.5, 0.2], [x + dx, y, 0.85], 0.06, 0.05, STEM));
+        for (const [ox, oy] of [[0, 0], [0.64, -0.3], [0.2, -0.76]]) {
+          parts.push(ball(0.42, [x + dx + ox - 0.2, y + oy, 0.9], ripe, [1, 0.92, 1]),
+            ball(0.12, [x + dx + ox - 0.2, y + oy + 0.37, 1.05], 0x47682c, [1.6, 0.6, 1.6]));
         }
       }
     }
@@ -253,9 +292,13 @@
     return blocks;
   }
 
-  // A stake at the head of a row, with a card showing what grows there.
+  // An empty seed packet on a stick at the head of a row, showing what grows
+  // there.
   function stake(kind) {
-    const card = [slab(1.7, 1.5, 0.1, [0, 0, 0], [0, 0, 0], 0x6a6450), slab(1.9, 0.14, 0.14, [0, 0.8, 0], [0, 0, 0], WOOD_LIT)];
+    const card = [
+      slab(1.4, 1.7, 0.1, [0, 0, 0], [0, 0, 0], 0x6e6a58),
+      slab(1.4, 0.34, 0.14, [0, 0.68, 0], [0, 0, 0], kind === 'cabbage' || kind === 'lettuce' ? 0x7a2418 : 0x2e5a5a),
+    ];
     const dot = (x, y, r, color, sx = 1, sy = 1) => card.push(ball(r, [x, y, 0.08], color, [sx, sy, 0.16]));
     const leaves = (y) => [-0.18, 0, 0.18].forEach((x) => dot(x, y + (x ? 0 : 0.08), 0.13, 0x2e4a1c, 0.8, 1.5));
     if (kind === 'carrot') {
@@ -279,7 +322,34 @@
       dot(0, -0.08, 0.46, 0x8c2012);
       leaves(0.36);
     }
-    return [...rod([0, 0, -0.1], [0, 1.3, -0.1], 0.12, 0.12, WOOD), ...placed(card, [0, 1.7, 0], [-0.55, 0, 0])];
+    return [...rod([0, 0, -0.1], [0, 1.3, -0.1], 0.15, 0.15, WOOD), ...placed(card, [0, 1.8, 0], [-0.55, 0, 0])];
+  }
+
+  // A big dog's bone, chewed and grubby, half in a scrape it has dug. About its
+  // middle, lying along x.
+  function bone(rnd) {
+    const IVORY = 0x8e908a, END = 0x80827a, parts = [
+      ...rod([-2.3, 0.62, 0], [-0.4, 0.55, 0], 0.6, 0.46, IVORY), ...rod([-0.4, 0.55, 0], [2.3, 0.62, 0], 0.46, 0.6, IVORY),
+    ];
+    for (const end of [-1, 1]) {
+      for (const side of [-1, 1]) {
+        parts.push(ball(0.9, [end * 2.75, 0.68, side * 0.6], IVORY, [1, 0.82, 0.95]),
+          ball(0.55, [end * 3.05, 0.98, side * 0.68], END, [1, 0.5, 1]));
+      }
+      parts.push(ball(0.75, [end * 2.35, 0.65, 0], IVORY, [1, 0.85, 1]));
+    }
+    // Tooth marks and grime.
+    for (let k = 0; k < 16; k++) {
+      const x = (rnd() - 0.5) * 3.8, z = (rnd() - 0.3) * 0.5;
+      parts.push(ball(0.08 + rnd() * 0.07, [x, 1.04 + Math.abs(x) * 0.04 - Math.abs(z) * 0.25, z], 0x4a3a26, [1.6, 0.35, 0.7], [0, rnd() * 3, 0]));
+    }
+    // The earth it scraped up.
+    for (let k = 0; k < 70; k++) {
+      const a = rnd() * PI * 2, out = 0.4 + rnd() * rnd() * 2.6;
+      parts.push(lump(rnd, 0.1 + rnd() * 0.24, [-2.7 + Math.cos(a) * out, 0.03, Math.sin(a) * out * 0.8],
+        [0x3a2614, 0x2a1a0e, 0x4a321a][k % 3], [1.3, 0.5, 1.2], 0.9, 0));
+    }
+    return parts;
   }
 
   // A gardening magazine open and face down, its two halves making a tunnel:
@@ -585,8 +655,8 @@
 
   const PLANTS = { carrot, cabbage, corn, lettuce, pumpkin, onion };
   const MAKE = { gnome, sunflower, compost, pot: things.pot, trowel: things.trowel, dandelion: things.dandelion };
-  // A real garden gnome, lettuce, pumpkin and plant label stand far over the men.
-  const SCALE = { gnome: 1.55, lettuce: 1.5, pumpkin: 1.5, cabbage: 1.1, compost: 0.8 }, LABEL = 1.8;
+  // A real garden gnome, lettuce, pumpkin and plant marker stand far over the men.
+  const SCALE = { gnome: 1.55, lettuce: 1.5, pumpkin: 1.5, cabbage: 1.1, compost: 0.8 }, LABEL = 1.5;
   // The things that hide men, as `lying` built them.
   const hiding = [];
 
@@ -604,7 +674,8 @@
     for (const [kind, x, z] of M.THINGS) add(placed(MAKE[kind](rnd), [x, 0, z], [0, 0, 0], SCALE[kind] || 1), M.HIDERS.includes(kind));
     for (const [kind, x, z] of M.STAKES) add(placed(stake(kind), [x + 0.5, 0, z + 0.5], [0, 0, 0], LABEL), true);
     // One carrot lies pulled up where it grew.
-    for (const [x, z] of M.PULLED) add(placed(pulled(), [x + 1.6, 0, z + 1.4]));
+    for (const [x, z] of M.PULLED) add(placed(pulled(), [x + 1.6, 0, z + 1.4], [0, 0, 0], 0.75));
+    add(placed(bone(rnd), [M.BONE.x, 0, M.BONE.z], [0, M.BONE.turn, 0]));
     add(planks(rnd));
     add(rot(rnd));
     add(gardenFork());
