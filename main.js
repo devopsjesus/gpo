@@ -164,7 +164,7 @@
   }
 
   // What the visit counts call the battle being fought.
-  const playing = () => (campaign ? `campaign-${campaign === SETUP ? 0 : 1}` : mission.id);
+  const playing = () => (campaign ? `campaign-${window.Levels.numberOf(campaign)}` : mission.id);
 
   // With `drawn` of the progress bar already filled.
   function setMode(next, drawn = 0) {
@@ -923,12 +923,13 @@
   const story = window.Story({
     say,
     replay: () => restart(),
+    next: (id) => openCampaign(id),
     leave: () => home(),
-    fanfare() {
+    fanfare(voice) {
       const loud = audio && !muted;
       const length = ToySounds.fanfare(loud ? audio : null);
-      if (loud) ToySounds.speak(audio, ['won']);
-      keepProgress(window.Campaign.won(progress(), 1));
+      if (loud && voice) ToySounds.speak(audio, voice);
+      keepProgress(window.Campaign.won(progress(), window.Levels.numberOf(campaign)));
       return length;
     },
     word: () => ({ word: window.Campaign.wordFor(progress().reached), kept: !unsaved }),

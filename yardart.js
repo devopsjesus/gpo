@@ -5,7 +5,7 @@
 (function () {
   const M = window.Mission1, { W, H } = M;
   const PPT = 32, SIN = Math.sin(0.9), COS = Math.cos(0.9);
-  const { placed, hash, noise, fbm, step } = window.ArtKit;
+  const { placed, hash, noise, fbm, step, gritty } = window.ArtKit;
   const { fence, fork: forkParts, things } = window.YardBits;
   // The toy log buildings are the game's own, made bigger than it makes them, so
   // that a man fits through the door.
@@ -13,23 +13,6 @@
   const HOSE = [[52, 3], [55, 11], [50, 17], [55, 22], [58, 24]];
   const STRING = [[25.5, 50.6], [31, 48], [36, 44], [41, 43], [45, 39.6], [50, 38.2], [54, 34], [59, 31.5], [62, 30.5],
     [68, 29.2], [73, 27.5], [74, 23], [73.5, 19.5]];
-
-  // The scenery's own paint, speckled, so that big smooth things sit with the
-  // gritty lawn.
-  function gritty() {
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vGrit;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrit = (modelMatrix * vec4(position, 1.0)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vGrit;\n'
-          + 'float grit(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n'
-          + 'diffuseColor.rgb *= 0.74 + 0.34 * grit(floor(vGrit * 11.0)) + 0.18 * grit(floor(vGrit * 2.3));');
-    };
-    return material;
-  }
 
   // Parts turned left for right about their own middle, their triangles wound
   // back so that they still face out.
@@ -222,6 +205,7 @@
 
   // The things that hide men, as `lying` built them.
   const hiding = [];
+  window.YardArt = { mirrored };
   window.Scenes = {
     // What view.js needs to draw mission 1: what the ground painter is told, what
     // is laid into the ground, what hides men, and what is drawn among them each

@@ -228,7 +228,7 @@
       #zoom button { width: 30px; height: 30px; padding: 0; font-size: 18px; line-height: 1; }
       #mapBay { grid-area: 1 / 1 / 3 / 2; }
       #statusBay { grid-area: 1 / 2; width: auto; }
-      #radioBay { grid-area: 2 / 2; min-height: 0; }
+      #radioBay { grid-area: 2 / 2; min-height: 0; padding-top: 2px; padding-bottom: 2px; } /* room for two lines */
       #name { display: none; }
       #statusBay .links { display: flex; }
       #statusBay .links button { flex: 1; }
@@ -346,7 +346,8 @@
     background: #1f2416; border: 2px dashed #d4c868; color: #e8e4c0; text-align: left; }
   #homeOffer button { min-height: 36px; min-width: 36px; }
   #homeGo { background: #6b7034; color: #000; }
-  #startHelp { position: fixed; left: 10px; bottom: 10px; min-height: 40px; box-shadow: 3px 3px 0 #000; }
+  #corner { position: fixed; left: 10px; bottom: 10px; display: flex; gap: 8px; }
+  #corner button { min-height: 40px; box-shadow: 3px 3px 0 #000; }
   /* The intro, popping up in the corner as such things did. Seen, or short of
      room, it folds down to its button. */
   #introPopup { position: fixed; right: 8px; bottom: 8px; width: 128px; background: #c8c8c0; border: 2px solid; border-color: #fff #000 #000 #fff;
@@ -426,7 +427,8 @@
     @media (resolution: 2dppx) { #menuLogo { width: 236px; } }
     #modes { grid-template-columns: 250px 250px; gap: 10px 16px; }
     button.plate { min-height: 48px; }
-    #startHelp { left: 8px; bottom: 8px; min-height: 34px; }
+    #corner { left: 8px; bottom: 8px; }
+    #corner button { min-height: 34px; }
     .card { padding: 6px 10px; font-size: 11px; line-height: 1.2; }
     .card p { margin: 3px 0; }
     #notebook > .card { gap: 6px; padding: 6px; }
@@ -591,7 +593,7 @@
       <button id="loadButton" class="plate"><span data-letters="LOAD SAVE" data-tall="26" data-short="22"></span></button>
     </div>
     <div id="homeOffer" hidden><span id="homeText"></span><button id="homeGo">How</button><button id="homeClose" aria-label="No thanks">&#215;</button></div>
-    <button id="startHelp">Help</button>
+    <div id="corner"><button id="startHelp">Help</button><button id="startShare">Share</button></div>
     <div id="introPopup">
       <div id="popupTitle">NEW!<button id="popupClose" aria-label="Close">&#215;</button></div>
       <div id="popupBody"><span data-burst="62"></span><span data-letters="WATCH" data-style="fire" data-tall="17"></span><b>the</b><span data-letters="INTRO!" data-style="fire" data-tall="17"></span></div>
@@ -705,33 +707,36 @@
 
 <script src="stats.js?v=a2b5a48e"></script>
 <script src="vendor/three.min.js?v=170c6789"></script>
-<script src="kinds.js?v=beec48bb"></script>
-<script src="sim.js?v=0881018c"></script>
+<script src="kinds.js?v=63d8c981"></script>
+<script src="sim.js?v=8f2e8395"></script>
 <script src="yard.js?v=460851b6"></script>
 <script src="vehicles.js?v=18adb4a1"></script>
-<script src="missions.js?v=fbda3bf6"></script>
+<script src="missions.js?v=71035acd"></script>
 <!-- The campaign: its mission data and rules, and progress. -->
-<script src="mission1.js?v=7f10ed3d"></script>
+<script src="mission1.js?v=ae3935c9"></script>
+<script src="mission2.js?v=53d2510e"></script>
+<script src="gametoy.js?v=ffdeaa61"></script>
 <script src="ladder.js?v=40eb21f3"></script>
-<script src="levels.js?v=4a8f3ed4"></script>
+<script src="levels.js?v=48d0e458"></script>
 <script src="tutorial.js?v=a9ade10e"></script>
 <script src="campaign.js?v=343242f8"></script>
 <script src="fog.js?v=57be8d53"></script>
 <script src="models.js?v=15dcd049"></script>
 <script src="yardmodels.js?v=eea70896"></script>
-<script src="artkit.js?v=fb02537b"></script>
+<script src="artkit.js?v=ef9ae73a"></script>
 <script src="yardbits.js?v=45a2a40f"></script>
 <script src="kitemodels.js?v=70b31d13"></script>
-<script src="yardart.js?v=69a1538f"></script>
+<script src="yardart.js?v=a92ebcab"></script>
+<script src="bedart.js?v=d18d3494"></script>
 <script src="vehiclemodels.js?v=c953168e"></script>
-<script src="ground.js?v=35023112"></script>
+<script src="ground.js?v=8bb79591"></script>
 <script src="palette.js?v=08f9b015"></script>
 <script src="baker.js?v=bdfb746f"></script>
 <script src="figures.js?v=abef4535"></script>
 <!-- Arms up, for carrying and cheering. -->
 <script src="assets/hoist.js?v=8316c3ba"></script>
 <script src="occlusion.js?v=e032714c"></script>
-<script src="view.js?v=59fda3d8"></script>
+<script src="view.js?v=5e3755d2"></script>
 <!-- Loads the art drawn with the sun of the player's time of day, in its place. -->
 <script src="daylight.js?v=f0b4feb8" data-night-src="assets/art.js?v=013bf9d1" data-morning-src="assets/art-morning.js?v=1425a145" data-noon-src="assets/art-noon.js?v=6aaeb9b1" data-evening-src="assets/art-evening.js?v=4bd471b3"></script>
 <!-- Wanted only once a man falls, so the start screen does not wait for it. -->
@@ -742,15 +747,15 @@
 <script src="casualties.js?v=c71629fe"></script>
 <script src="sounds.js?v=bd52deb2"></script>
 <script src="assets/voices.js?v=fc77929e"></script>
-<script src="notebook.js?v=3afeebf1"></script>
-<script src="story.js?v=10dd9a41"></script>
+<script src="notebook.js?v=00d5b704"></script>
+<script src="story.js?v=91598163"></script>
 <script src="lesson.js?v=5d618c54"></script>
 <script src="builder.js?v=4a063d6a"></script>
-<script src="maps.js?v=35fb17af"></script>
+<script src="maps.js?v=d7fe62ca"></script>
 <script src="intro.js?v=f901d99f"></script>
 <script src="lettering.js?v=12576c4f"></script>
-<script src="menu.js?v=e722ae2f"></script>
-<script src="main.js?v=84bcb283"></script>
+<script src="menu.js?v=763095f1"></script>
+<script src="main.js?v=441505e7"></script>
 <script src="offline.js?v=c1f0dad2"></script>
 </body>
 </html>

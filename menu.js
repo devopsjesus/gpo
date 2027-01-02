@@ -151,7 +151,7 @@
 
     function fillSelect(note) {
       const reached = progress().reached;
-      $('selectNote').textContent = note || 'Only mission 1 can be played yet. The rest are coming soon.';
+      $('selectNote').textContent = note || 'Missions 1 and 2 can be played. The rest are coming soon.';
       $('chapters').replaceChildren(...Levels.CHAPTERS.map((chapter, c) => {
         const first = c * 3 + 1, shut = reached < first;
         const built = Levels.MISSIONS.some((m) => m.screens && m.number >= first && m.number < first + 3);
@@ -215,6 +215,21 @@
     }
 
     const back = () => show(screen === 'load' ? loadFrom : 'menu');
+
+    // The phone's share sheet with the public game's address, whichever copy
+    // this is; where there is none, the address is copied.
+    $('startShare').onclick = () => {
+      const url = location.origin + location.pathname.replace(/(?:(?:test|exp)\/)?(?:index\.html)?$/, '');
+      if (navigator.share) {
+        navigator.share({ title: 'Go Play Outside!', url }).catch(() => {}); // shut without sharing
+        return;
+      }
+      const say = (text) => {
+        $('startShare').textContent = text;
+        setTimeout(() => { $('startShare').textContent = 'Share'; }, 3000);
+      };
+      Promise.resolve().then(() => navigator.clipboard.writeText(url)).then(() => say('Link copied'), () => say(url));
+    };
 
     $('campaignButton').onclick = () => {
       if (busy()) return;

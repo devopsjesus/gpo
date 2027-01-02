@@ -19,8 +19,8 @@
     sandbox: [[24.8, 47], [24.8, 52]],
     harass: [[7.5, 20.5]], // shooting at the men in the can
     ambush: [[15.5, 10.5], [10.25, 32.75]],
-    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6], [48, 46], [44, 43.5]],
-    den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5], [70, 30.5]],
+    ball: [[40.5, 39.4], [47, 39.6], [41.5, 45.6]],
+    den: [[72, 23.5], [62.5, 23.5], [82.5, 30.5]],
   };
   // Three run out of the dog house once one of ours comes this near its door.
   const AMBUSH = { near: 12, men: [[72.5, 19], [75.5, 19], [74, 19]] };

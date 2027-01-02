@@ -132,7 +132,8 @@
   }
 
   // Takes the tan flag to `home`. `holder` keeps where the flag is and who has
-  // it. True once it is there.
+  // it; with `hands`, he holds it up in both and cannot shoot. True once it is
+  // there.
   function carryFlag(state, holder, home, dt) {
     if (!holder.carrier) {
       // A vehicle standing on it keeps men off, so reaching its side will do.
@@ -145,6 +146,7 @@
     }
     const man = state.units.find((u) => u.id === holder.carrier);
     holder.flag = { x: man.x, z: man.z };
+    if (holder.hands) Object.assign(man, { hoist: man.alive, bearing: man.alive, posture: null, still: 0 });
     if (!man.alive) {
       holder.carrier = null;
       radio(state, 'The flag is down. Send a man for it.');
@@ -155,7 +157,10 @@
       holder.alarm = 1;
       chase(state, man, 18);
     }
-    return dist(man, home) < HOME;
+    // A man following in ranks stops short of the flag, so arriving with the
+    // leader counts too.
+    const together = holder.hands && man.order === 'follow' && dist(root.Sim.leaderOf(state), home) < HOME && dist(man, home) < 7;
+    return together || dist(man, home) < HOME;
   }
 
   const flagWords = (holder) => (holder.carrier ? 'Carry it home'
@@ -460,6 +465,17 @@
       words: (state, mission, goal) => flagWords(goal),
       marker: (goal) => ({ type: 'flag', team: 'tan', carrier: goal.carrier, ...goal.flag }),
     },
+    // The GameToy lying at `at`, carried off and dunked in the rain barrel
+    // (gametoy.js).
+    dunk: {
+      setup: (state, mission, goal) => root.GameToy.setup(goal, { x: goal.at[0], z: goal.at[1], heading: goal.heading }),
+      step: (state, mission, goal, dt) => root.GameToy.step(state, goal, dt),
+      words: (state, mission, goal) => root.GameToy.words(goal),
+      marker: (goal) => {
+        if (goal.step === 'lying' || goal.step === 'lifting') return { type: 'arrow', team: 'tan', x: goal.toy.x, z: goal.toy.z };
+        return goal.step === 'carried' ? { type: 'arrow', unit: goal.carrier } : null;
+      },
+    },
     // Level 0: every nudge done, and no tan man left standing.
     lesson: {
       step: (state) => !!state.lesson?.complete && !tans(state).length,
@@ -498,6 +514,8 @@
     near: (state, mission, [x, z, r]) => green(state).some((u) => dist(u, { x, z }) < r),
     seen: (state) => green(state).some((g) => tans(state).some((t) => dist(g, t) <= SEEN && root.Sim.canSee(state, g, t))),
     lost: (state, mission, n) => state.units.filter((u) => u.team === 'green' && !u.alive).length >= n,
+    // One of ours has their flag, or their GameToy.
+    carrying: (state, mission) => !!mission.steps[mission.stage]?.some((goal) => goal.carrier),
     down: (state, mission, group) => groupDown(state, mission, group),
     gone: (state, mission, at) => !state.props[cellOf(at)],
     stage: (state, mission, n) => mission.stage >= n,
